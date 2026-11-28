@@ -25,6 +25,14 @@ alter table public.user_snapshots add column if not exists profile_id text not n
 alter table public.user_snapshots add column if not exists profile_name text not null default 'Personal';
 alter table public.user_snapshots add column if not exists profile_color text not null default '#3b82f6';
 alter table public.user_snapshots add column if not exists profile_updated_at timestamptz not null default now();
+-- `add column if not exists` can't carry the checks of the create statement above, so a table upgraded from the
+-- first version would accept any profile id, name or colour. Add them by name (drop first, so a re-run is safe).
+alter table public.user_snapshots drop constraint if exists user_snapshots_profile_id_format;
+alter table public.user_snapshots add constraint user_snapshots_profile_id_format check (profile_id ~ '^[A-Za-z0-9_-]{1,64}$');
+alter table public.user_snapshots drop constraint if exists user_snapshots_profile_name_length;
+alter table public.user_snapshots add constraint user_snapshots_profile_name_length check (char_length(profile_name) between 1 and 60);
+alter table public.user_snapshots drop constraint if exists user_snapshots_profile_color_format;
+alter table public.user_snapshots add constraint user_snapshots_profile_color_format check (profile_color ~ '^#[0-9A-Fa-f]{6}$');
 alter table public.user_snapshots drop constraint if exists user_snapshots_pkey;
 alter table public.user_snapshots add primary key (user_id, profile_id);
 

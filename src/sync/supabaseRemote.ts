@@ -20,9 +20,14 @@ let clientPromise: Promise<SupabaseClient> | null = null;
  */
 export function getSupabase(): Promise<SupabaseClient> {
   if (!url || !anonKey) return Promise.reject(new Error('Sync is not set up for this copy of the app.'));
-  clientPromise ??= import('@supabase/supabase-js').then(({ createClient }) =>
-    createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } }),
-  );
+  if (!clientPromise) {
+    const loading = import('@supabase/supabase-js').then(({ createClient }) =>
+      createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } }),
+    );
+    clientPromise = loading;
+    // A failed load (offline, chunk missing) must not be remembered: the next call tries again instead of failing until a reload
+    loading.catch(() => { if (clientPromise === loading) clientPromise = null; });
+  }
   return clientPromise;
 }
 

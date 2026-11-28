@@ -14,6 +14,17 @@ import { parseBackup, MAX_BACKUP_CHARS, type BackupData, type CommitResult } fro
 
 /** The largest snapshot this device will upload (the database accepts a little more). */
 export const MAX_SNAPSHOT_CHARS = 5_000_000;
+/**
+ * The same limit counted in bytes: the database limits bytes (8,000,000), and a character can take up to 4 of them
+ * (emoji, many non-Latin scripts), so a snapshot under the character limit can still be refused by the cloud.
+ */
+export const MAX_SNAPSHOT_BYTES = 7_500_000;
+
+/** Too big to upload. The (cheaper) length check settles the clear cases; bytes are only counted when they could matter. */
+function exceedsSnapshotLimit(payload: string): boolean {
+  if (payload.length > MAX_SNAPSHOT_CHARS || payload.length > MAX_BACKUP_CHARS) return true;
+  return payload.length * 4 > MAX_SNAPSHOT_BYTES && new TextEncoder().encode(payload).length > MAX_SNAPSHOT_BYTES;
+}
 
 export interface RemoteSnapshot {
   version: number;
@@ -127,7 +138,8 @@ export interface SyncEngine {
  *   instead of a conflict. A push is never repeated blindly.
  * - A bad cloud copy (unreadable, newer format) is parsed and validated BEFORE anything local is replaced; the local
  *   apply reports failed/unknown and the sync state only advances on a confirmed 'ok'.
- * - Size: payloads over MAX_SNAPSHOT_CHARS are refused before any request is made.
+ * - Size: payloads over MAX_SNAPSHOT_CHARS characters or MAX_SNAPSHOT_BYTES bytes are refused before any request is
+ *   made (the database counts bytes, so a long text in a multi-byte script can't pass here and fail there forever).
  * - Overlapping runs: a second `sync()` while one is running shares its result instead of starting a parallel one.
  * - Another account's state: meta saved for a different user id is ignored.
  * - Signing out in the middle of a run: `cancel()` is checked after every wait and right before anything is uploaded or
@@ -175,7 +187,7 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
   const push = async (baseVersion: number | null): Promise<SyncOutcome> => {
     if (cancelled) return SIGNED_OUT;
     const payload = deps.exportLocal();
-    if (payload.length > MAX_SNAPSHOT_CHARS || payload.length > MAX_BACKUP_CHARS) {
+    if (exceedsSnapshotLimit(payload)) {
       return { kind: 'error', message: 'Your data is too large to sync. Nothing was uploaded.' };
     }
     inflight = { payload, version: (baseVersion ?? 0) + 1 };

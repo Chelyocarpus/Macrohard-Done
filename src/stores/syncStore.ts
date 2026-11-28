@@ -182,12 +182,18 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       applyRemote: (data, options) => {
         // Keep the "undo" copy only when this replaces work that exists nowhere else (the person chose the cloud copy)
         // Without `settings`, this device keeps its own theme, row height and sidebar: they are not synced data
-        const result = useTaskStore.getState().importBackup({ ...data, settings: undefined }, { saveUndoCopy: options.replacesLocalWork });
+        // A routine pull (nothing of this device's is replaced) must not throw the person out of the list, search or task
+        // they are looking at just because another device saved: the view is kept while what it shows still exists.
+        // Choosing the cloud copy in a conflict is the person's own decision, so that one starts from a clean view.
+        const keepView = !options.replacesLocalWork;
+        const result = useTaskStore.getState().importBackup({ ...data, settings: undefined }, { saveUndoCopy: options.replacesLocalWork, keepView });
         if (result.status !== 'failed') {
           const ui = useUiStore.getState();
-          ui.selectTask(null);
-          ui.clearOpenTask();
-          ui.setTagFilter(null);
+          const state = useTaskStore.getState();
+          const taskExists = (id: string | null | undefined) => !!id && state.tasks.some((task) => task.id === id);
+          if (!keepView || !taskExists(ui.selectedTaskId)) ui.selectTask(null);
+          if (!keepView || !taskExists(ui.openTask?.id)) ui.clearOpenTask();
+          if (!keepView || !(ui.tagFilter && state.categories.some((category) => category.id === ui.tagFilter))) ui.setTagFilter(null);
         }
         return result;
       },

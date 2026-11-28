@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4] - 2026-11-28
+
+### Fixed
+- Cloud sync no longer keeps trying to upload data that is too big for the cloud when your tasks are written mostly in languages or emoji that take more space. It now tells you the data is too large instead.
+- If signing in failed because you were offline when the app loaded, it works again once you are back online, without reloading the page.
+- When another device saves, your sync no longer sends you back to My Day and closes the task you are looking at. You stay in the same list, tag, search or task, unless it was deleted.
+- The installed app now keeps its offline copy up to date more reliably.
+- Accounts set up with the first version of the cloud database now get the same checks on profile names and colours as new ones (run the updated `supabase/schema.sql` once).
+
 ## [0.2.3] - 2026-11-26
 
 ### Added

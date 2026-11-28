@@ -37,11 +37,18 @@ export const createBackupActions = ({ set, get, flushWrites, freezePersistence, 
    *   yesterday's My Day back.
    * - The view is reset to My Day (or stays on Settings, where the result is shown) with no selected list or tag,
    *   because ids in the old view may not exist any more.
+   * - `keepView: true` (a routine cloud pull that the person did not ask for): the person stays where they are,
+   *   including the search, as long as the list or tag they are looking at still exists in the new data; otherwise
+   *   the view is reset as above, so it can never point at nothing.
    */
-  importBackup: (data: BackupData, options: { saveUndoCopy?: boolean } = {}): CommitResult => {
+  importBackup: (data: BackupData, options: { saveUndoCopy?: boolean; keepView?: boolean } = {}): CommitResult => {
     // The "undo import" copy is taken from storage, so any waiting save must reach it first
     flushWrites();
     const current = get();
+    const viewStillExists =
+      (current.currentView !== 'list' || data.lists.some((list) => list.id === current.currentListId))
+      && (current.currentView !== 'category' || data.categories.some((category) => category.id === current.currentCategoryId));
+    const keepView = options.keepView === true && viewStillExists;
     const themePreference = data.settings?.themePreference ?? current.themePreference;
     const next: Partial<AppState> = {
       tasks: rollOverMyDay(data.tasks),
@@ -55,10 +62,14 @@ export const createBackupActions = ({ set, get, flushWrites, freezePersistence, 
       rowDensity: data.settings?.rowDensity ?? current.rowDensity,
       sidebarCollapsed: data.settings?.sidebarCollapsed ?? current.sidebarCollapsed,
       // Stay on Settings (where the result is shown); anywhere else start from My Day
-      currentView: current.currentView === 'settings' ? 'settings' : 'my-day',
-      currentListId: undefined,
-      currentCategoryId: undefined,
-      searchQuery: '',
+      ...(keepView
+        ? {}
+        : {
+            currentView: current.currentView === 'settings' ? 'settings' : 'my-day',
+            currentListId: undefined,
+            currentCategoryId: undefined,
+            searchQuery: '',
+          }),
     };
     const payload = JSON.stringify(toPersistedState({ ...current, ...next } as AppState));
     const result = commitReplacement(localStorage, STORAGE_KEYS, payload, { saveUndoCopy: options.saveUndoCopy });

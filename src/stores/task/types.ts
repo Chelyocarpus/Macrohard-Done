@@ -105,7 +105,7 @@ export interface TaskStore extends AppState {
   /** The text of a backup file with everything the app keeps */
   exportBackup: () => string;
   /** Replaces all data with a checked backup; the old data is kept so the import can be undone */
-  importBackup: (data: BackupData, options?: { saveUndoCopy?: boolean }) => CommitResult;
+  importBackup: (data: BackupData, options?: { saveUndoCopy?: boolean; keepView?: boolean }) => CommitResult;
   /** Puts back the data from just before the last import */
   restorePreviousData: () => CommitResult;
   hasPreviousData: () => boolean;

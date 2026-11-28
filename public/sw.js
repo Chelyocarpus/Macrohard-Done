@@ -108,6 +108,8 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => cached || Response.error());
+      // The background refresh outlives the answer: keep the worker alive until the cache is updated
+      if (cached) event.waitUntil(refresh);
       return cached || refresh;
     })
   );

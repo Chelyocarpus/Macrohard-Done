@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBackup, parseBackup, type BackupData, type CommitResult } from '../utils/backup.ts';
-import { createSyncEngine, fingerprint, MAX_SNAPSHOT_CHARS, type PushResult, type RemoteSnapshot, type RemoteStore, type SyncMeta } from './syncCore.ts';
+import { createSyncEngine, fingerprint, MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_CHARS, type PushResult, type RemoteSnapshot, type RemoteStore, type SyncMeta } from './syncCore.ts';
 import type { Task } from '../types/index.ts';
 
 const USER = 'user-1';
@@ -214,6 +214,18 @@ describe('failures', () => {
     const big = createSyncEngine(USER, {
       remote: cloud, loadMeta: () => null, saveMeta: () => {},
       exportLocal: () => huge, applyRemote: () => ({ status: 'ok' }), localIsEmpty: () => false,
+    });
+    expect((await big.sync()).kind).toBe('error');
+    expect(cloud.pushes).toBe(0);
+  });
+
+  it('refuses data that is under the character limit but over the byte limit (multi-byte text)', async () => {
+    const { cloud } = setup([]);
+    const wide = '€'.repeat(Math.floor(MAX_SNAPSHOT_BYTES / 3) + 1); // 3 bytes each, far fewer characters than the limit
+    expect(wide.length).toBeLessThan(MAX_SNAPSHOT_CHARS);
+    const big = createSyncEngine(USER, {
+      remote: cloud, loadMeta: () => null, saveMeta: () => {},
+      exportLocal: () => wide, applyRemote: () => ({ status: 'ok' }), localIsEmpty: () => false,
     });
     expect((await big.sync()).kind).toBe('error');
     expect(cloud.pushes).toBe(0);

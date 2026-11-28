@@ -98,6 +98,47 @@ describe('task store saving', () => {
     expect(titles).toEqual(['Original']);
   });
 
+  it('keepView: a routine pull leaves the person in the list they are looking at', async () => {
+    const { useTaskStore } = await freshStore();
+    const store = useTaskStore.getState();
+    store.addList('Groceries');
+    const list = useTaskStore.getState().lists.find((l) => l.name === 'Groceries')!;
+    store.setView('list', list.id);
+    const state = useTaskStore.getState();
+    const backup = { ...emptyBackup, lists: state.lists.filter((l) => !l.isSystem) };
+
+    useTaskStore.getState().importBackup(backup, { saveUndoCopy: false, keepView: true });
+
+    expect(useTaskStore.getState().currentView).toBe('list');
+    expect(useTaskStore.getState().currentListId).toBe(list.id);
+  });
+
+  it('keepView: falls back to My Day when the list is gone from the new data', async () => {
+    const { useTaskStore } = await freshStore();
+    const store = useTaskStore.getState();
+    store.addList('Groceries');
+    const list = useTaskStore.getState().lists.find((l) => l.name === 'Groceries')!;
+    store.setView('list', list.id);
+
+    useTaskStore.getState().importBackup(emptyBackup, { saveUndoCopy: false, keepView: true });
+
+    expect(useTaskStore.getState().currentView).toBe('my-day');
+    expect(useTaskStore.getState().currentListId).toBeUndefined();
+  });
+
+  it('without keepView an import still starts from My Day', async () => {
+    const { useTaskStore } = await freshStore();
+    const store = useTaskStore.getState();
+    store.addList('Groceries');
+    const list = useTaskStore.getState().lists.find((l) => l.name === 'Groceries')!;
+    store.setView('list', list.id);
+    const backup = { ...emptyBackup, lists: useTaskStore.getState().lists.filter((l) => !l.isSystem) };
+
+    useTaskStore.getState().importBackup(backup);
+
+    expect(useTaskStore.getState().currentView).toBe('my-day');
+  });
+
   it('keeps saving after a failed write', async () => {
     const { useTaskStore, STORAGE_KEY, data, storage } = await freshStore();
     const realSet = storage.setItem;
