@@ -4,7 +4,8 @@ A task manager in the spirit of Microsoft To Do: lists, steps, My Day, due dates
 
 It is for people who want a fast, private to-do app they can host themselves, and for developers who want a small React codebase to read or extend.
 
-> **Status:** early and actively developed. Cloud sync is an early preview. See [Limitations](#limitations) before relying on it, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+> [!NOTE]
+> Early and actively developed. Cloud sync is an early preview. See [Limitations](#limitations) before relying on it, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Try it
 
@@ -101,7 +102,8 @@ On a Mac, `Ctrl` is `⌘`.
 
 ## Install and offline use
 
-Offline use and installing need a production build served over HTTPS (or `localhost`). `npm run dev` does not register the service worker.
+> [!IMPORTANT]
+> Offline use and installing need a production build served over HTTPS (or `localhost`). `npm run dev` does not register the service worker.
 
 ```powershell
 npm run build
@@ -110,7 +112,10 @@ npm run preview
 
 Open the address `preview` prints (usually <http://localhost:4173>), then use your browser's **Install** option (or **Add to Home Screen** on a phone; on iPhone this is required for system notifications). After the first load the app opens without a connection.
 
-To publish it, upload the `dist` folder to any static host. The build uses absolute paths, so serve it from the root of a domain, not a subfolder.
+To publish it, upload the `dist` folder to any static host.
+
+> [!WARNING]
+> The build uses absolute paths, so serve it from the root of a domain, not a subfolder.
 
 ## Cloud sync (optional)
 
@@ -118,9 +123,12 @@ Sync is a proof of concept: one snapshot of each profile's data per account, sto
 
 1. Create a Supabase project. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql) once. It is safe to run again, and it upgrades older versions of the table in place.
 2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first.
-3. Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (**Project Settings > API**). Use the public `anon` key, never the `service_role` key.
+3. Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (**Project Settings > API**).
 4. Run `npm run dev`. The two values are read at build time, so when deploying set them in your host's build environment.
 5. Open **Settings > Account**, create an account and sign in. Success looks like "Up to date. Last synced ...", and a row for you in the `user_snapshots` table. Sign in on a second browser to see your data arrive.
+
+> [!CAUTION]
+> Use the public `anon` key, never the `service_role` key. Values prefixed `VITE_` are built into the app, so anyone who loads it can read them.
 
 How it behaves:
 
@@ -128,7 +136,10 @@ How it behaves:
 - Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks.
 - Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
 - Only the profile you are in syncs. Switching profile first uploads your last changes (waiting at most about 4 seconds). A profile made on another device appears in the profile menu after you sign in or press **Sync now**, and its data downloads when you open it. For renames and colours, the newer change wins.
-- Deleting a profile while signed in also deletes its cloud copy. Deleting it while signed out leaves the cloud copy, and it comes back the next time you sign in. A profile deleted on one device but still present on another is uploaded again from the other.
+- Deleting a profile while signed out leaves the cloud copy, and it comes back the next time you sign in. A profile deleted on one device but still present on another is uploaded again from the other.
+
+> [!CAUTION]
+> Deleting a profile while signed in also deletes its cloud copy.
 
 ## Limitations
 
@@ -142,7 +153,10 @@ Not built yet: reminders that reach a closed app (needs push notifications from 
 
 ## Development
 
-Prerequisites are the same as above (Node.js 20.19+ or 22.12+, npm). Browser storage is per address, so data you enter at `localhost:5173` is not visible at `localhost:4173` (the preview server).
+Prerequisites are the same as above (Node.js 20.19+ or 22.12+, npm).
+
+> [!NOTE]
+> Browser storage is per address, so data you enter at `localhost:5173` is not visible at `localhost:4173` (the preview server).
 
 | Command | What it does |
 | --- | --- |
@@ -182,4 +196,5 @@ Fork the repository, create a branch, make your change with tests, run the three
 
 ## License
 
-This repository does not include a license file yet, so no license is granted by default. Ask the owner before reusing the code.
+> [!IMPORTANT]
+> This repository does not include a license file yet, so no license is granted by default. Ask the owner before reusing the code.
