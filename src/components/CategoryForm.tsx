@@ -1,14 +1,12 @@
 import { useState } from 'react';
-import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import type { Category } from '../types/index.ts';
 import { Button } from './ui/Button.tsx';
 import { Input } from './ui/Input.tsx';
-import { EmojiPicker } from './EmojiPicker.tsx';
 import { cn } from '../utils/cn.ts';
 
 interface CategoryFormProps {
   category?: Category;
-  onSave: (data: { name: string; color?: string; emoji?: string; description?: string }) => void;
+  onSave: (data: { name: string; color?: string; description?: string }) => void;
   onCancel: () => void;
   isSubmitting?: boolean;
 }
@@ -30,10 +28,6 @@ export function CategoryForm({ category, onSave, onCancel, isSubmitting = false 
   const [name, setName] = useState(category?.name || '');
   const [description, setDescription] = useState(category?.description || '');
   const [selectedColor, setSelectedColor] = useState(category?.color || colorOptions[0]);
-  const [selectedEmoji, setSelectedEmoji] = useState(category?.emoji || '');
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  // Escape closes the emoji picker first (the picker is the top layer, so the manager around the form stays put)
-  useEscapeKey(showEmojiPicker, () => setShowEmojiPicker(false));
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validateForm = () => {
@@ -64,13 +58,7 @@ export function CategoryForm({ category, onSave, onCancel, isSubmitting = false 
       name: name.trim(),
       description: description.trim() || undefined,
       color: selectedColor,
-      emoji: selectedEmoji || undefined,
     });
-  };
-
-  const handleEmojiSelect = (emoji: string) => {
-    setSelectedEmoji(emoji);
-    setShowEmojiPicker(false);
   };
 
   return (
@@ -140,48 +128,6 @@ export function CategoryForm({ category, onSave, onCancel, isSubmitting = false 
             />
           ))}
         </div>
-      </div>
-
-      <div>
-        <label className="block text-sm font-medium text-ink mb-2">
-          Icon (Emoji)
-        </label>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            disabled={isSubmitting}
-            className={cn(
-              'flex items-center justify-center w-12 h-12 rounded-lg border-2 border-dashed',
-              'border-line hover:border-muted',
-              'transition-colors text-2xl bg-sidebar',
-              selectedEmoji && 'border-solid bg-canvas'
-            )}
-          >
-            {selectedEmoji || '😊'}
-          </button>
-          {selectedEmoji && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setSelectedEmoji('')}
-              disabled={isSubmitting}
-            >
-              Remove
-            </Button>
-          )}
-        </div>
-        
-        {showEmojiPicker && (
-          <div className="mt-2">
-            <EmojiPicker
-              value={selectedEmoji}
-              onChange={handleEmojiSelect}
-              onClose={() => setShowEmojiPicker(false)}
-            />
-          </div>
-        )}
       </div>
 
       <div className="flex gap-2 pt-4">

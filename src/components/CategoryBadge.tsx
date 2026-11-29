@@ -14,8 +14,6 @@ interface CategoryBadgeProps {
   onRemove?: () => void;
   /** Makes the chip a button, e.g. "show only tasks with this tag" */
   onClick?: () => void;
-  /** Put the tag's emoji before the name (the manager does; the small chips don't) */
-  showEmoji?: boolean;
   className?: string;
 }
 
@@ -31,7 +29,6 @@ export function CategoryBadge({
   showRemove = false,
   onRemove,
   onClick,
-  showEmoji = false,
   className,
 }: CategoryBadgeProps) {
   const darkMode = useTaskStore((state) => state.darkMode);
@@ -39,7 +36,6 @@ export function CategoryBadge({
 
   const label = (
     <>
-      {showEmoji && category.emoji && <span className="flex-shrink-0">{category.emoji}</span>}
       <span className="truncate">#{category.name}</span>
     </>
   );

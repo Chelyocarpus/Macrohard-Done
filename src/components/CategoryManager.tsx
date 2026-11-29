@@ -33,10 +33,10 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
 
   const sortedCategories = [...categories].sort((a, b) => a.name.localeCompare(b.name));
 
-  const handleCreateCategory = async (data: { name: string; color?: string; emoji?: string; description?: string }) => {
+  const handleCreateCategory = async (data: { name: string; color?: string; description?: string }) => {
     setIsSubmitting(true);
     try {
-      addCategory(data.name, data.color, data.emoji, data.description);
+      addCategory(data.name, data.color, undefined, data.description);
       setModal({ type: null });
     } catch (error) {
       console.error('Failed to create category:', error);
@@ -45,7 +45,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
     }
   };
 
-  const handleUpdateCategory = async (data: { name: string; color?: string; emoji?: string; description?: string }) => {
+  const handleUpdateCategory = async (data: { name: string; color?: string; description?: string }) => {
     if (!modal.category) return;
     
     setIsSubmitting(true);
@@ -196,7 +196,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
                     className="flex items-center justify-between p-3 border border-line rounded-lg hover:bg-hover transition-colors"
                   >
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <CategoryBadge category={category} size="md" showEmoji />
+                      <CategoryBadge category={category} size="md" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-medium text-ink truncate">

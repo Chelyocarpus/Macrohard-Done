@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5] - 2026-11-29
+
+### Changed
+- The sidebar's groups have a new look. A group's heading now lines up with the lists around it: the arrow sits under the list icons and the group name starts where list names start. The name is written normally (no longer in small capitals) and a closed group shows how many tasks are inside. The lists in a group are indented so their icons sit under the group's name, and the extra vertical line beside them is gone, so each list's colour stripe is easy to see. Only the open list's stripe is full strength; the others are fainter.
+- Tags no longer have an emoji. The emoji choice is gone from the tag form and the Manage tags window; tags are a colour and a name, shown as #name. Emojis you set on tags before are hidden.
+
+### Fixed
+- The menu on a group's heading (Edit, Delete) is no longer partly covered by the lists, counts and buttons below it.
+
 ## [0.2.4] - 2026-11-28
 
 ### Fixed
