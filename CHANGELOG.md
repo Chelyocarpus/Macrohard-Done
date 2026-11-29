@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sidebar's groups have a new look. A group's heading now lines up with the lists around it: the arrow sits under the list icons and the group name starts where list names start. The name is written normally (no longer in small capitals) and a closed group shows how many tasks are inside. The lists in a group are indented so their icons sit under the group's name, and the extra vertical line beside them is gone, so each list's colour stripe is easy to see. Only the open list's stripe is full strength; the others are fainter.
 - Tags no longer have an emoji. The emoji choice is gone from the tag form and the Manage tags window; tags are a colour and a name, shown as #name. Emojis you set on tags before are hidden.
 
+- The "Lists" heading in the sidebar is gone; a thin line now sets your lists apart from My Day, Important, Planned and Tasks. The New group button now sits next to New list at the bottom of the sidebar.
+- Rows in the sidebar (My Day and the other views, lists, group headings, tags, New list, Settings) are a little more compact, all the same height. On touch screens they keep their larger size.
+- The sidebar with names now shows on medium windows too (700 to 1099 px), not only from 1100 px. Before, it turned into a narrow strip of icons there. You can still shrink it to icons with the menu button, and the choice is remembered.
+
+- The README was rewritten: it now covers what the app does, how to try it, install it and set up sync, with up-to-date steps and limits.
+
 ### Fixed
 - The menu on a group's heading (Edit, Delete) is no longer partly covered by the lists, counts and buttons below it.
 
