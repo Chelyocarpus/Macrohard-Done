@@ -392,7 +392,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               {highlight && highlight.length > 0
                 ? highlightSegments(title, highlight).map((segment, index) => (
                     segment.match
-                      ? <mark key={index} className="rounded-sm bg-accent/20 text-inherit">{segment.text}</mark>
+                      ? <mark key={index} className="rounded bg-accent/20 text-inherit">{segment.text}</mark>
                       : <Fragment key={index}>{segment.text}</Fragment>
                   ))
                 : title}

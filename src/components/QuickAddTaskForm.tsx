@@ -104,7 +104,7 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
       
       {/* Modal */}
       {/* Phones: fills the whole screen (content at the top, clear of the keyboard); larger screens: centred card */}
-      <div className="relative bg-canvas sm:rounded-2xl shadow-2xl sm:border border-line p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6 w-full h-full sm:h-auto sm:max-w-md mx-auto transform transition-all duration-200 scale-100">
+      <div className="relative bg-canvas sm:rounded-xl shadow-2xl sm:border border-line p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6 w-full h-full sm:h-auto sm:max-w-md mx-auto transform transition-all duration-200 scale-100">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-ink">

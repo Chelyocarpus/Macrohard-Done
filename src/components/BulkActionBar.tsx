@@ -132,7 +132,7 @@ export function BulkActionBar() {
         ref={barRef}
         role="toolbar"
         aria-label="Actions for the selected tasks"
-        className="pointer-events-auto flex w-full flex-wrap items-center gap-0.5 rounded-[10px] border border-accent bg-canvas px-2 py-1.5 shadow-lg sm:w-auto"
+        className="pointer-events-auto flex w-full flex-wrap items-center gap-0.5 rounded-xl border border-accent bg-canvas px-2 py-1.5 shadow-lg sm:w-auto"
       >
         <span role="status" aria-live="polite" className="px-2 text-sm font-semibold text-ink">
           {count} selected

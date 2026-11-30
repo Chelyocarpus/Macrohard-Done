@@ -18,7 +18,7 @@ export function InstallSettings() {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-line px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-3 py-2.5">
         {steps ? <Smartphone size={20} className="flex-shrink-0 text-accent" aria-hidden="true" /> : <MonitorDown size={20} className="flex-shrink-0 text-accent" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-ink">
@@ -43,7 +43,7 @@ export function InstallSettings() {
       </div>
 
       {steps && (
-        <ol className="space-y-2 rounded-[10px] border border-line px-3 py-3 text-sm text-ink" aria-label="How to add the app to your Home Screen">
+        <ol className="space-y-2 rounded-xl border border-line px-3 py-3 text-sm text-ink" aria-label="How to add the app to your Home Screen">
           {steps.map((step, index) => (
             <li key={step} className="flex gap-3">
               <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent" aria-hidden="true">{index + 1}</span>

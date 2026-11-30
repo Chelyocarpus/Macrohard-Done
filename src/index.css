@@ -8,6 +8,7 @@
  * hover = surface-hover.
  * The light accent, overdue and important values are slightly darker than the spec's starting points so
  * text and icons reach WCAG 2.1 AA (4.5:1 text, 3:1 icons) on canvas, sidebar and hover surfaces.
+ * The corner radius scale (4, 6, 8, 12 px and full) is in tailwind.config.js, under borderRadius.
  */
 @layer base {
   :root {

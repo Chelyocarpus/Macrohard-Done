@@ -89,7 +89,7 @@ export function TaskMeta({ task, density, stepsOpen, onToggleSteps }: TaskMetaPr
       >
         <span className="inline-flex gap-0.5" aria-hidden="true">
           {Array.from({ length: segments }, (_, index) => (
-            <i key={index} className={cn('h-1 w-2 rounded-sm', index < filled ? 'bg-done' : 'bg-line')} />
+            <i key={index} className={cn('h-1 w-2 rounded-full', index < filled ? 'bg-done' : 'bg-line')} />
           ))}
         </span>
         {stepsDone} of {steps.length}

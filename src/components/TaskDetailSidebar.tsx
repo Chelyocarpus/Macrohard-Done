@@ -631,7 +631,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
         'w-full bg-canvas flex flex-col border-line pb-[env(safe-area-inset-bottom)]',
         persistent
           ? 'border-l pt-[env(safe-area-inset-top)]'
-          : 'h-[92dvh] rounded-t-2xl shadow-2xl md:h-auto md:w-[400px] md:rounded-none md:border-l md:pt-[env(safe-area-inset-top)]'
+          : 'h-[92dvh] rounded-t-xl shadow-2xl md:h-auto md:w-[400px] md:rounded-none md:border-l md:pt-[env(safe-area-inset-top)]'
       )}>
         {/* Phone sheet grab handle */}
         {!persistent && <div className="mx-auto mt-2 h-1 w-10 flex-shrink-0 rounded-full bg-line md:hidden" aria-hidden="true" />}

@@ -132,7 +132,7 @@ export function Toast({ toast, onClose }: ToastProps) {
       className={cn(
         // Opaque card, one soft shadow, a short fade in (instant with reduced motion, see index.css)
         // Wraps: with large text the Undo button drops under the words instead of pushing the close button off the card
-        'relative flex w-full max-w-sm flex-wrap items-start gap-x-3 gap-y-2 rounded-[10px] border p-4 pr-12 shadow-lg overflow-hidden',
+        'relative flex w-full max-w-sm flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border p-4 pr-12 shadow-lg overflow-hidden',
         'animate-toast-in',
         frozen && 'opacity-60',
         variant.bgColor,

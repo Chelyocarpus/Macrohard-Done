@@ -125,7 +125,7 @@ export function FloatingActionButton({
           only there while open (the round button above is the closed state). */}
       <div
         className={cn(
-          "pointer-events-auto w-full h-12 sm:h-14 items-center gap-3 pl-2.5 sm:pl-3 pr-2.5 sm:pr-3 rounded-[10px] border transition-shadow duration-150",
+          "pointer-events-auto w-full h-12 sm:h-14 items-center gap-3 pl-2.5 sm:pl-3 pr-2.5 sm:pr-3 rounded-xl border transition-shadow duration-150",
           "bg-canvas",
           isQuickAddMode ? "flex" : "hidden sm:flex",
           isQuickAddMode

@@ -5,6 +5,17 @@ export default {
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
+    // Corner radius scale. Five steps, each with one job; there is no 2 px, 10 px or 16 px step, and a class that
+    // is not listed here (rounded-sm, rounded-2xl, rounded-[10px]) draws no corner at all. A test keeps the code to this scale.
+    // Sizes are in rem so they follow the text size setting, like everything else.
+    borderRadius: {
+      none: '0',
+      DEFAULT: '0.25rem', // 4 px: small marks (key caps, inline code, highlights, small icon buttons)
+      md: '0.375rem',     // 6 px: compact rows and buttons (sidebar rows, list actions)
+      lg: '0.5rem',       // 8 px: controls (buttons, inputs, choice cards, menu items)
+      xl: '0.75rem',      // 12 px: surfaces (cards, task rows, panels, dialogs, menus, messages)
+      full: '9999px',     // pills, avatars and round buttons
+    },
     extend: {
       screens: {
         'xs': '475px',

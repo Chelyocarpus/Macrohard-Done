@@ -52,7 +52,7 @@ export function ShortcutsHelp() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="shortcuts-title"
-        className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-[10px] border border-line bg-canvas shadow-xl"
+        className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-xl border border-line bg-canvas shadow-xl"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <h2 id="shortcuts-title" className="text-lg font-semibold text-ink">Keyboard shortcuts</h2>

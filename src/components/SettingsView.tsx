@@ -168,7 +168,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="remove-all-title" aria-describedby="remove-all-text" className="w-full max-w-lg rounded-[10px] border border-line bg-canvas p-5 shadow-xl">
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="remove-all-title" aria-describedby="remove-all-text" className="w-full max-w-lg rounded-xl border border-line bg-canvas p-5 shadow-xl">
         <h2 id="remove-all-title" className="text-lg font-semibold text-ink">Remove all data?</h2>
         <p id="remove-all-text" className="mt-2 text-sm text-muted">
           This removes {counts.tasks} task{counts.tasks === 1 ? '' : 's'}, {counts.lists} list{counts.lists === 1 ? '' : 's'} and {counts.tags} tag{counts.tags === 1 ? '' : 's'} of the profile
@@ -361,7 +361,7 @@ export function SettingsView() {
       </Section>
 
       <Section id="settings-profiles" title="Profiles" description="Keep different parts of your life apart, for example Personal and Work. Each profile has its own lists, tasks and tags; settings like the theme are shared.">
-        <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-line px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-3 py-2.5">
           <ProfileAvatar profile={profile} size={32} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-ink">{profile.name}</p>
@@ -414,7 +414,7 @@ export function SettingsView() {
         {customLists.length === 0 ? (
           <p className="text-sm text-muted">You have no lists of your own yet.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-[10px] border border-line">
+          <ul className="divide-y divide-line rounded-xl border border-line">
             {customLists.map((list) => (
               <li key={list.id} className="flex items-center gap-3 px-3 py-2">
                 <span className="w-6 text-center text-lg" aria-hidden="true">{list.emoji || '📋'}</span>
@@ -500,7 +500,7 @@ export function SettingsView() {
             )}
           </div>
 
-          <div className="rounded-[10px] border border-overdue/30 p-4">
+          <div className="rounded-xl border border-overdue/30 p-4">
             <h4 className="text-sm font-medium text-ink">Remove all data</h4>
             <p className="mt-1 text-sm text-muted">Deletes every task, list and tag of the “{profile.name}” profile, and your settings, from this device. Your other profiles are not touched. You will be asked to confirm.</p>
             <Button variant="destructive" size="sm" className="mt-3" onClick={() => { setRemoveNotice(null); setExportedForRemoval(false); setRemoveOpen(true); }}>

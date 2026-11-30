@@ -37,7 +37,7 @@ export function ReminderSettings() {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-line px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-3 py-2.5">
         {on ? <Bell size={20} className="flex-shrink-0 text-accent" aria-hidden="true" /> : <BellOff size={20} className="flex-shrink-0 text-muted" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-ink">Notifications on this device</p>

@@ -214,7 +214,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
       
       {/* Modal */}
       {/* Phones: fills the whole screen; larger screens: centred card */}
-      <div className="relative flex flex-col w-full h-full sm:h-auto sm:w-[500px] sm:max-w-[calc(100vw-2rem)] sm:max-h-[80vh] bg-canvas sm:rounded-2xl shadow-2xl sm:border border-line overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:py-0">
+      <div className="relative flex flex-col w-full h-full sm:h-auto sm:w-[500px] sm:max-w-[calc(100vw-2rem)] sm:max-h-[80vh] bg-canvas sm:rounded-xl shadow-2xl sm:border border-line overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:py-0">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-line bg-sidebar">
           <div className="flex items-center gap-3">

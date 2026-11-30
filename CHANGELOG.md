@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add links: opening an address like `#/add?title=Buy milk` adds that task at once. This works for bookmarklets, launchers and automation apps. `#/add` alone opens the add bar. The README lists the options.
 - The install dialog in Chrome and Edge now shows screenshots of the app.
 
+### Changed
+- Corners now come in a few matching sizes. The add bar, messages, the Profiles and Shortcuts windows, and the cards and windows in Settings are slightly rounder. The date picker, the quick add window, the phone task sheet and the Search box are a little less round.
+
 ### Fixed
 - Switching between light and dark, including "Follow device" when your device changes theme, no longer shows a brief grey fade on buttons, cards and the search field. Colours now change at once.
 - In Settings, a choice card you reached with the keyboard (Minimal, for example) looked like it had a heavier border than the other selected cards. The keyboard focus ring is now a different colour from the selected border, so the two can be told apart.

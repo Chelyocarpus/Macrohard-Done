@@ -41,7 +41,7 @@ function Marked({ text, terms }: { text: string; terms: readonly string[] }) {
     <>
       {highlightSegments(text, terms).map((segment, index) =>
         segment.match
-          ? <mark key={index} className="rounded-sm bg-accent/20 text-inherit">{segment.text}</mark>
+          ? <mark key={index} className="rounded bg-accent/20 text-inherit">{segment.text}</mark>
           : <span key={index}>{segment.text}</span>,
       )}
     </>
@@ -194,7 +194,7 @@ export function SearchView() {
             aria-label="Search tasks"
             aria-keyshortcuts="f Control+F Meta+F"
             autoComplete="off"
-            className="h-11 w-full rounded-[10px] border border-line bg-canvas pl-10 pr-10 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-search-cancel-button]:hidden"
+            className="h-11 w-full rounded-lg border border-line bg-canvas pl-10 pr-10 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
             <button
