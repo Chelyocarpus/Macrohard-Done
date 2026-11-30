@@ -30,6 +30,13 @@ export interface BulkChange {
   removeTagIds?: string[];
 }
 
+/**
+ * - `adopted`: this window had nothing waiting to be saved, so it now shows the other window's data
+ * - `merged`: this window had a change waiting, so both copies were joined and the join will be saved
+ * - `ignored`: nothing was done (saving is frozen, or storage holds nothing readable)
+ */
+export type AdoptResult = 'adopted' | 'merged' | 'ignored';
+
 export interface TaskStore extends AppState {
   // Actions
   /** Applies one change to many tasks, with one Undo. Returns how many tasks really changed. */
@@ -109,6 +116,12 @@ export interface TaskStore extends AppState {
   /** Puts back the data from just before the last import */
   restorePreviousData: () => CommitResult;
   hasPreviousData: () => boolean;
+  /**
+   * Another window of the app saved: follow it. Returns what happened (see stores/task/windowSyncActions.ts).
+   */
+  adoptStoredData: () => AdoptResult;
+  /** Another window removed all data: stop saving until the page reloads (the caller reloads it) */
+  stopSaving: () => void;
   /** Removes all data from this browser. The page must be reloaded afterwards. */
   removeAllData: () => CommitResult;
   
@@ -138,4 +151,10 @@ export interface StoreContext {
   freezePersistence: () => void;
   /** What is written to storage, in one place so saving and importing can't drift apart */
   toPersistedState: (state: AppState) => AppState;
+  /** True when the tasks, lists, groups, tags or time presets changed since the last successful write (moving to another list alone does not count; a failed save still counts) */
+  hasUnsavedData: () => boolean;
+  /** Says that what the store holds now is what storage holds (after following another window, or an import) */
+  markDataSaved: () => void;
+  /** True once saving has stopped for good (the page is about to reload) */
+  isPersistenceFrozen: () => boolean;
 }

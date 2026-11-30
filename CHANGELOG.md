@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Switching between light and dark, including "Follow device" when your device changes theme, no longer shows a brief grey fade on buttons, cards and the search field. Colours now change at once.
 - In Settings, a choice card you reached with the keyboard (Minimal, for example) looked like it had a heavier border than the other selected cards. The keyboard focus ring is now a different colour from the selected border, so the two can be told apart.
+- Two windows of the app on the same device (two tabs, for example) now follow each other. Before, the older window could overwrite a task you had just added in the newer one the next time you changed anything in it. An open task panel shows changes made in the other window, "Remove all data" in one window reloads the others, and with cloud sync on, editing in two windows at once no longer asks you to pick a side.
 
 ## [0.2.5] - 2026-11-29
 

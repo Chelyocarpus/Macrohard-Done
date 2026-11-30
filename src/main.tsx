@@ -7,11 +7,15 @@ import { useProfileStore } from './stores/profileStore.ts'
 import './stores/displayPrefsStore.ts' // applies the saved text size before the first draw
 import { useInstallStore } from './stores/installStore.ts'
 import { startUpdateNotice } from './stores/updateNotice.ts'
+import { startWindowSync } from './stores/windowSync.ts'
 import { captureLaunchRequest } from './utils/launchRequest.ts'
 
 // A share from another app or an add link (#/add?title=...): read and take it out of the address before anything else
 // looks at the address. The app carries it out once it is drawn (hooks/useAppLinks.ts).
 captureLaunchRequest()
+
+// Tasks: follow what other windows of the app save, so an older window can't overwrite it
+startWindowSync()
 
 // Profiles: follow changes made in other tabs
 useProfileStore.getState().init()

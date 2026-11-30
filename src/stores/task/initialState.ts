@@ -8,9 +8,8 @@ import { deduplicateCategoryIds, normalizeCategoryName, normalizeRepeat, rollOve
  * Reads the saved data and turns it into the state the store starts with (older saves are brought up to date on the way).
  * `myDayChangedOnLoad` is true when My Day was emptied of earlier days, so the caller can save that.
  */
-export function loadInitialState(): { initialState: AppState; myDayChangedOnLoad: boolean } {
-  // Load initial state from storage
-  const savedState = loadFromStorage();
+export function loadInitialState(savedState: Partial<AppState> | null = loadFromStorage()): { initialState: AppState; myDayChangedOnLoad: boolean } {
+  // (`savedState` is read from storage unless the caller has already read it, e.g. when another window saved)
 
   // Migrate tasks to include order property and pinned properties if not present
   const migratedTasks = savedState?.tasks?.map((task: Partial<Task> & { id: string; title: string; completed: boolean; createdAt: Date; updatedAt: Date; listId: string }, index: number) => ({

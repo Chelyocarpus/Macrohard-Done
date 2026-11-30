@@ -10,6 +10,7 @@ import { createCloudProfiles, createSupabaseRemote, getSupabase, isSyncConfigure
 import { getActiveProfile, setProfileHooks, useProfileStore } from './profileStore.ts';
 import { useToastStore } from './toastStore.ts';
 import { planLabelSync } from '../utils/profiles.ts';
+import { isAdopting } from '../utils/windowSync.ts';
 
 /** Wait this long after the last edit before uploading, so typing a title is one upload, not many */
 const UPLOAD_DELAY_MS = 3_000;
@@ -220,7 +221,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
   const watchLocalChanges = () => {
     // Only the data that is synced: moving between views or opening a task must not cause uploads
     useTaskStore.subscribe((state, previous) => {
-      if (!engine) return;
+      if (!engine || isAdopting()) return; // a copy of another window's save is that window's to upload
       if (
         state.tasks !== previous.tasks
         || state.lists !== previous.lists

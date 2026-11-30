@@ -152,6 +152,9 @@ Launchers and automation apps that can open a web address can use the same link.
 > [!WARNING]
 > An add link adds a task without asking, and any web page can open one. Open only links you trust.
 
+> [!NOTE]
+> Windows of the app that share one browser profile, such as two tabs, follow each other: a task added in one shows up in the other within a moment. An open task panel updates too, except for the field you are typing in. If both windows change something at the same instant, nothing is lost, but a task you deleted in one can come back in the other. Deleting it again removes it. **Remove all data** in one window reloads the others. A browser tab and the installed app can keep separate data on some devices. In that case they do not see each other at all.
+
 ## Cloud sync (optional)
 
 Sync is a proof of concept: one snapshot of each profile's data per account, stored in [Supabase](https://supabase.com) (the free tier is enough). Without it the app is fully local and nothing is sent anywhere.

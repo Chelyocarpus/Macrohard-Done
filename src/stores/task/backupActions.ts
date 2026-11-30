@@ -6,7 +6,7 @@ import { rollOverMyDay, defaultLists, prefersDarkTheme } from './helpers.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
 /** Backup, import, restore and "remove all data". These read and write storage directly. */
-export const createBackupActions = ({ set, get, flushWrites, freezePersistence, toPersistedState }: StoreContext): Pick<TaskStore, 'exportBackup' | 'importBackup' | 'restorePreviousData' | 'hasPreviousData' | 'removeAllData'> => ({
+export const createBackupActions = ({ set, get, flushWrites, freezePersistence, toPersistedState, markDataSaved }: StoreContext): Pick<TaskStore, 'exportBackup' | 'importBackup' | 'restorePreviousData' | 'hasPreviousData' | 'removeAllData'> => ({
   exportBackup: () => {
     const state = get();
     return createBackup({
@@ -73,7 +73,10 @@ export const createBackupActions = ({ set, get, flushWrites, freezePersistence, 
     };
     const payload = JSON.stringify(toPersistedState({ ...current, ...next } as AppState));
     const result = commitReplacement(localStorage, STORAGE_KEYS, payload, { saveUndoCopy: options.saveUndoCopy });
-    if (result.status !== 'failed') set(next);
+    if (result.status !== 'failed') {
+      set(next);
+      markDataSaved(); // storage holds this data now (see hasUnsavedData)
+    }
     return result;
   },
 

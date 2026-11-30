@@ -9,7 +9,8 @@ function task(id: string, title: string): Task {
   const date = new Date('2026-01-01T00:00:00Z');
   return {
     id, title, completed: false, important: false, myDay: false, pinned: false, pinnedGlobally: false,
-    order: 0, createdAt: date, updatedAt: date, listId: 'all', categoryIds: [], steps: [],
+    // 't2' stands for a task made after the windows last synced (see twoWindows' clock); the others are older
+    order: 0, createdAt: id === 't2' ? new Date('2026-04-01T00:00:00Z') : date, updatedAt: date, listId: 'all', categoryIds: [], steps: [],
   };
 }
 
@@ -384,5 +385,172 @@ describe('choosing a side while a sync is running', () => {
     expect(await choice).toEqual({ kind: 'pushed' });
     expect(cloud.fetches).toBe(2);
     expect(cloud.pushes).toBe(1);
+  });
+});
+
+describe('two windows of the app on one device', () => {
+  // Each window has its own engine and its own copy of the data in memory; the saved sync record is shared (localStorage)
+  function twoWindows(titles: string[]) {
+    const cloud = new FakeCloud();
+    const shared = { meta: null as SyncMeta | null };
+    const makeWindow = () => {
+      const win = { titles: [...titles] };
+      const engine = createSyncEngine(USER, {
+        remote: cloud,
+        loadMeta: () => shared.meta,
+        saveMeta: (meta) => { shared.meta = meta; },
+        exportLocal: () => backupOf(win.titles),
+        applyRemote: (data) => { win.titles = data.tasks.map((t) => t.title); return { status: 'ok' } as CommitResult; },
+        localIsEmpty: () => win.titles.length === 0,
+        now: () => new Date('2026-03-01T00:00:00Z'), // the windows last synced on this day
+      });
+      return { win, engine };
+    };
+    return { cloud, shared, makeWindow };
+  }
+
+  it('does not call data that the other window uploaded a change of this window (no false conflict)', async () => {
+    const { cloud, makeWindow } = twoWindows(['a']);
+    const first = makeWindow();
+    await first.engine.sync(); // version 1
+    const second = makeWindow(); // opened later: starts from the saved record
+    expect(await second.engine.sync()).toEqual({ kind: 'up-to-date' });
+
+    first.win.titles = ['a', 'b']; // edited in the first window, uploaded
+    expect(await first.engine.sync()).toEqual({ kind: 'pushed' });
+    second.win.titles = ['a', 'b']; // the second window follows the first one's save
+
+    expect(second.engine.isDirty()).toBe(false);
+    expect(await second.engine.sync()).toEqual({ kind: 'up-to-date' });
+    expect(cloud.pushes).toBe(2);
+  });
+
+  it('never uploads over a cloud copy a window has not seen (it missed the other window\'s save)', async () => {
+    const { cloud, makeWindow } = twoWindows(['a']);
+    const first = makeWindow();
+    await first.engine.sync();
+    const stale = makeWindow(); // e.g. a frozen background tab: it never learned of what follows
+    await stale.engine.sync();
+
+    first.win.titles = ['a', 'b'];
+    await first.engine.sync(); // the saved record now says version 2
+
+    expect(stale.engine.isDirty()).toBe(false); // it still holds exactly what it synced
+    expect(await stale.engine.sync()).toEqual({ kind: 'pulled' });
+    expect(stale.win.titles).toEqual(['a', 'b']);
+    expect(cloud.pushes).toBe(2); // the stale window uploaded nothing
+  });
+
+  it('uploads on top of the other window\'s upload when this window already holds all of it, instead of asking', async () => {
+    const { cloud, makeWindow } = twoWindows(['a']);
+    const first = makeWindow();
+    await first.engine.sync();
+    const second = makeWindow();
+    await second.engine.sync();
+
+    first.win.titles = ['a', 'b'];
+    await first.engine.sync(); // version 2
+    second.win.titles = ['a', 'b', 'c']; // followed the first window's save, then added its own
+
+    expect(await second.engine.sync()).toEqual({ kind: 'pushed' });
+    expect(cloud.row?.version).toBe(3);
+    expect(parseBackup(cloud.row!.payload).ok && (parseBackup(cloud.row!.payload) as { data: BackupData }).data.tasks.map((t) => t.title)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('reads the cloud again once when it loses the upload race, and then uploads on top of the winner', async () => {
+    const { cloud, shared, makeWindow } = twoWindows(['a']);
+    const first = makeWindow();
+    await first.engine.sync();
+    const second = makeWindow();
+    await second.engine.sync();
+    second.win.titles = ['a', 'b', 'c'];
+    cloud.beforePush = () => {
+      cloud.beforePush = null;
+      // the first window uploads its change in the same moment
+      const payload = backupOf(['a', 'b']);
+      cloud.row = { payload, version: 2, updatedAt: '2026-02-04T00:00:00Z' };
+      shared.meta = { userId: USER, baseVersion: 2, syncedFingerprint: fingerprint(payload), lastSyncedAt: '2026-02-04T00:00:00Z' };
+    };
+
+    expect(await second.engine.sync()).toEqual({ kind: 'pushed' });
+    expect(cloud.row?.version).toBe(3);
+    expect(cloud.pushes).toBe(3); // the first window's first upload, the lost one and the retry
+  });
+
+  it('still asks when this window has not seen what the other window uploaded', async () => {
+    const { cloud, makeWindow } = twoWindows(['a']);
+    const first = makeWindow();
+    await first.engine.sync();
+    const second = makeWindow();
+    await second.engine.sync();
+
+    first.win.titles = ['a', 'b'];
+    await first.engine.sync();
+    second.win.titles = ['z']; // an edit here that lacks the second task the first window added
+    const before = cloud.row;
+
+    expect((await second.engine.sync()).kind).toBe('conflict');
+    expect(cloud.row).toEqual(before);
+  });
+
+  it('still asks when the other window deleted something this window still has (an upload would bring it back)', async () => {
+    const { cloud, makeWindow } = twoWindows(['a', 'b']);
+    const first = makeWindow();
+    await first.engine.sync();
+    const second = makeWindow();
+    await second.engine.sync();
+
+    first.win.titles = ['a']; // the first window deletes the second task and uploads
+    await first.engine.sync();
+    second.win.titles = ['a changed', 'b']; // an edit here; it still has the deleted task
+    const before = cloud.row;
+
+    expect((await second.engine.sync()).kind).toBe('conflict');
+    expect(cloud.row).toEqual(before);
+  });
+
+  it('does not act on a cloud answer older than a version this device already knows', async () => {
+    const { cloud, shared, makeWindow } = twoWindows(['a']);
+    const win = makeWindow();
+    await win.engine.sync(); // version 1
+    cloud.otherDeviceSaves(['a', 'b']); // version 2 in the cloud
+    win.win.titles = ['a', 'b'];
+    // the other window uploaded version 3 and recorded it, but this window's read still returns version 2
+    shared.meta = { userId: USER, baseVersion: 3, syncedFingerprint: fingerprint(backupOf(['a', 'b'])), lastSyncedAt: '2026-03-02T00:00:00Z' };
+    const fetchesBefore = cloud.fetches;
+    const pushesBefore = cloud.pushes;
+
+    const outcome = await win.engine.sync();
+
+    expect(outcome.kind).toBe('error');
+    expect(win.win.titles).toEqual(['a', 'b']); // nothing was pulled over it
+    expect(cloud.pushes).toBe(pushesBefore); // and nothing was uploaded
+    expect(cloud.fetches).toBe(fetchesBefore + 2); // it read once more, then stopped
+  });
+
+  it('still asks when the cloud change came from another device', async () => {
+    const { cloud, makeWindow } = twoWindows(['a']);
+    const first = makeWindow();
+    await first.engine.sync();
+    cloud.otherDeviceSaves(['a', 'b']); // not recorded by any window of this device
+    first.win.titles = ['a', 'b', 'c'];
+
+    expect((await first.engine.sync()).kind).toBe('conflict');
+  });
+
+  it('ignores a saved record that is older, belongs to another account, or is empty', async () => {
+    const { shared, makeWindow } = twoWindows(['a']);
+    const first = makeWindow();
+    await first.engine.sync();
+    first.win.titles = ['a', 'b'];
+    await first.engine.sync(); // saved record: version 2
+    const newest = shared.meta!;
+
+    shared.meta = { ...newest, baseVersion: 1, syncedFingerprint: 'old' };
+    expect(first.engine.isDirty()).toBe(false); // kept its own (version 2)
+    shared.meta = { ...newest, userId: 'someone-else', baseVersion: 99, syncedFingerprint: 'other' };
+    expect(first.engine.isDirty()).toBe(false);
+    shared.meta = null;
+    expect(first.engine.isDirty()).toBe(false);
   });
 });

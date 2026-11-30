@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { startOfDay } from 'date-fns';
 import { saveToStorage } from '../utils/storage.ts';
 import { createWriteScheduler } from '../utils/writeScheduler.ts';
+import type { AppState } from '../types/index.ts';
 import type { StoreContext, TaskStore } from './task/types.ts';
 import { loadInitialState, toPersistedState } from './task/initialState.ts';
 import { createTaskActions } from './task/taskActions.ts';
@@ -12,6 +13,7 @@ import { createCategoryActions } from './task/categoryActions.ts';
 import { createPresetActions } from './task/presetActions.ts';
 import { createViewActions } from './task/viewActions.ts';
 import { createBackupActions } from './task/backupActions.ts';
+import { createWindowSyncActions } from './task/windowSyncActions.ts';
 
 /**
  * The one store for everything the app keeps. The actions are written in the files of ./task, one per area:
@@ -27,9 +29,16 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
 
   // Saves are collected: a burst of changes becomes one write (see utils/writeScheduler.ts). The frozen check is
   // repeated when the write runs, so a save requested before a freeze can never run after it.
+  // The data parts (not the view or look) as they were when last written or loaded. Updates always make new arrays, so a
+  // part that is not the same one any more has changed. Used to tell a waiting save of real data from one that only holds
+  // a move to another list (see `hasUnsavedData`).
+  const dataParts = (state: AppState) => [state.tasks, state.lists, state.listGroups, state.categories, state.customTimePresets, state.disabledBuiltInPresets];
+  let savedParts = dataParts(initialState);
+  const markDataSaved = () => { savedParts = dataParts(get()); };
+
   const writer = createWriteScheduler(() => {
     if (persistenceFrozen) return;
-    saveToStorage(toPersistedState(get()));
+    if (saveToStorage(toPersistedState(get()))) markDataSaved();
   });
 
   // Save to storage soon after state changes
@@ -51,6 +60,10 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
     flushWrites: () => writer.flush(),
     freezePersistence,
     toPersistedState,
+    // Not tied to a save being queued: a save that failed (storage full) is no longer queued, but its data is still unsaved
+    hasUnsavedData: () => dataParts(get()).some((part, index) => part !== savedParts[index]),
+    markDataSaved,
+    isPersistenceFrozen: () => persistenceFrozen,
   };
 
   const store = {
@@ -63,6 +76,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
     ...createPresetActions(context),
     ...createViewActions(context),
     ...createBackupActions(context),
+    ...createWindowSyncActions(context),
   };
 
   // Process repeating tasks on store initialization, then again whenever the calendar day changes

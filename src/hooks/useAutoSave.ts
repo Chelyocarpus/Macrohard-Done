@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { createWriteScheduler, type WriteScheduler } from '../utils/writeScheduler.ts';
+import { valuesDiffer } from '../utils/formValues.ts';
 
 /** The longest a change waits to be saved while someone keeps typing without a pause */
 const MAX_WAIT_MS = 5000;
@@ -56,32 +57,7 @@ export function useAutoSave(
 
   // Check if values have actually changed
   const hasChanges = useCallback(() => {
-    const current = valuesRef.current;
-    const original = originalValuesRef.current;
-
-    // Deep comparison of values
-    return Object.keys(current).some(key => {
-      const currentValue = current[key];
-      const originalValue = original[key];
-
-      // Handle Date objects
-      if (currentValue instanceof Date && originalValue instanceof Date) {
-        return currentValue.getTime() !== originalValue.getTime();
-      }
-
-      // Handle null/undefined differences
-      if ((currentValue == null) !== (originalValue == null)) {
-        return true;
-      }
-
-      // Handle arrays (for repeatDays)
-      if (Array.isArray(currentValue) && Array.isArray(originalValue)) {
-        return JSON.stringify([...currentValue].sort()) !== JSON.stringify([...originalValue].sort());
-      }
-
-      // Handle basic value comparison
-      return currentValue !== originalValue;
-    });
+    return valuesDiffer(valuesRef.current, originalValuesRef.current);
   }, []);
 
   // Validate values before saving

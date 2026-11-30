@@ -20,6 +20,7 @@ import { useLayoutMode } from '../hooks/useMediaQuery.ts';
 import { CategorySelector } from './CategorySelector.tsx';
 import { AutoSaveIndicator } from './ui/AutoSaveIndicator.tsx';
 import { useAutoSave } from '../hooks/useAutoSave.ts';
+import { differingKeys } from '../utils/formValues.ts';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import { cn } from '../utils/cn.ts';
@@ -50,6 +51,19 @@ interface TaskDetailSidebarProps {
 
 /** One of the four quick actions in the footer: icon over a short label, sharing a rounded bar */
 const QUICK_ACTION_CLASS = 'flex w-full flex-col items-center justify-center gap-1.5 px-1 py-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(pointer:coarse)]:min-h-14';
+
+/** The four values that describe how a task repeats. They are shown and saved together. */
+const REPEAT_KEYS = ['repeat', 'repeatDays', 'repeatInterval', 'repeatAnchor'];
+
+/** Form or task values the way they are saved (the title without outer spaces, empty notes as nothing) */
+function normalizeForSave(values: Record<string, unknown>): Record<string, unknown> {
+  const { title, notes } = values;
+  return {
+    ...values,
+    title: typeof title === 'string' ? title.trim() : title,
+    notes: typeof notes === 'string' ? notes.trim() || undefined : notes,
+  };
+}
 
 export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, initialCategoryId, initialMyDay, initialImportant, initialDueDate, panelRequest }: TaskDetailSidebarProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
@@ -110,11 +124,15 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
   // Ref to track initialization to prevent infinite loops
   const initializingRef = useRef<string | boolean>(false);
 
+  // The values (as they are saved) that the form is in step with: what it was filled from, or what it last saved.
+  // A value that differs from it is something typed in this form; one that doesn't is not this form's to write.
+  const baselineRef = useRef<Record<string, unknown> | null>(null);
+
   // Auto-save setup for edit mode
   const autoSaveFunction = useCallback(() => {
     // A save that was waiting when the panel closed can run after the task was deleted: then there is nothing to save
     if (mode === 'edit' && task?.id && useTaskStore.getState().tasks.some((t) => t.id === task.id)) {
-      updateTask(task.id, {
+      const updates: Record<string, unknown> = {
         title: title.trim(),
         notes: notes.trim() || undefined,
         important,
@@ -126,7 +144,15 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
         repeatInterval: repeat !== 'none' ? repeatInterval : undefined,
         repeatAnchor: repeat !== 'none' ? repeatAnchor : undefined,
         categoryIds,
-      });
+      };
+      // Only what was changed in this form is written. The other values may have been changed by another window since the
+      // form was filled; writing the form's old copy of them would undo that change.
+      const baseline = baselineRef.current;
+      const changed = baseline ? differingKeys(updates, baseline) : Object.keys(updates);
+      if (changed.length === 0) return;
+      const part = Object.fromEntries(changed.map((key) => [key, updates[key]]));
+      updateTask(task.id, part as Partial<Task>);
+      baselineRef.current = { ...baseline, ...part };
     }
   }, [mode, task?.id, updateTask, title, notes, important, myDay, dueDate, reminder, repeat, repeatDays, repeatInterval, repeatAnchor, categoryIds]);
 
@@ -181,14 +207,53 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
   }, { back: !persistent });
   useFocusTrap(panelRef, isOpen && !persistent);
 
+  // The newest form and task values for the effect below (which lists the task's fields, not these objects, as its inputs)
+  const formRef = useRef({ currentValues, originalValues });
+  useEffect(() => {
+    formRef.current = { currentValues, originalValues };
+  });
+
   // Reset form when task changes or modal opens/closes
   useEffect(() => {
     if (isOpen) {
       const taskKey = mode === 'create' ? 'create' : (task?.id || 'no-task');
-      
+
+      // The task changed behind the form's back (another window saved it): show the new values of everything that was
+      // not typed in this form, so the form is not left showing (and later saving) an old copy of them. What was typed
+      // here is left alone, it is the person's own edit.
+      // (This effect also runs when only the identity of a list in its inputs changed, so "the task changed" is judged by
+      // the values, never by the run: with the same values nothing is set, or this would set state forever.)
+      const baseline = baselineRef.current;
+      if (mode === 'edit' && initializingRef.current === taskKey && baseline) {
+        const taskNow = normalizeForSave(formRef.current.originalValues);
+        const typedHere = new Set(differingKeys(normalizeForSave(formRef.current.currentValues), baseline));
+        const withRepeat = (keys: Set<string>) => { if (REPEAT_KEYS.some((key) => keys.has(key))) REPEAT_KEYS.forEach((key) => keys.add(key)); };
+        withRepeat(typedHere); // the four repeat values belong together
+        const reload = new Set(differingKeys(taskNow, baseline).filter((key) => !typedHere.has(key)));
+        withRepeat(reload);
+        if (reload.size > 0) {
+          const show: Record<string, () => void> = {
+            title: () => setTitle(taskTitle),
+            notes: () => setNotes(taskNotes),
+            important: () => setImportant(taskImportant),
+            myDay: () => setMyDay(taskMyDay),
+            dueDate: () => setDueDate(taskDueDate ? new Date(taskDueDate) : undefined),
+            reminder: () => setReminder(task?.reminder ? new Date(task.reminder) : undefined),
+            repeat: () => setRepeat(taskRepeat),
+            repeatDays: () => setRepeatDays(taskRepeatDays),
+            repeatInterval: () => { setRepeatInterval(taskRepeatInterval); setIntervalDraft(String(taskRepeatInterval)); },
+            repeatAnchor: () => setRepeatAnchor(taskRepeatAnchor),
+            categoryIds: () => setCategoryIds(task?.categoryIds ?? []),
+          };
+          for (const key of reload) show[key]?.();
+          baselineRef.current = { ...baseline, ...Object.fromEntries([...reload].map((key) => [key, taskNow[key]])) };
+        }
+      }
+
       if (!initializingRef.current || initializingRef.current !== taskKey) {
         initializingRef.current = taskKey;
-        
+        baselineRef.current = mode === 'edit' ? normalizeForSave(formRef.current.originalValues) : null;
+
         setTitle(taskTitle);
         setNotes(taskNotes);
         const isCreate = mode === 'create';

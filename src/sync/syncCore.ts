@@ -1,4 +1,5 @@
 import { parseBackup, MAX_BACKUP_CHARS, type BackupData, type CommitResult } from '../utils/backup.ts';
+import { containsAll } from '../utils/windowSync.ts';
 
 /**
  * Cloud sync, the part that decides what to do. It knows nothing about Supabase, the browser or React:
@@ -142,6 +143,15 @@ export interface SyncEngine {
  *   made (the database counts bytes, so a long text in a multi-byte script can't pass here and fail there forever).
  * - Overlapping runs: a second `sync()` while one is running shares its result instead of starting a parallel one.
  * - Another account's state: meta saved for a different user id is ignored.
+ * - Two windows uploading within the same moment: the one that loses the upload race reads the cloud copy again once. If
+ *   that copy is the other window's upload (the version it recorded in the shared record) and this window's data already
+ *   holds all of it, this window uploads on top of it, conditional on that version. If anything in the cloud copy is
+ *   missing or older here, or it came from another device, the person is asked. At most one such retry per run.
+ * - Two windows of the app on one device, each with its own engine: before judging "changed here", a newer record saved
+ *   by the other window (a higher cloud version) is taken over when this window's data is exactly what it synced, so
+ *   what it uploaded is not mistaken for this window's own change. A window whose data differs (it missed that save, or
+ *   was edited) keeps its own record and takes the usual route (pull, or conflict), never an upload over a cloud copy it
+ *   has not seen. A record that is older, empty, unreadable or of another account is ignored.
  * - Signing out in the middle of a run: `cancel()` is checked after every wait and right before anything is uploaded or
  *   replaced locally, so a late answer from the cloud can't be imported (or an upload made) for a signed-out account.
  * - Choosing a side in a conflict while a sync is running: `resolve()` waits for that run and then runs alone, so two
@@ -167,7 +177,31 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
   let inflight: { payload: string; version: number } | null = null;
   let running: Promise<SyncOutcome> | null = null;
 
-  const isDirty = () => fingerprint(deps.exportLocal()) !== meta.syncedFingerprint;
+  /**
+   * Another window of the app on this device shares this device's saved record and may have synced since this engine
+   * last looked. When that record is further along (a higher cloud version) AND this window's data is exactly what it
+   * synced (this window followed that window's save), take it: otherwise the data that window uploaded would count here
+   * as "changed on this device" and cause a false conflict. A window whose data is NOT what the record synced (it missed
+   * the save, or was edited since) keeps its own record, so it can never be treated as up to date with a cloud copy it
+   * has not seen and upload over it.
+   */
+  const refreshMeta = (currentFingerprint: string) => {
+    let saved: SyncMeta | null;
+    try {
+      saved = deps.loadMeta();
+    } catch {
+      return;
+    }
+    if (!saved || saved.userId !== userId || saved.baseVersion === null) return;
+    if (saved.syncedFingerprint !== currentFingerprint) return;
+    if (meta.baseVersion === null || saved.baseVersion > meta.baseVersion) meta = saved;
+  };
+
+  const isDirty = () => {
+    const current = fingerprint(deps.exportLocal());
+    refreshMeta(current);
+    return current !== meta.syncedFingerprint;
+  };
 
   let cancelled = false;
   const SIGNED_OUT: SyncOutcome = { kind: 'error', message: 'You signed out, so nothing was changed.' };
@@ -204,7 +238,37 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
     return { kind: 'pushed' };
   };
 
-  const run = async (): Promise<SyncOutcome> => {
+  /**
+   * Both this window and the cloud changed, but the cloud's change was made by another window of the app on this device
+   * (it is the version that window just recorded in the shared saved record), and this window's data already holds all of
+   * it (it followed that window's saves and added its own). Then uploading this window's data over it loses nothing, so
+   * there is nothing for the person to decide. Anything else (a change from another device, data this window has not
+   * seen) is not this case and stays a conflict.
+   */
+  const followsOtherWindow = (remote: RemoteSnapshot): boolean => {
+    let saved: SyncMeta | null;
+    try {
+      saved = deps.loadMeta();
+    } catch {
+      return false;
+    }
+    if (!saved || saved.userId !== userId || saved.baseVersion !== remote.version) return false;
+    // Anything here that the cloud copy lacks must have been made after this window last synced; otherwise the other
+    // window deleted it, and uploading would bring it back
+    const since = meta.lastSyncedAt ? Date.parse(meta.lastSyncedAt) : Number.NaN;
+    if (Number.isNaN(since)) return false;
+    const cloud = parseBackup(remote.payload);
+    const local = parseBackup(deps.exportLocal());
+    return cloud.ok && local.ok && containsAll(local.data, cloud.data, since);
+  };
+
+  const run = async (attempt = 0): Promise<SyncOutcome> => {
+    // A lost race for the upload (another window uploaded a moment before) is looked at once more with the new cloud
+    // copy: the upload did not happen, so trying again after reading is safe. Never more than once.
+    const pushOnce = async (base: number | null): Promise<SyncOutcome> => {
+      const outcome = await push(base);
+      return outcome.kind === 'conflict' && attempt === 0 ? run(1) : outcome;
+    };
     let remote: RemoteSnapshot | null;
     try {
       remote = await deps.remote.fetch();
@@ -212,6 +276,7 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
       return { kind: 'error', message: `The cloud can't be reached (${describe(error)}).` };
     }
     if (cancelled) return SIGNED_OUT;
+    refreshMeta(fingerprint(deps.exportLocal())); // the other window may have synced while this one waited
 
     // An earlier upload whose answer was lost: did it land?
     if (inflight && remote && remote.version === inflight.version && remote.payload === inflight.payload) {
@@ -221,7 +286,14 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
       inflight = null; // it did not land (or something newer replaced it): decide from the current state
     }
 
-    if (!remote) return push(null);
+    // An answer older than a version this device already knows of (the other window uploaded while this one was reading)
+    // is out of date: acting on it would pull an older copy over newer data. Read once more, then give up without
+    // changing anything.
+    if (remote && meta.baseVersion !== null && remote.version < meta.baseVersion) {
+      return attempt === 0 ? run(1) : { kind: 'error', message: 'The cloud answered with an older copy than this device already has. Nothing was changed; it will be checked again.' };
+    }
+
+    if (!remote) return pushOnce(null);
 
     if (meta.baseVersion === null) {
       if (deps.localIsEmpty()) return pull(remote);
@@ -229,8 +301,9 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
     }
 
     const dirty = isDirty();
-    if (remote.version === meta.baseVersion) return dirty ? push(meta.baseVersion) : { kind: 'up-to-date' };
+    if (remote.version === meta.baseVersion) return dirty ? pushOnce(meta.baseVersion) : { kind: 'up-to-date' };
     if (!dirty) return pull(remote);
+    if (followsOtherWindow(remote)) return pushOnce(remote.version);
     return { kind: 'conflict', cloudUpdatedAt: remote.updatedAt };
   };
 
@@ -246,7 +319,7 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
     isDirty,
     sync() {
       if (!running) {
-        running = guarded(run).finally(() => { running = null; });
+        running = guarded(() => run()).finally(() => { running = null; });
       }
       return running;
     },
