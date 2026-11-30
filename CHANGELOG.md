@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.5] - 2026-11-29
 
+### Added
+- A "New version available" message with a Reload button appears when a newer version is published while the app is open. It stays until you close it.
+
 ### Changed
 - The sidebar's groups have a new look. A group's heading now lines up with the lists around it: the arrow sits under the list icons and the group name starts where list names start. The name is written normally (no longer in small capitals) and a closed group shows how many tasks are inside. The lists in a group are indented so their icons sit under the group's name, and the extra vertical line beside them is gone, so each list's colour stripe is easy to see. Only the open list's stripe is full strength; the others are fainter.
 - Tags no longer have an emoji. The emoji choice is gone from the tag form and the Manage tags window; tags are a colour and a name, shown as #name. Emojis you set on tags before are hidden.

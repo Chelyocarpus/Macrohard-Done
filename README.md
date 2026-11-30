@@ -112,7 +112,7 @@ npm run preview
 
 Open the address `preview` prints (usually <http://localhost:4173>), then use your browser's **Install** option (or **Add to Home Screen** on a phone; on iPhone this is required for system notifications). After the first load the app opens without a connection.
 
-To publish it, upload the `dist` folder to any static host.
+To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. Serve `version.json` without long-lived caching, or the message arrives late.
 
 > [!WARNING]
 > The build uses absolute paths, so serve it from the root of a domain, not a subfolder.

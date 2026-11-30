@@ -4,7 +4,7 @@
  * Strategy
  * - Pages (navigations): network first, falling back to the cached app shell when offline.
  * - Same-origin files: stale-while-revalidate (serve the cached copy, refresh it in the background).
- * - Everything else (other origins, non-GET, extensions): left to the browser.
+ * - Everything else (other origins, non-GET, extensions, version.json): left to the browser.
  *
  * Robustness / pitfalls guarded against
  * - Only successful (200) basic/CORS responses are cached, so an error page is never served as the app.
@@ -87,6 +87,10 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // The app compares this file with its own build to learn that a newer version exists, so it must always come from the
+  // network: never answered from, or saved in, the cache.
+  if (url.pathname.endsWith('/version.json')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

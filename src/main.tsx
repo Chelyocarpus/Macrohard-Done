@@ -5,6 +5,7 @@ import App from './App.tsx'
 import { useSyncStore } from './stores/syncStore.ts'
 import { useProfileStore } from './stores/profileStore.ts'
 import './stores/displayPrefsStore.ts' // applies the saved text size before the first draw
+import { startUpdateNotice } from './stores/updateNotice.ts'
 
 // Profiles: follow changes made in other tabs
 useProfileStore.getState().init()
@@ -17,6 +18,10 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// A "New version available" message when a newer release has been published while this tab is open (production only:
+// a development server has no versions)
+if (import.meta.env.PROD) startUpdateNotice()
 
 // Offline support and installability. Only in production builds: during development a cached app
 // shell would keep serving stale code. A failed registration (private mode, unsupported browser,
