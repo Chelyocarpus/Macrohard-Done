@@ -1,9 +1,26 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import type { Plugin } from 'vite'
+
+// One id per build. The app is given it (as __BUILD_ID__) and the build writes it to version.json, so a tab that is
+// still open can ask the server which build is current and offer a reload when the two differ (src/utils/updateWatch.ts).
+const BUILD_ID = String(Date.now())
+
+const versionFile = (): Plugin => ({
+  name: 'version-file',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) })
+  },
+})
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), versionFile()],
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  // Unit tests live next to the code. The Playwright specs in tests/e2e are run by Playwright, not Vitest.
+  test: {
+    include: ['src/**/*.test.ts'],
+  },
   build: {
     rollupOptions: {
       output: {

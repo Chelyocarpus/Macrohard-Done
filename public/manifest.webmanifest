@@ -1,0 +1,42 @@
+{
+  "name": "Macrohard Done",
+  "short_name": "Done",
+  "description": "A simple task manager with lists, steps, reminders and My Day. Works offline, and your data stays on your device unless you turn on sync.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "screenshots/my-day-wide.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "My Day with the lists in the sidebar" },
+    { "src": "screenshots/my-day-narrow.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "My Day on a phone" }
+  ],
+  "shortcuts": [
+    {
+      "name": "New task",
+      "short_name": "New task",
+      "description": "Open the app ready to type a new task",
+      "url": "./#/add",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "My Day",
+      "short_name": "My Day",
+      "description": "Open today's list",
+      "url": "./#/my-day",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "shared_title", "text": "shared_text", "url": "shared_url" }
+  }
+}

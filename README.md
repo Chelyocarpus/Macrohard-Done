@@ -1,207 +1,238 @@
-# Macrohard Done 📝
+# Macrohard Done
 
-> A modern, feature-rich Microsoft To-Do clone built with React, TypeScript, and Tailwind CSS
+A task manager in the spirit of Microsoft To Do: lists, steps, My Day, due dates, repeats and reminders. It runs in the browser, installs like an app, works offline, and keeps your data on your device unless you choose to turn on sync.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8.3-blue)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-19.1.0-61dafb)](https://reactjs.org/)
-[![Vite](https://img.shields.io/badge/Vite-7.0.4-646cff)](https://vitejs.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4.16-38b2ac)](https://tailwindcss.com/)
+It is for people who want a fast, private to-do app they can host themselves, and for developers who want a small React codebase to read or extend.
 
-## ✨ Features
+> [!NOTE]
+> Early and actively developed. Cloud sync is an early preview. See [Limitations](#limitations) before relying on it, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
-### 📋 Core Task Management
-- **My Day** - Focus on today's priorities with ☀️ icon
-- **Important** - Mark tasks as important with ⭐ star system
-- **Planned** - Schedule tasks with due dates using 📅 calendar
-- **Tasks** - View all tasks across lists with ☑️ organization
-- **Completed** - Track finished tasks with ✅ completion
+## Try it
 
-### 🎨 Advanced Features
-- **Custom Lists** - Create personalized lists with:
-  - 🎨 Custom colors with modern accent system
-  - 📰 Emoji support for visual identification
-  - 🎯 Colored task count badges
-  - ✨ Gradient backgrounds and visual accents
+You need [Node.js](https://nodejs.org/) 20.19 or newer (or 22.12 or newer) and npm.
 
-### 📝 Rich Task Details
-- **Comprehensive Task Editor** - Professional sidebar interface
-- **Subtasks/Steps** - Break down complex tasks with progress tracking
-- **Notes** - Detailed descriptions and additional context
-- **Due Dates** - Smart date picker with quick preset options
-- **Repeat Functionality** - Smart recurring tasks that:
-  - Complete normally for the day
-  - Automatically reset with new due dates
-  - Support Daily, Weekdays, Weekly, Monthly, Yearly patterns
-- **Reminders** - Set notification alerts
-
-### 🎯 User Experience
-- **Dark/Light Theme** - Full theme support with system preference
-- **Responsive Design** - Works seamlessly on desktop and mobile
-- **Smart Text Handling** - Advanced word wrapping and overflow protection
-- **Keyboard Navigation** - Full keyboard accessibility
-- **Collapsible Sidebar** - Maximize workspace when needed
-- **Real-time Search** - Instant filtering across all tasks
-
-### 💾 Data & Performance
-- **Local Storage** - Persistent data without server dependency
-- **State Management** - Powered by Zustand for optimal performance
-- **Hot Module Reload** - Instant development feedback with Vite
-- **Type Safety** - Full TypeScript coverage
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn
-
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/yourusername/macrohard-done.git
-cd macrohard-done
-
-# Install dependencies
+```powershell
+git clone https://github.com/Chelyocarpus/Macrohard-Done.git
+cd Macrohard-Done
 npm install
-
-# Start development server
 npm run dev
 ```
 
-Visit `http://localhost:5173` to see the application in action!
+Open <http://localhost:5173>. You should see an empty **My Day** page with a sidebar on the left. Type a task into the add bar and press Enter; reload the page and it is still there.
 
-### Build for Production
+No account, database or configuration is needed. Everything is stored in your browser.
 
-```bash
-# Create optimized production build
+## What it does
+
+### Organize
+
+- **My Day** is a short list for today. Tasks due today appear by themselves, and the sun button on any task adds it. It starts empty again the next day.
+- **Important**, **Planned** (grouped by Earlier, Today, Tomorrow, This week, Later; tasks with only a reminder appear here too), **Tasks** (everything) and **Search** are built-in views.
+- **Lists** have a colour and an emoji, can be sorted (manually, by importance, due date, My Day, alphabet or creation date), can hide completed tasks, and can put new tasks at the top. Lists can be put into **groups** that collapse in the sidebar. Reorder by dragging or with "Move up" and "Move down" in a list's menu.
+- **Tags** have a colour and a name and show as `#name`. Click a tag in a task's details to filter the current view by it.
+- **Profiles** (for example Personal and Work, up to 8) each have their own lists, tasks and tags. Theme and layout settings are shared. The current profile is always shown at the top of the sidebar.
+
+### Capture quickly
+
+Type everything into the add bar (or the Quick Add dialog, which previews what it understood):
+
+```text
+Ship invoice #work ! friday @Clients
+```
+
+This creates "Ship invoice", tagged `work`, marked important, due Friday, in the list "Clients".
+
+- `#tag` uses an existing tag and `@list` an existing list (`@tasks` is the default list). A lone `!` means important.
+- A day at the end of the title sets the due date: `today`, `tomorrow`, a weekday (also `by friday`, `next friday`), `next week`, `in 3 days`, `in 2 weeks`. Times are set in the task details.
+- Names ignore capitals, spaces and punctuation (`#deepwork` finds "Deep Work"), and a short start works while it is unambiguous.
+- A tag or list that does not exist stays in the title and a message tells you. Nothing is made up.
+
+### Details
+
+- **Steps**, **notes** (Markdown), due date, reminder and tags on every task.
+- **Repeats** every N days, weeks, months or years, counted from the due date or from the completion date. Completing a repeating task creates the next one right away with its steps open again.
+- **Reminders** alert you with a message and an **Open** button while the app is running. In **Settings > Reminders** you can also turn on system notifications for this device. A reminder that came due while the app was closed alerts when you open it again, up to 24 hours later.
+- **Undo** for completing and deleting tasks and for deleting lists.
+- **Select several tasks** and complete, star, add to My Day, set a due date, tag, move or delete them together, with one Undo.
+- **Backups**: Settings > Data exports everything to a JSON file and imports one (you see a preview first and can undo the import).
+
+### Works on every screen
+
+- 1100 px and wider: sidebar, list and a permanent details pane side by side.
+- 700 to 1099 px: sidebar and list side by side (the sidebar can shrink to icons); details open over the list.
+- Under 700 px: one screen at a time (Lists, then a list), details as a bottom sheet, and a round plus button to add tasks.
+- On touch screens, swipe a task right to add it to My Day or left to delete it. Every action is also in the task's "more" menu, and small buttons have a 44 px tap area.
+- Every list, tag and page has its own address (`#/list/...`, `#/tag/...`, `#/important`, `#/planned`, `#/tasks`, `#/search`, `#/settings`), so the browser's Back and Forward buttons, reloads and shared links work.
+- Installable as an app and usable offline (see [Install and offline use](#install-and-offline-use)).
+
+### Settings
+
+Open Settings from the bottom of the sidebar:
+
+- **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and task rows (compact, comfortable, minimal).
+- **Date and time**: seven date styles plus 12-hour or 24-hour clock.
+- **Reminders**, **Profiles**, **Lists** and **Data** (backups, remove all data).
+- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until then it says sync is not set up.
+
+The date and time style, text size and message time belong to the device and are shared by all profiles.
+
+### Accessibility
+
+Tasks are a real list for screen readers, the sidebar is a navigation area, there is a "Skip to tasks" link, dialogs trap focus and return it when they close, and animations are reduced if your device asks for that.
+
+## Keyboard shortcuts
+
+Select a task with the arrow keys or a click, then use these. Press `?` in the app for the full list. Shortcuts are off while you type in a field.
+
+| Keys | Action |
+| --- | --- |
+| `N` | New task |
+| `F` or `Ctrl+F` | Search |
+| `Space` | Complete or reopen |
+| `S` / `M` / `P` | Important / My Day / pin to the top of the list |
+| `D` / `R` | Due date / reminder |
+| `Enter` / `Delete` | Open details / delete |
+| `Alt+Up` / `Alt+Down` | Move within a manually sorted list |
+| `Ctrl+Shift+M` | Move to another list |
+| `X`, `Shift+Up/Down`, `Ctrl+A`, `Esc` | Select several, select all, clear the selection |
+| `1` to `4` | Go to My Day, Important, Planned, Tasks |
+| `Ctrl+Z` | Undo while the Undo message is showing |
+
+On a Mac, `Ctrl` is `⌘`.
+
+## Install and offline use
+
+> [!IMPORTANT]
+> Offline use and installing need a production build served over HTTPS (or `localhost`). `npm run dev` does not register the service worker.
+
+```powershell
 npm run build
-
-# Preview production build locally
 npm run preview
 ```
 
-## 🏗️ Architecture
+Open the address `preview` prints (usually <http://localhost:4173>). After the first load the app opens without a connection. To install it:
 
-### Tech Stack
-- **Frontend Framework**: React 19.1.0 with TypeScript
-- **Build Tool**: Vite 7.0.4 for lightning-fast development
-- **Styling**: Tailwind CSS 3.4.16 with custom design system
-- **State Management**: Zustand 5.0.7 for lightweight, scalable state
-- **Icons**: Lucide React for consistent iconography
-- **Date Handling**: date-fns 4.1.0 for robust date operations
-- **Utilities**: clsx + tailwind-merge for conditional styling
+- **Chrome, Edge and other Chromium browsers:** press **Install** in the sidebar or in **Settings > Install the app**. "Not now" in the sidebar hides the reminder for 30 days; Settings keeps the button.
+- **iPhone and iPad:** there is no install button. **Settings > Install the app** lists the steps: in Safari, tap Share, then **Add to Home Screen**, then **Add**. System notifications on an iPhone only work from the Home Screen icon.
+- **Other browsers:** use the browser's own install option, if it has one (an icon at the end of the address bar, or **Install app** in the menu).
 
-### Project Structure
+Success looks like the app opening in its own window, or from its own icon, without browser bars. Once it runs that way, the install section disappears from Settings.
+
+To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. Serve `version.json` without long-lived caching, or the message arrives late.
+
+> [!WARNING]
+> The build uses absolute paths, so serve it from the root of a domain, not a subfolder.
+
+## Use it from other apps
+
+Three ways to start a task without opening the app first. The icon shortcuts and the share sheet need the installed app (see [Install and offline use](#install-and-offline-use)). The add link works in any browser tab.
+
+**Icon shortcuts.** Press and hold the app icon on Android, or right-click it on Windows. The menu lists **New task**, which opens the app with the cursor in the add bar, and **My Day**. An app installed before this version gets them once the browser refreshes its copy of the manifest, which can take a day. Reinstalling is the quick way.
+
+**Share sheet.** In any app on Android (Chrome) or Windows (Edge, Chrome), choose Share, then Done. The shared title, text and link become one task in the Tasks list. The title is the shared title, else the first line of the text, else the link. The rest goes to the notes. Safari on iPhone and iPad does not offer this.
+
+**Add link.** Open `https://your-app/#/add?title=Buy%20milk` and the task is added to the Tasks list at once. You see the "Added to Tasks" message.
+
+| Link | Result |
+| --- | --- |
+| `#/add?title=Buy%20milk` | Adds "Buy milk" |
+| `#/add?title=Article&text=Read%20by%20Friday&url=https%3A%2F%2Fexample.com` | Adds "Article" with the text and the link in its notes |
+| `#/add` | Opens the add bar and does not add anything |
+
+The parts follow the same rules as the share sheet. Write them with percent-encoding (`encodeURIComponent` in JavaScript). Nothing in them is read as `#tag`, `@list` or a due date. A title over 200 characters is cut, and the full text moves to the notes. Notes hold up to 5,000 characters; the link is kept whole and the text before it is cut first. Reloading the page does not add the task again, because the link is removed from the address. Opening the same link twice adds two tasks.
+
+A bookmarklet that sends the current page to the app (it opens the app in a new tab):
+
+```text
+javascript:window.open('https://your-app/#/add?title='+encodeURIComponent(document.title)+'&url='+encodeURIComponent(location.href))
 ```
+
+Launchers and automation apps that can open a web address can use the same link. Check where the link opens: a browser tab and the installed app keep separate data on some devices, and the task lands in the one that opens.
+
+> [!WARNING]
+> An add link adds a task without asking, and any web page can open one. Open only links you trust.
+
+> [!NOTE]
+> Windows of the app that share one browser profile, such as two tabs, follow each other: a task added in one shows up in the other within a moment. An open task panel updates too, except for the field you are typing in. If both windows change something at the same instant, nothing is lost, but a task you deleted in one can come back in the other. Deleting it again removes it. **Remove all data** in one window reloads the others. A browser tab and the installed app can keep separate data on some devices. In that case they do not see each other at all.
+
+## Cloud sync (optional)
+
+Sync is a proof of concept: one snapshot of each profile's data per account, stored in [Supabase](https://supabase.com) (the free tier is enough). Without it the app is fully local and nothing is sent anywhere.
+
+1. Create a Supabase project. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql) once. It is safe to run again, and it upgrades older versions of the table in place.
+2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first.
+3. Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (**Project Settings > API**).
+4. Run `npm run dev`. The two values are read at build time, so when deploying set them in your host's build environment.
+5. Open **Settings > Account**, create an account and sign in. Success looks like "Up to date. Last synced ...", and a row for you in the `user_snapshots` table. Sign in on a second browser to see your data arrive.
+
+> [!CAUTION]
+> Use the public `anon` key, never the `service_role` key. Values prefixed `VITE_` are built into the app, so anyone who loads it can read them.
+
+How it behaves:
+
+- Edits upload about 3 seconds after you stop typing. Returning to the tab checks the cloud (at most every 15 seconds). **Sync now** forces a check.
+- Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks.
+- Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
+- Only the profile you are in syncs. Switching profile first uploads your last changes (waiting at most about 4 seconds). A profile made on another device appears in the profile menu after you sign in or press **Sync now**, and its data downloads when you open it. For renames and colours, the newer change wins.
+- Deleting a profile while signed out leaves the cloud copy, and it comes back the next time you sign in. A profile deleted on one device but still present on another is uploaded again from the other.
+
+> [!CAUTION]
+> Deleting a profile while signed in also deletes its cloud copy.
+
+## Limitations
+
+- Data lives in each browser or installed copy. It moves between devices only through the optional sync.
+- Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in only.
+- There are no shared lists and no other users. Sign-in exists only for sync.
+- Dates and labels are English only. The order, separators and 12/24-hour clock can be changed in Settings, but the browser's own date and time fields inside the date picker follow the device's language and clock.
+- Reminders alert only while the app is running (open, in a background tab, or an installed app that is still running). There is no server to wake a closed browser or phone, only the current profile alerts, and there is no snooze.
+
+Not built yet: reminders that reach a closed app (needs push notifications from a server), snooze, sync that merges and updates live, file attachments, saved filters, sharing and collaboration.
+
+## Development
+
+Prerequisites are the same as above (Node.js 20.19+ or 22.12+, npm).
+
+> [!NOTE]
+> Browser storage is per address, so data you enter at `localhost:5173` is not visible at `localhost:4173` (the preview server).
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server with hot reload |
+| `npm run build` | Type-check (`tsc -b`) and create the production build in `dist` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | Run ESLint |
+| `npm test` | Run the unit tests once (Vitest) |
+
+Unit tests sit next to the code as `*.test.ts` (and are included from `src/**`). Before sending a change, run `npm run lint`, `npm test` and `npm run build`; the TypeScript setup is strict and rejects unused locals and parameters.
+
+### Tech stack
+
+React 19, TypeScript, Vite, Tailwind CSS 3, Zustand (state), date-fns, Lucide icons, dnd-kit (drag and drop), react-markdown (notes) and the Supabase client (optional sync). Exact versions are in [package.json](package.json).
+
+### Project layout
+
+```text
 src/
-├── components/          # Reusable React components
-│   ├── ui/             # Base UI components (Button, Input)
-│   ├── Sidebar.tsx     # Navigation sidebar
-│   ├── TaskView.tsx    # Main task display area
-│   ├── TaskItem.tsx    # Individual task component
-│   ├── TaskDetailSidebar.tsx  # Task editing interface
-│   └── ListEditSidebar.tsx    # List management interface
-├── stores/             # Zustand state management
-│   └── taskStore.ts    # Main application state
-├── types/              # TypeScript type definitions
-│   └── index.ts        # Core interfaces
-├── utils/              # Utility functions
-│   ├── cn.ts          # Conditional className utility
-│   ├── dateUtils.ts   # Date formatting helpers
-│   └── storage.ts     # LocalStorage management
-└── App.tsx            # Main application component
+  components/   Screens and widgets (sidebar, task list, task details, settings, dialogs)
+    ui/         Shared building blocks (buttons, menus, toasts, tooltips, side panel)
+  hooks/        Keyboard shortcuts, Escape and Back handling, address sync, reminders, swipe
+  stores/       Zustand stores: tasks (and src/stores/task/ by area), profiles, sync, UI, toasts, preferences
+  sync/         Sync engine and the Supabase connection
+  utils/        Pure helpers: dates, quick-add parsing, repeats, search, routes, hotkeys, backups, storage
+  types/        Shared TypeScript types
+public/         Icons, web app manifest and the service worker (sw.js)
+supabase/       schema.sql for optional sync
+scripts/        generate-icons.mjs
 ```
 
-## 🎮 Usage Examples
+Most logic is kept in plain functions under `src/utils` and `src/sync` with no DOM or store access, so it can be tested without a browser. Each such file starts with a comment on the failure cases it guards against.
 
-### Creating Tasks
-1. Click "Add Task" button or press keyboard shortcut
-2. Enter task title and additional details
-3. Set due dates, importance, and repeat patterns
-4. Organize with custom lists and colors
+### Contributing
 
-### Managing Repeating Tasks
-```typescript
-// Daily task example
-Task: "Take vitamins"
-Repeat: Daily
-Due: Today
+Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
 
-// When completed today → automatically appears tomorrow
-// Previous completion stays in history
-```
+## License
 
-### Custom Lists with Colors
-- Create themed lists with emoji + color combinations
-- Visual accents throughout the interface
-- Color-coded task count badges
-- Gradient backgrounds in headers
-
-## 🛠️ Development
-
-### Available Scripts
-- `npm run dev` - Start development server with HMR
-- `npm run build` - Create production build
-- `npm run lint` - Run ESLint code quality checks
-- `npm run preview` - Preview production build locally
-
-### Code Quality
-- **ESLint** - Comprehensive linting with TypeScript support
-- **TypeScript** - Strict type checking for reliability
-- **Prettier** - Consistent code formatting
-- **Modern Standards** - ES2022+ with latest React patterns
-
-### Key Development Features
-- Hot Module Replacement (HMR) for instant feedback
-- Comprehensive TypeScript coverage
-- Component-based architecture
-- Custom hooks for state management
-- Responsive design patterns
-
-## 🤝 Contributing
-
-We welcome contributions! Here's how to get started:
-
-1. **Fork the repository**
-2. **Create a feature branch**: `git checkout -b feature/amazing-feature`
-3. **Commit your changes**: `git commit -m 'Add amazing feature'`
-4. **Push to the branch**: `git push origin feature/amazing-feature`
-5. **Open a Pull Request**
-
-### Development Guidelines
-- Follow TypeScript best practices
-- Maintain component modularity
-- Ensure responsive design
-- Add proper error handling
-- Write descriptive commit messages
-
-## 🐛 Known Issues & Roadmap
-
-### Current Limitations
-- Local storage only (no cloud sync)
-- No user authentication
-- Desktop-focused (mobile optimization ongoing)
-
-### Planned Features
-- [ ] Cloud synchronization
-- [ ] Multi-user support
-- [ ] File attachments
-- [ ] Advanced filtering
-- [ ] Keyboard shortcuts
-- [ ] Export/import functionality
-- [ ] Progressive Web App (PWA)
-- [ ] Real-time collaboration
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- Inspired by Microsoft To-Do's excellent user experience
-- Built with modern React ecosystem tools
-- Thanks to the open-source community for amazing libraries
-
----
-
-**Built with ❤️ using React, TypeScript, and Tailwind CSS**
+> [!IMPORTANT]
+> This repository does not include a license file yet, so no license is granted by default. Ask the owner before reusing the code.

@@ -1,0 +1,70 @@
+import { loadFromStorage } from '../../utils/storage.ts';
+import { mergeAppData, runAsAdopted } from '../../utils/windowSync.ts';
+import { loadInitialState } from './initialState.ts';
+import type { StoreContext, TaskStore } from './types.ts';
+
+/** Following the other windows of the app (a browser tab and the installed app, or two tabs) */
+export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, markDataSaved, isPersistenceFrozen, freezePersistence }: StoreContext): Pick<TaskStore, 'adoptStoredData' | 'stopSaving'> => ({
+  /**
+   * The saved data was removed by another window ("remove all data"): stop saving for good, as the window that did the
+   * removal does, so nothing from here can write the old data back before the page reloads.
+   *
+   * Robustness / pitfalls guarded against: a save still waiting is dropped, not written (`freezePersistence` cancels it
+   * and every later request is ignored), so the removal cannot be undone by a stale window.
+   */
+  stopSaving: () => freezePersistence(),
+
+  /**
+   * Another window saved: this window takes over what it saved, so the next save from here cannot overwrite it with
+   * an older copy. Called when the browser reports that the saved data changed (stores/windowSync.ts); that report
+   * never comes from this window's own saves, so it can't loop.
+   *
+   * Robustness / pitfalls guarded against:
+   * - A stale window overwriting a newer save (the whole app state is written as one text, last write wins): this window
+   *   follows every save made elsewhere, so what it writes next already includes it.
+   * - A change to the data (tasks, lists, groups, tags, time presets) waiting to be saved here at that moment (saves are
+   *   delayed a moment): the two copies are joined instead of one replacing the other (utils/windowSync.ts), and a save
+   *   of the join is requested, so neither window's edit is lost. A waiting save that only holds a move to another
+   *   list, the sidebar or the theme is not a data change: the other window's data is simply taken, so it can't bring
+   *   back what that window deleted or keep a list it renamed.
+   * - The cloud sync is not asked to upload a copy of another window's save (that window does it).
+   * - Storage that holds nothing, or text that can't be read (a half-written save, damaged data): nothing changes here.
+   *   Never fall back to the empty starting state, which would show an empty app and then save it over real data.
+   * - After "remove all data" or an undone import (saving is frozen, the page reloads): nothing is changed or saved.
+   * - Where this window is looking and how it looks (the open list, search, theme, row height, sidebar) stay as they are:
+   *   only the data is taken over. If the open list or tag no longer exists in the new data, the view moves to My Day,
+   *   so it never points at nothing.
+   * - Only memory changes here, and no write is made unless a save was already waiting: following another window can
+   *   never write over what that window saved.
+   */
+  adoptStoredData: () => {
+    if (isPersistenceFrozen()) return 'ignored';
+    const saved = loadFromStorage();
+    if (!saved) return 'ignored';
+
+    const incoming = loadInitialState(saved).initialState;
+    const current = get();
+    const merging = hasUnsavedData();
+    const data = merging ? mergeAppData(current, incoming) : {
+      tasks: incoming.tasks,
+      lists: incoming.lists,
+      listGroups: incoming.listGroups,
+      categories: incoming.categories,
+      customTimePresets: incoming.customTimePresets,
+      disabledBuiltInPresets: incoming.disabledBuiltInPresets,
+    };
+
+    const viewGone =
+      (current.currentView === 'list' && !data.lists.some((list) => list.id === current.currentListId))
+      || (current.currentView === 'category' && !data.categories.some((category) => category.id === current.currentCategoryId));
+    const next = viewGone ? { ...data, currentView: 'my-day' as const, currentListId: undefined, currentCategoryId: undefined } : data;
+    // A copy of what another window saved is not uploaded to the cloud from here (that window does it); a join that holds
+    // this window's own waiting change is (its upload was already scheduled when that change was made)
+    if (merging) set(next);
+    else runAsAdopted(() => set(next));
+
+    if (merging) saveState();
+    else markDataSaved(); // storage holds exactly this data, so nothing here is unsaved
+    return merging ? 'merged' : 'adopted';
+  },
+});

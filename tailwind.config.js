@@ -5,9 +5,23 @@ export default {
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
+    // Corner radius scale. Five steps, each with one job; there is no 2 px, 10 px or 16 px step, and a class that
+    // is not listed here (rounded-sm, rounded-2xl, rounded-[10px]) draws no corner at all. A test keeps the code to this scale.
+    // Sizes are in rem so they follow the text size setting, like everything else.
+    borderRadius: {
+      none: '0',
+      DEFAULT: '0.25rem', // 4 px: small marks (key caps, inline code, highlights, small icon buttons)
+      md: '0.375rem',     // 6 px: compact rows and buttons (sidebar rows, list actions)
+      lg: '0.5rem',       // 8 px: controls (buttons, inputs, choice cards, menu items)
+      xl: '0.75rem',      // 12 px: surfaces (cards, task rows, panels, dialogs, menus, messages)
+      full: '9999px',     // pills, avatars and round buttons
+    },
     extend: {
       screens: {
         'xs': '475px',
+        // The UI spec's layout breakpoints: phone under 700px, three panes from 1100px
+        'md': '700px',
+        'lg': '1100px',
       },
       spacing: {
         '68': '17rem', // 272px (w-64 + padding)
@@ -18,30 +32,61 @@ export default {
         '424': '26.5rem', // 424px (400px sidebar + 24px margin)
       },
       colors: {
+        // Design tokens: the values live in index.css (:root and .dark) and switch with the theme,
+        // so a class like `bg-canvas` needs no `dark:` partner.
+        canvas: 'rgb(var(--c-canvas) / <alpha-value>)',
+        sidebar: 'rgb(var(--c-sidebar) / <alpha-value>)',
+        hover: 'rgb(var(--c-hover) / <alpha-value>)',
+        ink: 'rgb(var(--c-ink) / <alpha-value>)',
+        muted: 'rgb(var(--c-muted) / <alpha-value>)',
+        line: 'rgb(var(--c-line) / <alpha-value>)',
+        accent: {
+          DEFAULT: 'rgb(var(--c-accent) / <alpha-value>)',
+          hover: 'rgb(var(--c-accent-hover) / <alpha-value>)',
+        },
+        'on-accent': 'rgb(var(--c-on-accent) / <alpha-value>)',
+        important: 'rgb(var(--c-important) / <alpha-value>)',
+        overdue: 'rgb(var(--c-overdue) / <alpha-value>)',
+        done: 'rgb(var(--c-done) / <alpha-value>)',
+        // Row hover and selected backgrounds: soft neutrals normally, tints of the list or tag colour on its page
+        'row-hover': 'var(--row-hover)',
+        'row-selected': 'var(--row-selected)',
+        // The colour of the list or tag being shown (blue accent when it has none): see utils/accentTheme.ts
+        list: {
+          DEFAULT: 'rgb(var(--c-list) / <alpha-value>)',
+          text: 'rgb(var(--c-list-text) / <alpha-value>)',
+        },
+        'on-list': 'rgb(var(--c-on-list) / <alpha-value>)',        // Older components still say `primary-*`; it now follows the accent token.
         primary: {
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
+          500: 'rgb(var(--c-accent) / <alpha-value>)',
+          600: 'rgb(var(--c-accent) / <alpha-value>)',
+          700: 'rgb(var(--c-accent-hover) / <alpha-value>)',
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        // System fonts only: nothing to download, so text looks native and works offline.
+        sans: ['"Segoe UI Variable"', '"Segoe UI"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', 'Roboto', '"Helvetica Neue"', 'Arial', 'sans-serif'],
       },
       animation: {
         'in': 'fadeInSlideUp 0.3s ease-out',
         'slide-in-from-right': 'slideInFromRight 0.3s ease-out',
+        // Short fade for messages
+        'toast-in': 'toastIn 160ms ease-out',
+        // The check inside a checkbox fills in over 120ms
+        'check-in': 'checkIn 120ms ease-out',
       },
       keyframes: {
         fadeInSlideUp: {
           '0%': { opacity: '0', transform: 'translateY(10px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        toastIn: {
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        checkIn: {
+          '0%': { opacity: '0', transform: 'scale(0.5)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
         },
         slideInFromRight: {
           '0%': { opacity: '0', transform: 'translateX(100%)' },
@@ -52,4 +97,9 @@ export default {
   },
   plugins: [],
   darkMode: 'class',
+  // `hover:` styles only apply where the device can really hover. On a touch screen a tap would otherwise leave the
+  // control (or task card) looking "hovered" until the next tap elsewhere.
+  future: {
+    hoverOnlyWhenSupported: true,
+  },
 }
