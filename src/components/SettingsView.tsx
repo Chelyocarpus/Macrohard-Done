@@ -90,7 +90,9 @@ function Choice<T extends string>({ label, value, options, onChange }: {
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChange(option.value)}
             className={cn(
-              'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors',
+              // The focus ring is in the text colour, not the accent: the accent is the selected border, and a ring in the same colour
+              // reads as a heavier border on a card that is both selected and focused.
+              'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
               selected ? 'border-accent bg-accent/10 text-ink' : 'border-line bg-canvas text-ink hover:bg-hover',
             )}
           >
