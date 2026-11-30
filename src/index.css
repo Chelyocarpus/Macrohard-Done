@@ -112,6 +112,15 @@
   }
 }
 
+/* Added for the one update that switches light and dark (src/utils/themeSwitch.ts): every colour changes at once instead of
+   fading through grey. Hover and focus fades are untouched because the class is removed again straight after. */
+.theme-switching,
+.theme-switching *,
+.theme-switching ::before,
+.theme-switching ::after {
+  transition: none !important;
+}
+
 /* A completed row shrinking away: the grid row goes from full height to 0 (200ms) while it fades.
    Animating `grid-template-rows` instead of `height` lets the browser handle rows of any height. */
 @keyframes row-collapse {

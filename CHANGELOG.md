@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.6] - 2026-11-30
 
 ### Fixed
+- Switching between light and dark, including "Follow device" when your device changes theme, no longer shows a brief grey fade on buttons, cards and the search field. Colours now change at once.
 - In Settings, a choice card you reached with the keyboard (Minimal, for example) looked like it had a heavier border than the other selected cards. The keyboard focus ring is now a different colour from the selected border, so the two can be told apart.
 
 ## [0.2.5] - 2026-11-29

@@ -17,6 +17,7 @@ import { useActiveProfile, useProfileStore } from './stores/profileStore.ts';
 import { useRouteSync } from './hooks/useRouteSync.ts';
 import { routeFromState, routeTitle } from './utils/routes.ts';
 import { getVisibleTaskIds, focusTaskRowSoon } from './utils/taskDom.ts';
+import { setDarkClass } from './utils/themeSwitch.ts';
 import { useReminders } from './hooks/useReminders.ts';
 
 const APP_NAME = 'Macrohard Done';
@@ -55,15 +56,10 @@ function App() {
   }, [profileName, hasSeveralProfiles, pageTitle]);
 
   useEffect(() => {
-    // Apply dark mode class to document
-    if (darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    // Let the browser draw native parts (scrollbars, form controls, overscroll) and the
-    // installed-app title bar in the matching theme.
-    document.documentElement.style.colorScheme = darkMode ? 'dark' : 'light';
+    // Apply the dark mode class to the document, and tell the browser to draw its native parts (scrollbars, form
+    // controls, overscroll) in the matching theme. Colours change at once, with no fade through grey.
+    setDarkClass(document.documentElement, darkMode);
+    // The installed-app title bar follows the theme too.
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', darkMode ? '#1B1B1F' : '#ffffff'); // the canvas token in each theme
   }, [darkMode]);
 
