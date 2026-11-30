@@ -120,8 +120,8 @@ Success looks like the app opening in its own window, or from its own icon, with
 
 To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. Serve `version.json` without long-lived caching, or the message arrives late.
 
-> [!WARNING]
-> The build uses absolute paths, so serve it from the root of a domain, not a subfolder.
+> [!NOTE]
+> The build uses relative paths (`base: './'` in `vite.config.ts`), so the same `dist` folder works at the root of a domain, in a subfolder such as a GitHub Pages project site (`user.github.io/Macrohard-Done/`). Installing and offline use still need HTTPS or `localhost`.
 
 ## Use it from other apps
 
