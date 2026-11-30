@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.6] - 2026-11-30
 
 ### Added
+- Press and hold the app icon on Android, or right-click it on Windows, to jump to New task or My Day.
+- Share text or a link from another app on Android or Windows and choose Done: it becomes a new task in Tasks. Safari on iPhone and iPad does not support this.
+- Add links: opening an address like `#/add?title=Buy milk` adds that task at once. This works for bookmarklets, launchers and automation apps. `#/add` alone opens the add bar. The README lists the options.
 - The install dialog in Chrome and Edge now shows screenshots of the app.
 
 ### Fixed

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { layerDepth, withLayerDepth } from '../utils/backStack.ts';
+import { isAddHash } from '../utils/appLinks.ts';
 import { hashToRoute, isRouteHash, resolveRoute, routeFromState, routeToHash, sameRoute, type Route } from '../utils/routes.ts';
 
 interface RouteSyncOptions {
@@ -35,6 +36,7 @@ function showRoute(route: Route) {
  * - A panel's history entry (see utils/backStack.ts) sitting on top when the place changes is replaced by the new place,
  *   not left behind as an entry that does nothing.
  * - Someone else's use of the hash (a sign-in redirect) is left alone at start-up; only `#/...` is ours.
+ * - An add link (`#/add?...`) is not a place: Back and Forward onto one are left to hooks/useAppLinks.ts.
  * - The Lists screen's "back" arrow uses real Back when that is where you came from, so going to a list and back does
  *   not pile up entries.
  */
@@ -112,6 +114,7 @@ export function useRouteSync({ isMobile, phoneShowsLists, setPhoneShowsLists }: 
   useEffect(() => {
     const onPopState = () => {
       const hash = window.location.hash;
+      if (isAddHash(hash)) return; // an add link (see hooks/useAppLinks.ts): it reads it and puts the address back
       const wanted = hashToRoute(hash);
       const { isMobile: mobile, setPhoneShowsLists: setLists } = latest.current;
       if (!wanted) {

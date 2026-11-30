@@ -15,6 +15,7 @@ import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { ProfilesDialog } from './components/ProfilesDialog.tsx';
 import { useActiveProfile, useProfileStore } from './stores/profileStore.ts';
 import { useRouteSync } from './hooks/useRouteSync.ts';
+import { useAppLinks } from './hooks/useAppLinks.ts';
 import { routeFromState, routeTitle } from './utils/routes.ts';
 import { getVisibleTaskIds, focusTaskRowSoon } from './utils/taskDom.ts';
 import { setDarkClass } from './utils/themeSwitch.ts';
@@ -47,6 +48,9 @@ function App() {
   // The address and the browser's history follow where you are: Back and Forward walk through the places you visited
   // (on a phone, Back from a list is the Lists screen), and reloading or sharing the link opens the same place.
   const { goToLists } = useRouteSync({ isMobile, phoneShowsLists, setPhoneShowsLists });
+
+  // Other apps can add a task: the share sheet, and add links such as #/add?title=... (also the "New task" icon shortcut)
+  useAppLinks({ isMobile, phoneShowsLists, setPhoneShowsLists });
 
   // The tab's title names the page ("Groceries · Macrohard Done"), and the profile once there is more than one, so the
   // tab, the window list and the browser's history say where each entry is

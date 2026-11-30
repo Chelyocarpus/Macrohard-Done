@@ -16,5 +16,27 @@
   "screenshots": [
     { "src": "screenshots/my-day-wide.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "My Day with the lists in the sidebar" },
     { "src": "screenshots/my-day-narrow.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "My Day on a phone" }
-  ]
+  ],
+  "shortcuts": [
+    {
+      "name": "New task",
+      "short_name": "New task",
+      "description": "Open the app ready to type a new task",
+      "url": "./#/add",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "My Day",
+      "short_name": "My Day",
+      "description": "Open today's list",
+      "url": "./#/my-day",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "shared_title", "text": "shared_text", "url": "shared_url" }
+  }
 }

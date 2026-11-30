@@ -123,6 +123,35 @@ To publish it, upload the `dist` folder to any static host. Each build includes 
 > [!WARNING]
 > The build uses absolute paths, so serve it from the root of a domain, not a subfolder.
 
+## Use it from other apps
+
+Three ways to start a task without opening the app first. The icon shortcuts and the share sheet need the installed app (see [Install and offline use](#install-and-offline-use)). The add link works in any browser tab.
+
+**Icon shortcuts.** Press and hold the app icon on Android, or right-click it on Windows. The menu lists **New task**, which opens the app with the cursor in the add bar, and **My Day**. An app installed before this version gets them once the browser refreshes its copy of the manifest, which can take a day. Reinstalling is the quick way.
+
+**Share sheet.** In any app on Android (Chrome) or Windows (Edge, Chrome), choose Share, then Done. The shared title, text and link become one task in the Tasks list. The title is the shared title, else the first line of the text, else the link. The rest goes to the notes. Safari on iPhone and iPad does not offer this.
+
+**Add link.** Open `https://your-app/#/add?title=Buy%20milk` and the task is added to the Tasks list at once. You see the "Added to Tasks" message.
+
+| Link | Result |
+| --- | --- |
+| `#/add?title=Buy%20milk` | Adds "Buy milk" |
+| `#/add?title=Article&text=Read%20by%20Friday&url=https%3A%2F%2Fexample.com` | Adds "Article" with the text and the link in its notes |
+| `#/add` | Opens the add bar and does not add anything |
+
+The parts follow the same rules as the share sheet. Write them with percent-encoding (`encodeURIComponent` in JavaScript). Nothing in them is read as `#tag`, `@list` or a due date. A title over 200 characters is cut, and the full text moves to the notes. Notes hold up to 5,000 characters; the link is kept whole and the text before it is cut first. Reloading the page does not add the task again, because the link is removed from the address. Opening the same link twice adds two tasks.
+
+A bookmarklet that sends the current page to the app (it opens the app in a new tab):
+
+```text
+javascript:window.open('https://your-app/#/add?title='+encodeURIComponent(document.title)+'&url='+encodeURIComponent(location.href))
+```
+
+Launchers and automation apps that can open a web address can use the same link. Check where the link opens: a browser tab and the installed app keep separate data on some devices, and the task lands in the one that opens.
+
+> [!WARNING]
+> An add link adds a task without asking, and any web page can open one. Open only links you trust.
+
 ## Cloud sync (optional)
 
 Sync is a proof of concept: one snapshot of each profile's data per account, stored in [Supabase](https://supabase.com) (the free tier is enough). Without it the app is fully local and nothing is sent anywhere.
