@@ -15,6 +15,9 @@ const versionFile = (): Plugin => ({
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Relative asset paths, so one build runs at a domain root, in a subfolder (GitHub Pages project sites) and from
+  // file://. That is safe because the app uses hash routes. The service worker and version.json lookups use BASE_URL.
+  base: './',
   plugins: [react(), versionFile()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   // Unit tests live next to the code. The Playwright specs in tests/e2e are run by Playwright, not Vitest.
