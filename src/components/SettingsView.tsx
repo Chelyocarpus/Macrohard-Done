@@ -5,6 +5,8 @@ import { useUiStore } from '../stores/uiStore.ts';
 import { ListEditSidebar } from './ListEditSidebar.tsx';
 import { AccountSection } from './AccountSection.tsx';
 import { ReminderSettings } from './ReminderSettings.tsx';
+import { InstallSettings } from './InstallSettings.tsx';
+import { useInstallStore } from '../stores/installStore.ts';
 import { ProfileAvatar } from './ProfileAvatar.tsx';
 import { useActiveProfile, useProfileStore } from '../stores/profileStore.ts';
 import { Button } from './ui/Button.tsx';
@@ -189,7 +191,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
 }
 
 /**
- * Settings: one scrolling page. Account, Profiles, Appearance (theme, row height), Reminders (notifications), Lists,
+ * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height), Reminders (notifications), Lists,
  * and Data (export, import, remove all).
  */
 export function SettingsView() {
@@ -210,6 +212,7 @@ export function SettingsView() {
   const getTaskCountForList = useTaskStore((state) => state.getTaskCountForList);
   const profile = useActiveProfile();
   const profileCount = useProfileStore((state) => state.profiles.length);
+  const runningAsApp = useInstallStore((state) => state.standalone); // already the installed app: nothing to install
 
   const customLists = lists.filter((list) => !list.isSystem).sort((a, b) => a.order - b.order);
   const counts = { tasks: tasks.length, lists: customLists.length, tags: categories.length };
@@ -347,6 +350,12 @@ export function SettingsView() {
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-8 px-4 py-4 md:py-6">
+      {!runningAsApp && (
+        <Section id="settings-install" title="Install the app" description="Put Done on your device like any other app. It still works offline, and your tasks stay where they are.">
+          <InstallSettings />
+        </Section>
+      )}
+
       <Section id="settings-account" title="Account" description="Sign in to keep your tasks in sync on all your devices.">
         <AccountSection />
       </Section>

@@ -13,6 +13,7 @@ import { cn } from '../utils/cn.ts';
 import { withCount } from '../utils/accessibleNames.ts';
 import { GroupedListSection } from './GroupedListSection.tsx';
 import { ListEditSidebar } from './ListEditSidebar.tsx';
+import { InstallHint } from './InstallHint.tsx';
 import { GroupEditSidebar } from './GroupEditSidebar.tsx';
 import { CategoryManager } from './CategoryManager.tsx';
 import { ListDragOverlay } from './ListDragOverlay.tsx';
@@ -383,6 +384,9 @@ export function Sidebar({
             <span>New list</span>
           </button>
         </div>
+
+        {/* Only while the app can still be installed and the reminder was not dismissed */}
+        <InstallHint onShowSteps={() => setView('settings')} onSettingsPage={currentView === 'settings'} />
 
         {/* Footer: Settings and, for keyboards, the shortcuts list */}
         <div className="flex items-center gap-1 px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">

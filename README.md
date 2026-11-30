@@ -110,7 +110,13 @@ npm run build
 npm run preview
 ```
 
-Open the address `preview` prints (usually <http://localhost:4173>), then use your browser's **Install** option (or **Add to Home Screen** on a phone; on iPhone this is required for system notifications). After the first load the app opens without a connection.
+Open the address `preview` prints (usually <http://localhost:4173>). After the first load the app opens without a connection. To install it:
+
+- **Chrome, Edge and other Chromium browsers:** press **Install** in the sidebar or in **Settings > Install the app**. "Not now" in the sidebar hides the reminder for 30 days; Settings keeps the button.
+- **iPhone and iPad:** there is no install button. **Settings > Install the app** lists the steps: in Safari, tap Share, then **Add to Home Screen**, then **Add**. System notifications on an iPhone only work from the Home Screen icon.
+- **Other browsers:** use the browser's own install option, if it has one (an icon at the end of the address bar, or **Install app** in the menu).
+
+Success looks like the app opening in its own window, or from its own icon, without browser bars. Once it runs that way, the install section disappears from Settings.
 
 To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. Serve `version.json` without long-lived caching, or the message arrives late.
 

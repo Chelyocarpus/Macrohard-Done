@@ -5,10 +5,14 @@ import App from './App.tsx'
 import { useSyncStore } from './stores/syncStore.ts'
 import { useProfileStore } from './stores/profileStore.ts'
 import './stores/displayPrefsStore.ts' // applies the saved text size before the first draw
+import { useInstallStore } from './stores/installStore.ts'
 import { startUpdateNotice } from './stores/updateNotice.ts'
 
 // Profiles: follow changes made in other tabs
 useProfileStore.getState().init()
+
+// Install prompt: listen from the start, because the browser can send its install event before the first screen is drawn
+useInstallStore.getState().init()
 
 // Cloud sync: does nothing unless the cloud is set up and someone is signed in
 useSyncStore.getState().init()

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.6] - 2026-11-30
 
+### Added
+- The install dialog in Chrome and Edge now shows screenshots of the app.
+
 ### Fixed
 - Switching between light and dark, including "Follow device" when your device changes theme, no longer shows a brief grey fade on buttons, cards and the search field. Colours now change at once.
 - In Settings, a choice card you reached with the keyboard (Minimal, for example) looked like it had a heavier border than the other selected cards. The keyboard focus ring is now a different colour from the selected border, so the two can be told apart.
@@ -14,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.5] - 2026-11-29
 
 ### Added
+- The app offers to install itself: an Install button in the sidebar and in Settings > Install the app. On iPhone and iPad, which have no such button, Settings lists the steps to add it to your Home Screen. "Not now" hides the sidebar reminder for 30 days.
 - A "New version available" message with a Reload button appears when a newer version is published while the app is open. It stays until you close it.
 
 ### Changed
