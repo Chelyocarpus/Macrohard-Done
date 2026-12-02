@@ -8,10 +8,11 @@
  *
  * What an address can ask for:
  * - `#/add`                          opens the add bar, ready to type (the "New task" shortcut on the app icon)
- * - `#/add?title=Buy milk`           adds that task at once
- * - `#/add?title=Page&url=https://x` adds "Page" with the link in its notes
+ * - `#/add?title=Buy milk`           shows that task, and adds it once the person confirms
+ * - `#/add?title=Page&url=https://x` the same, with the link in its notes
  * - `#/add?text=Line one\nLine two`  with no title, the first line is the title and the rest goes to the notes
- * Sharing sends the same three parts (title, text, url), so both ways follow the same rules.
+ * Sharing sends the same three parts (title, text, url), so both ways follow the same rules. A share adds at once. An add
+ * link asks first, because any web page, message or QR code that knows the app's address can open one.
  *
  * Robustness / pitfalls guarded against:
  * - Text from other apps is never read as quick-add syntax or markup: a shared "#hashtag" or "@name" stays in the title.
@@ -44,8 +45,12 @@ const MAX_PART_LENGTH = 10000;
 export type LaunchRequest =
   /** Open the add bar and put the cursor in it */
   | { kind: 'new-task' }
-  /** Add this task now */
-  | { kind: 'add-task'; title: string; notes?: string };
+  /** Add this task. `source` says how it arrived: an add link can be opened by anyone who knows the app's address, so it
+   * is shown to the person to confirm first; the share sheet is something the person chose to do, so it adds at once. */
+  | { kind: 'add-task'; source: TaskSource; title: string; notes?: string };
+
+/** Where an add-task request came from */
+export type TaskSource = 'link' | 'share';
 
 interface Parts {
   title?: string | null;
@@ -104,9 +109,9 @@ export function taskFromParts(parts: Parts): { title: string; notes?: string } |
   return notes ? { title: heading, notes } : { title: heading };
 }
 
-function requestFromParams(params: URLSearchParams, names: Record<'title' | 'text' | 'url', string>): LaunchRequest | null {
+function requestFromParams(params: URLSearchParams, names: Record<'title' | 'text' | 'url', string>, source: TaskSource): LaunchRequest | null {
   const task = taskFromParts({ title: params.get(names.title), text: params.get(names.text), url: params.get(names.url) });
-  return task ? { kind: 'add-task', ...task } : null;
+  return task ? { kind: 'add-task', source, ...task } : null;
 }
 
 /** True for `#/add` and `#/add?...` (and nothing else: not `#/addendum`, not `#/add/x`) */
@@ -119,7 +124,7 @@ export function parseAddHash(hash: string): LaunchRequest | null {
   if (!isAddHash(hash)) return null;
   const queryStart = hash.indexOf('?');
   const query = queryStart === -1 ? '' : hash.slice(queryStart + 1, queryStart + 1 + MAX_ADDRESS_LENGTH);
-  return requestFromParams(new URLSearchParams(query), LINK_PARAM_NAMES) ?? { kind: 'new-task' };
+  return requestFromParams(new URLSearchParams(query), LINK_PARAM_NAMES, 'link') ?? { kind: 'new-task' };
 }
 
 /** True when the address carries anything sent by the share sheet, even if it is empty */
@@ -130,7 +135,7 @@ export function hasShareParams(search: string): boolean {
 
 /** What the share sheet sent (`?shared_title=...`), or null when nothing usable came with it */
 export function parseShareSearch(search: string): LaunchRequest | null {
-  return requestFromParams(new URLSearchParams(search.slice(0, MAX_ADDRESS_LENGTH)), SHARE_PARAM_NAMES);
+  return requestFromParams(new URLSearchParams(search.slice(0, MAX_ADDRESS_LENGTH)), SHARE_PARAM_NAMES, 'share');
 }
 
 /**

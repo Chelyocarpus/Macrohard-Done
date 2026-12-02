@@ -3,6 +3,12 @@ import { create } from 'zustand';
 /** A picker the task details can open straight away (D, R and Ctrl+Shift+M open these). */
 export type DetailPanel = 'due' | 'reminder' | 'list';
 
+/** What an add link asked for, shown to the person before anything is added */
+export interface PendingAdd {
+  title: string;
+  notes?: string;
+}
+
 interface UiState {
   /** The task the keyboard acts on. Not saved: it only makes sense for the screen that is showing. */
   selectedTaskId: string | null;
@@ -11,6 +17,9 @@ interface UiState {
   helpOpen: boolean;
   /** The "Profiles" dialog (add, rename, recolour, delete) */
   profilesOpen: boolean;
+  /** A task an add link asked for, waiting for the person to confirm it (see components/AddLinkConfirm.tsx). Not saved,
+   *  so reloading the page forgets it and adds nothing. */
+  pendingAdd: PendingAdd | null;
   /** How many permanent details panes (wide screens) are showing. Switching tasks swaps one for another, so a
    *  count (not a true/false flag) keeps the page from briefly closing and re-opening the space for it. */
   detailPaneCount: number;
@@ -36,6 +45,12 @@ interface UiState {
   closeTaskDetails: (id: string) => void;
   setHelpOpen: (open: boolean) => void;
   setProfilesOpen: (open: boolean) => void;
+  /** Shows a task from an add link for confirmation. A second link replaces the first: only one is ever waiting. */
+  askToAdd: (task: PendingAdd) => void;
+  /** Hands over the waiting task and forgets it, once: a second call (a double click on Add) gets null */
+  takePendingAdd: () => PendingAdd | null;
+  /** Forgets the waiting task without adding it */
+  cancelPendingAdd: () => void;
   /** Forget which task's details were open (when the view changes, so they don't pop up again later) */
   clearOpenTask: () => void;
   adjustDetailPaneCount: (delta: 1 | -1) => void;
@@ -43,11 +58,12 @@ interface UiState {
   setTagFilter: (categoryId: string | null) => void;
 }
 
-export const useUiStore = create<UiState>()((set) => ({
+export const useUiStore = create<UiState>()((set, get) => ({
   selectedTaskId: null,
   openTask: null,
   helpOpen: false,
   profilesOpen: false,
+  pendingAdd: null,
   detailPaneCount: 0,
   bottomSheetFooterHeight: 0,
   tagFilter: null,
@@ -74,6 +90,13 @@ export const useUiStore = create<UiState>()((set) => ({
   closeTaskDetails: (id) => set((state) => (state.openTask?.id === id ? { openTask: null } : state)),
   setHelpOpen: (open) => set({ helpOpen: open }),
   setProfilesOpen: (open) => set({ profilesOpen: open }),
+  askToAdd: (task) => set({ pendingAdd: task }),
+  takePendingAdd: () => {
+    const task = get().pendingAdd;
+    if (task) set({ pendingAdd: null });
+    return task;
+  },
+  cancelPendingAdd: () => set((state) => (state.pendingAdd ? { pendingAdd: null } : state)),
   clearOpenTask: () => set((state) => (state.openTask ? { openTask: null } : state)),
   adjustDetailPaneCount: (delta) => set((state) => ({ detailPaneCount: Math.max(0, state.detailPaneCount + delta) })),
   setBottomSheetFooterHeight: (height) => set((state) => {
