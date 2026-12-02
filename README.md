@@ -131,17 +131,17 @@ Three ways to start a task without opening the app first. The icon shortcuts and
 
 **Icon shortcuts.** Press and hold the app icon on Android, or right-click it on Windows. The menu lists **New task**, which opens the app with the cursor in the add bar, and **My Day**. An app installed before this version gets them once the browser refreshes its copy of the manifest, which can take a day. Reinstalling is the quick way.
 
-**Share sheet.** In any app on Android (Chrome) or Windows (Edge, Chrome), choose Share, then Done. The shared title, text and link become one task in the Tasks list. The title is the shared title, else the first line of the text, else the link. The rest goes to the notes. Safari on iPhone and iPad does not offer this.
+**Share sheet.** In any app on Android (Chrome) or Windows (Edge, Chrome), choose Share, then Done. The shared title, text and link become one task in the Tasks list. The title is the shared title, else the first line of the text, else the link. The rest goes to the notes. The app shows the task first, like an add link, and adds it when you press **Add task**. Safari on iPhone and iPad does not offer this.
 
-**Add link.** Open `https://your-app/#/add?title=Buy%20milk` and the task is added to the Tasks list at once. You see the "Added to Tasks" message.
+**Add link.** Open `https://your-app/#/add?title=Buy%20milk` and the app shows the title and notes with **Add task** and **Cancel**. The task is added to the Tasks list only when you press **Add task**. Cancel, Escape and Back add nothing, and reloading the page afterwards does not add it either. The cursor starts on **Cancel**, so a stray Enter does not add the task.
 
 | Link | Result |
 | --- | --- |
-| `#/add?title=Buy%20milk` | Adds "Buy milk" |
-| `#/add?title=Article&text=Read%20by%20Friday&url=https%3A%2F%2Fexample.com` | Adds "Article" with the text and the link in its notes |
+| `#/add?title=Buy%20milk` | Asks to add "Buy milk" |
+| `#/add?title=Article&text=Read%20by%20Friday&url=https%3A%2F%2Fexample.com` | Asks to add "Article" with the text and the link in its notes |
 | `#/add` | Opens the add bar and does not add anything |
 
-The parts follow the same rules as the share sheet. Write them with percent-encoding (`encodeURIComponent` in JavaScript). Nothing in them is read as `#tag`, `@list` or a due date. A title over 200 characters is cut, and the full text moves to the notes. Notes hold up to 5,000 characters; the link is kept whole and the text before it is cut first. Reloading the page does not add the task again, because the link is removed from the address. Opening the same link twice adds two tasks.
+The parts follow the same rules as the share sheet. Write them with percent-encoding (`encodeURIComponent` in JavaScript). Nothing in them is read as `#tag`, `@list` or a due date. A title over 200 characters is cut, and the full text moves to the notes. Notes hold up to 5,000 characters; the link is kept whole and the text before it is cut first. The link is removed from the address as soon as the app reads it, so reloading does not bring the question back. If another link arrives while the question is open, it is ignored, so the text you are reading never changes. Answer the first one, then open the second. Confirming the same link twice adds two tasks.
 
 A bookmarklet that sends the current page to the app (it opens the app in a new tab):
 
@@ -149,10 +149,12 @@ A bookmarklet that sends the current page to the app (it opens the app in a new 
 javascript:window.open('https://your-app/#/add?title='+encodeURIComponent(document.title)+'&url='+encodeURIComponent(location.href))
 ```
 
-Launchers and automation apps that can open a web address can use the same link. Check where the link opens: a browser tab and the installed app keep separate data on some devices, and the task lands in the one that opens.
+Launchers and automation apps that can open a web address can use the same link, but each task needs one press on **Add task**. The app has no setting that adds links at once. Check where the link opens: a browser tab and the installed app keep separate data on some devices, and the question appears in the one that opens.
+
+Any web page, message or QR code that knows the address of your app can open an add link, or build the address that a share opens (`?shared_title=...`). The app cannot tell a built address from a real share. That is why both ask first: a link can only show you a task, never add one by itself, and it cannot read anything from the app.
 
 > [!WARNING]
-> An add link adds a task without asking, and any web page can open one. Open only links you trust.
+> A task from an add link or a share is added only after you press **Add task**. Press it only for a task you expected.
 
 > [!NOTE]
 > Windows of the app that share one browser profile, such as two tabs, follow each other: a task added in one shows up in the other within a moment. An open task panel updates too, except for the field you are typing in. If both windows change something at the same instant, nothing is lost, but a task you deleted in one can come back in the other. Deleting it again removes it. **Remove all data** in one window reloads the others. A browser tab and the installed app can keep separate data on some devices. In that case they do not see each other at all.

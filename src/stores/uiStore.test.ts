@@ -45,3 +45,46 @@ describe('ticked tasks (bulk selection)', () => {
     expect(useUiStore.getState().rangeAnchorId).toBeNull();
   });
 });
+
+describe('a task waiting for the person to confirm (from an add link)', () => {
+  beforeEach(() => {
+    useUiStore.setState({ pendingAdd: null });
+  });
+  const pending = () => useUiStore.getState().pendingAdd;
+
+  it('holds nothing until a link asks', () => {
+    expect(pending()).toBeNull();
+    expect(useUiStore.getState().takePendingAdd()).toBeNull();
+  });
+
+  it('is handed over once: a second confirm (a double click) gets nothing, so the task is added once', () => {
+    useUiStore.getState().askToAdd({ title: 'Buy milk', notes: 'Two litres' });
+    expect(pending()).toEqual({ title: 'Buy milk', notes: 'Two litres' });
+    expect(useUiStore.getState().takePendingAdd()).toEqual({ title: 'Buy milk', notes: 'Two litres' });
+    expect(pending()).toBeNull();
+    expect(useUiStore.getState().takePendingAdd()).toBeNull();
+  });
+
+  it('keeps the task on screen when a second link arrives, so the text cannot change before the person presses Add', () => {
+    useUiStore.getState().askToAdd({ title: 'First' });
+    const shown = pending();
+    useUiStore.getState().askToAdd({ title: 'Second' });
+    expect(pending()).toBe(shown);
+    expect(useUiStore.getState().takePendingAdd()).toEqual({ title: 'First' });
+    expect(useUiStore.getState().takePendingAdd()).toBeNull();
+  });
+
+  it('accepts a new link once the first was added or cancelled', () => {
+    useUiStore.getState().askToAdd({ title: 'First' });
+    useUiStore.getState().cancelPendingAdd();
+    useUiStore.getState().askToAdd({ title: 'Second' });
+    expect(pending()).toEqual({ title: 'Second' });
+  });
+
+  it('forgets the task on cancel', () => {
+    useUiStore.getState().askToAdd({ title: 'Nope' });
+    useUiStore.getState().cancelPendingAdd();
+    expect(pending()).toBeNull();
+    expect(useUiStore.getState().takePendingAdd()).toBeNull();
+  });
+});

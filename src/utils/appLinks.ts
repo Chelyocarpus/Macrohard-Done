@@ -8,10 +8,12 @@
  *
  * What an address can ask for:
  * - `#/add`                          opens the add bar, ready to type (the "New task" shortcut on the app icon)
- * - `#/add?title=Buy milk`           adds that task at once
- * - `#/add?title=Page&url=https://x` adds "Page" with the link in its notes
+ * - `#/add?title=Buy milk`           shows that task, and adds it once the person confirms
+ * - `#/add?title=Page&url=https://x` the same, with the link in its notes
  * - `#/add?text=Line one\nLine two`  with no title, the first line is the title and the rest goes to the notes
- * Sharing sends the same three parts (title, text, url), so both ways follow the same rules.
+ * Sharing sends the same three parts (title, text, url), so both ways follow the same rules. Both ask first: any web page,
+ * message or QR code that knows the app's address can open an add link or build the address a share opens, and the app
+ * can't tell a built address from a real share.
  *
  * Robustness / pitfalls guarded against:
  * - Text from other apps is never read as quick-add syntax or markup: a shared "#hashtag" or "@name" stays in the title.
@@ -44,7 +46,7 @@ const MAX_PART_LENGTH = 10000;
 export type LaunchRequest =
   /** Open the add bar and put the cursor in it */
   | { kind: 'new-task' }
-  /** Add this task now */
+  /** Add this task, once the person has confirmed it (`hooks/useAppLinks.ts` only shows it; `AddLinkConfirm` adds it) */
   | { kind: 'add-task'; title: string; notes?: string };
 
 interface Parts {
