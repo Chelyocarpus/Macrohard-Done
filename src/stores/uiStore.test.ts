@@ -65,11 +65,20 @@ describe('a task waiting for the person to confirm (from an add link)', () => {
     expect(useUiStore.getState().takePendingAdd()).toBeNull();
   });
 
-  it('shows only the newest link when a second one arrives, never both', () => {
+  it('keeps the task on screen when a second link arrives, so the text cannot change before the person presses Add', () => {
     useUiStore.getState().askToAdd({ title: 'First' });
+    const shown = pending();
     useUiStore.getState().askToAdd({ title: 'Second' });
-    expect(useUiStore.getState().takePendingAdd()).toEqual({ title: 'Second' });
+    expect(pending()).toBe(shown);
+    expect(useUiStore.getState().takePendingAdd()).toEqual({ title: 'First' });
     expect(useUiStore.getState().takePendingAdd()).toBeNull();
+  });
+
+  it('accepts a new link once the first was added or cancelled', () => {
+    useUiStore.getState().askToAdd({ title: 'First' });
+    useUiStore.getState().cancelPendingAdd();
+    useUiStore.getState().askToAdd({ title: 'Second' });
+    expect(pending()).toEqual({ title: 'Second' });
   });
 
   it('forgets the task on cancel', () => {

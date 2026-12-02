@@ -141,7 +141,7 @@ Three ways to start a task without opening the app first. The icon shortcuts and
 | `#/add?title=Article&text=Read%20by%20Friday&url=https%3A%2F%2Fexample.com` | Asks to add "Article" with the text and the link in its notes |
 | `#/add` | Opens the add bar and does not add anything |
 
-The parts follow the same rules as the share sheet. Write them with percent-encoding (`encodeURIComponent` in JavaScript). Nothing in them is read as `#tag`, `@list` or a due date. A title over 200 characters is cut, and the full text moves to the notes. Notes hold up to 5,000 characters; the link is kept whole and the text before it is cut first. The link is removed from the address as soon as the app reads it, so reloading does not bring the question back. If a second link arrives while the question is open, it replaces the first. Confirming the same link twice adds two tasks.
+The parts follow the same rules as the share sheet. Write them with percent-encoding (`encodeURIComponent` in JavaScript). Nothing in them is read as `#tag`, `@list` or a due date. A title over 200 characters is cut, and the full text moves to the notes. Notes hold up to 5,000 characters; the link is kept whole and the text before it is cut first. The link is removed from the address as soon as the app reads it, so reloading does not bring the question back. If another link arrives while the question is open, it is ignored, so the text you are reading never changes. Answer the first one, then open the second. Confirming the same link twice adds two tasks.
 
 A bookmarklet that sends the current page to the app (it opens the app in a new tab):
 

@@ -45,7 +45,8 @@ interface UiState {
   closeTaskDetails: (id: string) => void;
   setHelpOpen: (open: boolean) => void;
   setProfilesOpen: (open: boolean) => void;
-  /** Shows a task from an add link for confirmation. A second link replaces the first: only one is ever waiting. */
+  /** Shows a task from an add link for confirmation. While one is waiting, another link is ignored: the text on screen
+   *  must not change between the person reading it and pressing Add. */
   askToAdd: (task: PendingAdd) => void;
   /** Hands over the waiting task and forgets it, once: a second call (a double click on Add) gets null */
   takePendingAdd: () => PendingAdd | null;
@@ -90,7 +91,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   closeTaskDetails: (id) => set((state) => (state.openTask?.id === id ? { openTask: null } : state)),
   setHelpOpen: (open) => set({ helpOpen: open }),
   setProfilesOpen: (open) => set({ profilesOpen: open }),
-  askToAdd: (task) => set({ pendingAdd: task }),
+  askToAdd: (task) => set((state) => (state.pendingAdd ? state : { pendingAdd: task })),
   takePendingAdd: () => {
     const task = get().pendingAdd;
     if (task) set({ pendingAdd: null });
