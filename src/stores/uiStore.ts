@@ -3,7 +3,7 @@ import { create } from 'zustand';
 /** A picker the task details can open straight away (D, R and Ctrl+Shift+M open these). */
 export type DetailPanel = 'due' | 'reminder' | 'list';
 
-/** What an add link asked for, shown to the person before anything is added */
+/** What an add link or share asked for, shown to the person before anything is added */
 export interface PendingAdd {
   title: string;
   notes?: string;
@@ -17,7 +17,7 @@ interface UiState {
   helpOpen: boolean;
   /** The "Profiles" dialog (add, rename, recolour, delete) */
   profilesOpen: boolean;
-  /** A task an add link asked for, waiting for the person to confirm it (see components/AddLinkConfirm.tsx). Not saved,
+  /** A task an add link or share asked for, waiting for the person to confirm it (see components/AddLinkConfirm.tsx). Not saved,
    *  so reloading the page forgets it and adds nothing. */
   pendingAdd: PendingAdd | null;
   /** How many permanent details panes (wide screens) are showing. Switching tasks swaps one for another, so a
@@ -45,7 +45,7 @@ interface UiState {
   closeTaskDetails: (id: string) => void;
   setHelpOpen: (open: boolean) => void;
   setProfilesOpen: (open: boolean) => void;
-  /** Shows a task from an add link for confirmation. While one is waiting, another link is ignored: the text on screen
+  /** Shows a task from an add link or share for confirmation. While one is waiting, another link is ignored: the text on screen
    *  must not change between the person reading it and pressing Add. */
   askToAdd: (task: PendingAdd) => void;
   /** Hands over the waiting task and forgets it, once: a second call (a double click on Add) gets null */

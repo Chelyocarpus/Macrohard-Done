@@ -13,8 +13,6 @@ const START_DELAY_MS = 400;
 const OPEN_BAR_DELAY_MS = 60;
 
 export interface LaunchActions {
-  /** Same as the store's addTask: true when the task was created (it shows its own "Added to ..." or error message) */
-  addTask: (title: string, listId?: string, options?: { notes?: string }) => boolean;
   /** Shows the task to the person; nothing is created until they confirm (components/AddLinkConfirm.tsx) */
   askToAdd: (task: PendingAdd) => void;
   /** Shows the add bar with the cursor in it */
@@ -22,36 +20,30 @@ export interface LaunchActions {
 }
 
 /**
- * Carries out what an add link or a share asked for. A task goes to the default "Tasks" list, as it would from the Tasks
- * view, whatever place was open: the person did not choose a place, so it must not depend on where the app was last left.
- * Returns true when something was done (a task created or shown for confirmation, or the add bar opened).
+ * Carries out what an add link or a share asked for. A task goes to the default "Tasks" list (`AddLinkConfirm` adds it, as
+ * it would from the Tasks view), whatever place was open: the person did not choose a place, so it must not depend on
+ * where the app was last left. Returns true when something was done (a task shown for confirmation, or the add bar opened).
  *
  * Robustness / pitfalls guarded against:
- * - An add link can be opened by any web page, message or QR code that knows the app's address, so it creates nothing:
- *   it shows the task and waits for the person (`askToAdd`). A share is something the person chose to do in the share
- *   sheet, so it adds at once. The request says which it is (`source`), so a link can't pass itself off as a share.
- * - A task is created at most once per request: the caller hands over each request once (`takeLaunchRequest`), and this
- *   function does one `addTask` (or one `askToAdd`) and never retries. A failure is shown by the store (an error message)
- *   and is not repeated.
- * - The task is created by the store's own `addTask`, which checks the title and writes the task in one step, so there is
- *   no half-written task. The result it returns is passed on as it is.
+ * - An add link can be opened by any web page, message or QR code that knows the app's address, and a share arrives as
+ *   an address too, one a page can build just as well. The two can't be told from a real share, so this function creates
+ *   nothing: it shows the task and waits for the person (`askToAdd`). It has no way to add a task itself.
+ * - A task is shown at most once per request: the caller hands over each request once (`takeLaunchRequest`), and this
+ *   function does one `askToAdd` and never retries.
  * - The title and notes were already shortened to what a task allows (utils/appLinks.ts), so the store has no reason to
- *   refuse a request that parsed.
+ *   refuse a request that parsed once the person confirms it.
  */
 export function performLaunchRequest(request: LaunchRequest, actions: LaunchActions): boolean {
   if (request.kind === 'new-task') {
     actions.openAddBar();
     return true;
   }
-  if (request.source === 'link') {
-    actions.askToAdd(request.notes ? { title: request.title, notes: request.notes } : { title: request.title });
-    return true;
-  }
-  return actions.addTask(request.title, 'all', request.notes ? { notes: request.notes } : {});
+  actions.askToAdd(request.notes ? { title: request.title, notes: request.notes } : { title: request.title });
+  return true;
 }
 
 /**
- * Opens the app's doors for other apps: an add link (`#/add?title=...`, which asks the person before adding) opened while
+ * Opens the app's doors for other apps: an add link (`#/add?title=...`; it and a share ask the person before adding) opened while
  * the app is running, and what was asked when the page was opened (a share, or a link opened in a new tab or window,
  * read by `captureLaunchRequest`).
  * See utils/appLinks.ts for the address forms.
@@ -81,7 +73,6 @@ export function useAppLinks({ isMobile, phoneShowsLists, setPhoneShowsLists }: {
     let opening = 0;
     const run = (request: LaunchRequest) => {
       performLaunchRequest(request, {
-        addTask: (title, listId, options) => useTaskStore.getState().addTask(title, listId, options),
         askToAdd: (task) => useUiStore.getState().askToAdd(task),
         openAddBar: () => {
           latest.current.setPhoneShowsLists(false);

@@ -40,28 +40,27 @@ describe('parseAddHash', () => {
   });
 
   it('adds a task with the given title', () => {
-    expect(parseAddHash('#/add?title=Buy%20milk')).toEqual({ kind: 'add-task', source: 'link', title: 'Buy milk' });
+    expect(parseAddHash('#/add?title=Buy%20milk')).toEqual({ kind: 'add-task', title: 'Buy milk' });
   });
 
   it('reads encoded characters, emoji and a plus sign written as %2B', () => {
-    expect(parseAddHash(`#/add?title=${encodeURIComponent('C++ café 🚀 & more')}`)).toEqual({ kind: 'add-task', source: 'link', title: 'C++ café 🚀 & more' });
+    expect(parseAddHash(`#/add?title=${encodeURIComponent('C++ café 🚀 & more')}`)).toEqual({ kind: 'add-task', title: 'C++ café 🚀 & more' });
   });
 
   it('does not read quick-add symbols: they stay in the title', () => {
-    expect(parseAddHash(`#/add?title=${encodeURIComponent('Fix bug #123 @ noon !')}`)).toEqual({ kind: 'add-task', source: 'link', title: 'Fix bug #123 @ noon !' });
+    expect(parseAddHash(`#/add?title=${encodeURIComponent('Fix bug #123 @ noon !')}`)).toEqual({ kind: 'add-task', title: 'Fix bug #123 @ noon !' });
   });
 
   it('puts the link in the notes', () => {
     expect(parseAddHash(`#/add?title=Page&url=${encodeURIComponent('https://example.com/a?b=1&c=2')}`)).toEqual({
       kind: 'add-task',
-      source: 'link',
       title: 'Page',
       notes: 'https://example.com/a?b=1&c=2',
     });
   });
 
   it('survives a broken percent escape', () => {
-    expect(parseAddHash('#/add?title=100%')).toEqual({ kind: 'add-task', source: 'link', title: '100%' });
+    expect(parseAddHash('#/add?title=100%')).toEqual({ kind: 'add-task', title: '100%' });
     expect(parseAddHash('#/add?title=%E0%A4%A')).not.toBeNull();
   });
 });
@@ -151,7 +150,6 @@ describe('share parameters', () => {
   it('reads what the share sheet sends', () => {
     expect(parseShareSearch('?shared_title=Hello&shared_text=World&shared_url=https%3A%2F%2Fexample.com')).toEqual({
       kind: 'add-task',
-      source: 'share',
       title: 'Hello',
       notes: 'World\n\nhttps://example.com',
     });
@@ -190,13 +188,13 @@ describe('readLaunchAddress', () => {
   });
 
   it('takes an add link out of the address', () => {
-    expect(readLaunchAddress(`${base}#/add?title=Hi`)).toEqual({ request: { kind: 'add-task', source: 'link', title: 'Hi' }, cleanedAddress: '/' });
+    expect(readLaunchAddress(`${base}#/add?title=Hi`)).toEqual({ request: { kind: 'add-task', title: 'Hi' }, cleanedAddress: '/' });
     expect(readLaunchAddress(`${base}#/add`)).toEqual({ request: { kind: 'new-task' }, cleanedAddress: '/' });
   });
 
   it('takes a share out of the address and keeps the other parameters', () => {
     const result = readLaunchAddress(`${base}?task=42&shared_title=Hi&shared_text=&shared_url=`);
-    expect(result.request).toEqual({ kind: 'add-task', source: 'share', title: 'Hi' });
+    expect(result.request).toEqual({ kind: 'add-task', title: 'Hi' });
     expect(result.cleanedAddress).toBe('/?task=42');
   });
 

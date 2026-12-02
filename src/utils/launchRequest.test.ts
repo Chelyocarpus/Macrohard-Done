@@ -39,7 +39,7 @@ describe('captureLaunchRequest', () => {
     expect(history.replaceState).toHaveBeenCalledTimes(1);
     expect(location.href).toBe('https://done.example/');
     expect(mod.hasPendingLaunchRequest()).toBe(true);
-    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', source: 'share', title: 'Buy milk' });
+    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', title: 'Buy milk' });
     expect(mod.takeLaunchRequest()).toBeNull();
     expect(mod.hasPendingLaunchRequest()).toBe(false);
   });
@@ -48,7 +48,7 @@ describe('captureLaunchRequest', () => {
     const { location } = stubWindow('https://done.example/#/add?title=Once');
     let mod = await freshModule();
     mod.captureLaunchRequest();
-    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', source: 'link', title: 'Once' });
+    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', title: 'Once' });
 
     // A reload: a new page with the address as it was left
     stubWindow(location.href);
@@ -68,7 +68,7 @@ describe('captureLaunchRequest', () => {
     stubWindow('https://done.example/#/add?title=Still', () => { throw new Error('SecurityError'); });
     const mod = await freshModule();
     mod.captureLaunchRequest();
-    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', source: 'link', title: 'Still' });
+    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', title: 'Still' });
   });
 
   it('keeps a request that was not carried out yet when called a second time', async () => {
@@ -77,6 +77,6 @@ describe('captureLaunchRequest', () => {
     mod.captureLaunchRequest();
     expect(location.href).toBe('https://done.example/');
     mod.captureLaunchRequest(); // nothing in the address any more
-    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', source: 'link', title: 'Keep' });
+    expect(mod.takeLaunchRequest()).toEqual({ kind: 'add-task', title: 'Keep' });
   });
 });

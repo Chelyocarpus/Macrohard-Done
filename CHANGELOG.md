@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.7] - 2026-12-02
 
 ### Changed
-- Add links such as `#/add?title=Buy milk` now show the task and ask before adding it. Before, any page or message that knew your app's address could put a task in your list. Press **Add task** to confirm. Cancel, Escape and Back add nothing. A second link that arrives while the question is open is ignored. Sharing from another app still adds the task at once.
+- Add links such as `#/add?title=Buy milk`, and text shared from another app, now show the task and ask before adding it. Before, any page or message that knew your app's address could put a task in your list. Press **Add task** to confirm. Cancel, Escape and Back add nothing. A second link that arrives while the question is open is ignored.
 - Text now comes in six sizes: 12, 14, 16, 20, 24 and 28 px at the standard text size. Before, the app mixed eleven sizes, some only 1 px apart.
 - Task titles are 14 px, the same as other body text. Notes under a title are 12 px.
 - Small labels that were 10 or 11 px (the Profile label, the count on a sidebar icon, shortcut keys in tooltips) are now 12 px, so nothing you read is smaller than that.
