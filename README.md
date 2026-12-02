@@ -120,8 +120,10 @@ Success looks like the app opening in its own window, or from its own icon, with
 
 To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. Serve `version.json` without long-lived caching, or the message arrives late.
 
-> [!WARNING]
-> The build uses absolute paths, so serve it from the root of a domain, not a subfolder.
+> [!NOTE]
+> The build uses relative paths and hash routes, so the same `dist` folder works at a domain root and in a subfolder (such as a GitHub Pages project site at `user.github.io/Macrohard-Done/`). Serve it over HTTP or HTTPS: browsers block the app's scripts when `dist/index.html` is opened straight from disk.
+>
+> Browser storage is per origin, not per folder. Two copies of the app on the same origin (for example at `/` and `/done/`) share the same tasks.
 
 ## Use it from other apps
 
