@@ -27,7 +27,7 @@ export function Button({
         {
           'h-8 px-3 text-sm': size === 'sm',
           'h-10 px-4': size === 'md',
-          'h-12 px-6 text-lg': size === 'lg',
+          'h-12 px-6 text-base': size === 'lg',
         },
         className
       )}

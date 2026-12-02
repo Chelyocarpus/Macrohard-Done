@@ -72,7 +72,7 @@ export function EmptyStatsPlaceholder({ view, listName, categoryName, onCreateTa
         <BarChart3 className="w-8 h-8 text-muted" />
       </div>
       
-      <h3 className="text-lg font-semibold text-ink mb-2">
+      <h3 className="text-xl font-semibold text-ink mb-2">
         {title}
       </h3>
       

@@ -96,6 +96,12 @@ export function profileInitial(name: string): string {
   return first ? first.toLocaleUpperCase() : '?';
 }
 
+/** The size in px of the letter in a profile badge: a step of the type scale (12, 14 or 16; see tailwind.config.js) that fits the badge. */
+export function initialSize(badge: number): number {
+  if (badge < 28) return 12;
+  return badge < 40 ? 14 : 16;
+}
+
 // ---- Reading and repairing the list ----------------------------------------------------------
 
 export function defaultProfilesState(now: string = new Date().toISOString()): ProfilesState {

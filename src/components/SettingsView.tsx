@@ -169,7 +169,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="remove-all-title" aria-describedby="remove-all-text" className="w-full max-w-lg rounded-xl border border-line bg-canvas p-5 shadow-xl">
-        <h2 id="remove-all-title" className="text-lg font-semibold text-ink">Remove all data?</h2>
+        <h2 id="remove-all-title" className="text-xl font-semibold text-ink">Remove all data?</h2>
         <p id="remove-all-text" className="mt-2 text-sm text-muted">
           This removes {counts.tasks} task{counts.tasks === 1 ? '' : 's'}, {counts.lists} list{counts.lists === 1 ? '' : 's'} and {counts.tags} tag{counts.tags === 1 ? '' : 's'} of the profile
           “{profileName}” from this device, together with your settings and any copy kept for undoing an import. Your other profiles are not touched. It cannot be undone. Export a backup first if you might want it back.
@@ -417,7 +417,7 @@ export function SettingsView() {
           <ul className="divide-y divide-line rounded-xl border border-line">
             {customLists.map((list) => (
               <li key={list.id} className="flex items-center gap-3 px-3 py-2">
-                <span className="w-6 text-center text-lg" aria-hidden="true">{list.emoji || '📋'}</span>
+                <span className="w-6 text-center text-xl" aria-hidden="true">{list.emoji || '📋'}</span>
                 <span className="min-w-0 flex-1 truncate text-sm text-ink">{list.name}</span>
                 <span className="text-xs text-muted">{getTaskCountForList(list.id)} open</span>
                 <Button variant="ghost" size="sm" onClick={() => setEditingList(list)} aria-label={`Edit list ${list.name}`} className="[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 p-0 w-8">

@@ -26,7 +26,7 @@ export function SidePanel({ title, onClose, children, footer }: SidePanelProps) 
       <div className="flex-1 bg-black/25" onClick={onClose} />
       <div className="relative flex w-full flex-col bg-canvas shadow-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:w-96">
         <div className="flex items-center justify-between border-b border-line px-6 py-3">
-          <h2 className="text-lg font-semibold text-ink">{title}</h2>
+          <h2 className="text-xl font-semibold text-ink">{title}</h2>
           <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" className="h-10 w-10 rounded-full p-0">
             <X size={20} aria-hidden="true" />
           </Button>

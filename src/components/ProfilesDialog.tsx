@@ -272,7 +272,7 @@ export function ProfilesDialog() {
         className="flex h-full w-full max-w-lg flex-col overflow-hidden bg-canvas pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-xl sm:h-auto sm:max-h-[88vh] sm:rounded-xl sm:border sm:border-line sm:pt-0 sm:pb-0"
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <h2 id="profiles-title" className="text-lg font-semibold text-ink">Profiles</h2>
+          <h2 id="profiles-title" className="text-xl font-semibold text-ink">Profiles</h2>
           <button
             ref={closeRef}
             type="button"

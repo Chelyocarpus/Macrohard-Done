@@ -9,6 +9,17 @@
  * The light accent, overdue and important values are slightly darker than the spec's starting points so
  * text and icons reach WCAG 2.1 AA (4.5:1 text, 3:1 icons) on canvas, sidebar and hover surfaces.
  * The corner radius scale (4, 6, 8, 12 px and full) is in tailwind.config.js, under borderRadius.
+ *
+ * Type scale (tailwind.config.js, under fontSize). Six sizes at Standard text size; every one is in rem, so the Large and
+ * Extra large settings scale them all:
+ *   text-xs   12 px  the smallest text: meta lines, badges, key caps, small labels. Nothing readable goes below this.
+ *   text-sm   14 px  body text: task titles, buttons, fields, list names
+ *   text-base 16 px  sub-headings, large buttons, editor text
+ *   text-xl   20 px  panel and dialog titles, emoji icons
+ *   text-2xl  24 px  page title on a phone, top editor heading
+ *   text-3xl  28 px  page title from 700 px up
+ * There is no 18 px step (text-lg) and no arbitrary size such as text-[0.9375rem]; a test keeps the code to the scale.
+ * Touch screens set text fields to 16 px (below), which is a scale step too.
  */
 @layer base {
   :root {

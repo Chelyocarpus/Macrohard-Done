@@ -113,7 +113,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
       <div className="p-6 overflow-y-auto flex-1 min-h-0">
         {modal.type === 'create' && (
           <div className="mb-6 p-4 border border-accent/30 rounded-lg bg-accent/10">
-            <h3 className="text-lg font-medium text-ink mb-4">
+            <h3 className="text-base font-medium text-ink mb-4">
               Create new tag
             </h3>
             <CategoryForm
@@ -126,7 +126,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
 
         {modal.type === 'edit' && modal.category && (
           <div className="mb-6 p-4 border border-accent/30 rounded-lg bg-accent/10">
-            <h3 className="text-lg font-medium text-ink mb-4">
+            <h3 className="text-base font-medium text-ink mb-4">
               Edit tag
             </h3>
             <CategoryForm
@@ -141,7 +141,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
 
         {modal.type === 'delete' && modal.category && (
           <div className="mb-6 p-4 border border-overdue/30 rounded-lg bg-overdue/10">
-            <h3 className="text-lg font-medium text-ink mb-2">
+            <h3 className="text-base font-medium text-ink mb-2">
               Remove tag
             </h3>
             <p className="text-sm text-muted mb-4">
@@ -172,7 +172,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
         <div>
           {sortedCategories.length === 0 ? (
             <div className="text-center py-8">
-              <div className="text-muted text-lg mb-2">
+              <div className="text-muted text-xl mb-2">
                 📂
               </div>
               <p className="text-muted mb-4">
