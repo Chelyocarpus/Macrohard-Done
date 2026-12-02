@@ -59,7 +59,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <AlertTriangle className="w-6 h-6 text-overdue" />
           </div>
           
-          <h3 className="text-lg font-semibold text-ink mb-2">
+          <h3 className="text-xl font-semibold text-ink mb-2">
             {this.props.context ? `Failed to load ${this.props.context}` : 'Something went wrong'}
           </h3>
           

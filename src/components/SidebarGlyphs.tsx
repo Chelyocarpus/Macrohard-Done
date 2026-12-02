@@ -12,7 +12,7 @@ export function ListGlyph({ list, icon: groupIcon }: { list: { name: string; emo
   const icon = groupIcon ?? getListDisplayInfo(list).icon;
   return (
     <span aria-hidden="true" className="flex flex-shrink-0 items-center justify-center" style={box}>
-      {icon ? <span className="text-lg leading-none">{icon}</span> : <List size={SIDEBAR_ICON_SIZE - 2} className="text-muted" />}
+      {icon ? <span className="text-base leading-none">{icon}</span> : <List size={SIDEBAR_ICON_SIZE - 2} className="text-muted" />}
     </span>
   );
 }

@@ -378,7 +378,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
             <div
               className={cn(
                 // Minimal cards keep the title to one line (cut with an ellipsis; the full title is in the tooltip and the details panel)
-                'text-[0.9375rem] leading-[1.4] font-normal',
+                'text-sm leading-[1.4] font-normal',
                 minimal ? 'line-clamp-1' : 'line-clamp-2',
                 completed ? 'line-through text-muted' : 'text-ink'
               )}

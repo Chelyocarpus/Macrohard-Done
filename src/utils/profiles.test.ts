@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PROFILE_ID, MAX_PROFILES, MAX_PROFILE_NAME, PROFILES_CORRUPT_KEY, PROFILES_KEY, PROFILE_COLORS,
   addProfileTo, carrySettings, defaultProfilesState, deleteProfileData, keysFor, loadProfiles, mutateProfiles,
-  nameProblem, normalizeProfiles, planLabelSync, prepareSwitch, profileInitial, removeProfileFrom, saveProfiles, updateProfileIn,
+  nameProblem, normalizeProfiles, planLabelSync, initialSize, prepareSwitch, profileInitial, removeProfileFrom, saveProfiles, updateProfileIn,
   type CloudProfile, type KeyValueStorage, type Profile, type ProfilesState, type SharedSettings,
 } from './profiles.ts';
 
@@ -368,5 +368,13 @@ describe('planLabelSync', () => {
   it('keeps both when an account profile has the same name as a different local one', () => {
     const plan = planLabelSync([profile('a', 'Work')], [cloud('z', 'work', NOW)]);
     expect(plan.create[0].name).toBe('work (2)');
+  });
+});
+
+describe('initialSize', () => {
+  it('is 12, 14 or 16 px, and never below 12', () => {
+    expect([20, 24, 26, 27].map(initialSize)).toEqual([12, 12, 12, 12]);
+    expect([28, 30, 32, 39].map(initialSize)).toEqual([14, 14, 14, 14]);
+    expect([40, 64].map(initialSize)).toEqual([16, 16]);
   });
 });

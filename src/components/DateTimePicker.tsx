@@ -240,7 +240,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
           {/* Current Selection Display */}
           <div className="mb-6 p-4 bg-accent/10 rounded-xl border border-accent/30">
             <div className="text-sm text-accent font-medium mb-1">Selected:</div>
-            <div className="text-lg font-semibold text-ink">
+            <div className="text-xl font-semibold text-ink">
               {formatDate(selectedDate)}
               {mode === 'datetime' && (
                 <span className="ml-2 text-accent">
@@ -451,7 +451,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
       {deleteConfirmation?.show && (
         <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-10">
           <div className="bg-canvas rounded-xl p-6 max-w-sm mx-4 shadow-xl">
-            <h3 className="text-lg font-semibold text-ink mb-2">
+            <h3 className="text-xl font-semibold text-ink mb-2">
               Remove Quick Time
             </h3>
             <p className="text-muted mb-6">

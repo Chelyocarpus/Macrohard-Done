@@ -44,7 +44,7 @@ export function EmptyViewMessage({ view, tagName }: EmptyViewMessageProps) {
   return (
     <div className="flex flex-col items-center justify-center min-h-48 py-6 text-muted">
       <div className="text-center max-w-md px-4">
-        <h3 className="text-lg font-medium mb-2">{title}</h3>
+        <h3 className="text-xl font-medium mb-2">{title}</h3>
         <p className="text-sm">{body}</p>
       </div>
     </div>

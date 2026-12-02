@@ -16,6 +16,17 @@ export default {
       xl: '0.75rem',      // 12 px: surfaces (cards, task rows, panels, dialogs, menus, messages)
       full: '9999px',     // pills, avatars and round buttons
     },
+    // Type scale. Six sizes, each with one job; there is no 10, 11, 13, 15 or 18 px step, and a class that is not listed
+    // here (text-lg, text-[0.9375rem]) sets no size at all. A test keeps the code to this scale.
+    // Sizes are in rem, so the Large and Extra large text settings scale all of them. The pixel values are for Standard.
+    fontSize: {
+      xs: ['0.75rem', { lineHeight: '1rem' }],       // 12 px: the smallest text; meta lines, badges, key caps, small labels
+      sm: ['0.875rem', { lineHeight: '1.25rem' }],   // 14 px: body text: task titles, buttons, fields, list names
+      base: ['1rem', { lineHeight: '1.5rem' }],      // 16 px: sub-headings, large buttons, editor text
+      xl: ['1.25rem', { lineHeight: '1.75rem' }],    // 20 px: panel and dialog titles, emoji icons
+      '2xl': ['1.5rem', { lineHeight: '2rem' }],     // 24 px: page title on a phone, top editor heading
+      '3xl': ['1.75rem', { lineHeight: '2.25rem' }], // 28 px: page title from 700 px up
+    },
     extend: {
       screens: {
         'xs': '475px',

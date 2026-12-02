@@ -8,8 +8,8 @@ import { createMarkdownComponents } from './markdownComponents.tsx';
 
 // Roomier styling for the editor preview; created once so component identities stay stable
 const EDITOR_COMPONENTS = createMarkdownComponents({
-  h1: 'text-xl font-bold mb-3 mt-4 first:mt-0 text-ink',
-  h2: 'text-lg font-semibold mb-2 mt-3 first:mt-0 text-ink',
+  h1: 'text-2xl font-bold mb-3 mt-4 first:mt-0 text-ink',
+  h2: 'text-xl font-semibold mb-2 mt-3 first:mt-0 text-ink',
   h3: 'text-base font-medium mb-2 mt-3 first:mt-0 text-ink',
   p: 'mb-3 last:mb-0 leading-relaxed text-ink',
   ul: 'list-disc list-inside mb-3 space-y-1 text-ink',

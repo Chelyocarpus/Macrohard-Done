@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.7] - 2026-12-02
+
+### Changed
+- Text now comes in six sizes: 12, 14, 16, 20, 24 and 28 px at the standard text size. Before, the app mixed eleven sizes, some only 1 px apart.
+- Task titles are 14 px, the same as other body text. Notes under a title are 12 px.
+- Small labels that were 10 or 11 px (the Profile label, the count on a sidebar icon, shortcut keys in tooltips) are now 12 px, so nothing you read is smaller than that.
+- Dialog and panel titles are 20 px instead of 18 px. Headings inside the Manage tags window are 16 px.
+
 ## [0.2.6] - 2026-11-30
 
 ### Added

@@ -643,7 +643,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-list/[0.10] to-transparent" />
             </>
           )}
-          <h2 className="relative text-lg sm:text-xl font-semibold text-ink tracking-tight">
+          <h2 className="relative text-xl font-semibold text-ink tracking-tight">
             {mode === 'create' ? 'New Task' : 'Task Details'}
           </h2>
           <Tooltip label="Close" shortcut="Esc" side="bottom">
@@ -705,7 +705,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
                   }}
                   placeholder="What needs to be done?"
                   aria-label="Task title"
-                  className="block w-full resize-none overflow-hidden pt-2.5 pb-1 text-lg sm:text-xl leading-snug font-medium text-ink border-none shadow-none bg-transparent focus:outline-none placeholder:text-muted"
+                  className="block w-full resize-none overflow-hidden pt-2.5 pb-1 text-xl leading-snug font-medium text-ink border-none shadow-none bg-transparent focus:outline-none placeholder:text-muted"
                   autoFocus={mode === 'create'}
                 />
                 {mode === 'edit' && task && (
@@ -1004,7 +1004,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
           <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
             <div className="bg-canvas rounded-lg shadow-xl max-w-sm w-full mx-4">
               <div className="p-4 border-b border-line">
-                <h3 className="text-lg font-semibold text-ink">
+                <h3 className="text-xl font-semibold text-ink">
                   Move to List
                 </h3>
                 <p className="text-sm text-muted">
@@ -1019,7 +1019,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
                     className="w-full text-left p-3 rounded-lg hover:bg-hover transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      {list.emoji && <span className="text-lg">{list.emoji}</span>}
+                      {list.emoji && <span className="text-xl">{list.emoji}</span>}
                       <span className="font-medium text-ink">
                         {list.name}
                       </span>

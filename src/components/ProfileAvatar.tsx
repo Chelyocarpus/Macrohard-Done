@@ -1,6 +1,6 @@
 import { onColor } from '../utils/color.ts';
 import { cn } from '../utils/cn.ts';
-import { profileInitial, type Profile } from '../utils/profiles.ts';
+import { initialSize, profileInitial, type Profile } from '../utils/profiles.ts';
 
 /**
  * A profile's round badge: its colour with the first letter of its name on top (white or near-black, whichever is
@@ -11,7 +11,7 @@ export function ProfileAvatar({ profile, size = 28, className }: { profile: Pick
     <span
       aria-hidden="true"
       className={cn('flex flex-shrink-0 items-center justify-center rounded-full font-semibold leading-none select-none', className)}
-      style={{ width: size, height: size, backgroundColor: profile.color, color: onColor(profile.color), fontSize: Math.round(size * 0.46) }}
+      style={{ width: size, height: size, backgroundColor: profile.color, color: onColor(profile.color), fontSize: initialSize(size) }}
     >
       {profileInitial(profile.name)}
     </span>
