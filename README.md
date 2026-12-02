@@ -120,6 +120,9 @@ Success looks like the app opening in its own window, or from its own icon, with
 
 To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. Serve `version.json` without long-lived caching, or the message arrives late.
 
+> [!IMPORTANT]
+> On GitHub Pages, publish the built `dist` folder, not the repository files. The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml) does this on every push to `main`. Turn it on once under **Settings > Pages > Build and deployment > Source** by choosing **GitHub Actions**. If Source is still "Deploy from a branch", the site serves `index.html` from the repository and the browser reports that it blocked `/src/main.tsx` because of its MIME type. To use cloud sync there, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as **Variables** under **Settings > Secrets and variables > Actions**.
+
 > [!NOTE]
 > The build uses relative paths and hash routes, so the same `dist` folder works at a domain root and in a subfolder (such as a GitHub Pages project site at `user.github.io/Macrohard-Done/`). Serve it over HTTP or HTTPS: browsers block the app's scripts when `dist/index.html` is opened straight from disk.
 >

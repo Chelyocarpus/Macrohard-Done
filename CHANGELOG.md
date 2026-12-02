@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Small labels that were 10 or 11 px (the Profile label, the count on a sidebar icon, shortcut keys in tooltips) are now 12 px, so nothing you read is smaller than that.
 - Dialog and panel titles are 20 px instead of 18 px. Headings inside the Manage tags window are 16 px.
 
+### Fixed
+- The GitHub Pages site showed a blank page. It now publishes the built app on every update to `main`.
+
 ## [0.2.6] - 2026-11-30
 
 ### Added
