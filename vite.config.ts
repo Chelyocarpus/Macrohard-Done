@@ -15,8 +15,9 @@ const versionFile = (): Plugin => ({
 
 // https://vite.dev/config/
 export default defineConfig({
-  // Relative asset paths, so one build runs at a domain root, in a subfolder (GitHub Pages project sites) and from
-  // file://. That is safe because the app uses hash routes. The service worker and version.json lookups use BASE_URL.
+  // Relative asset paths, so one build runs at a domain root and in a subfolder (GitHub Pages project sites). That is
+  // safe because the app uses hash routes. The service worker and version.json lookups use BASE_URL. It must still be
+  // served over HTTP(S): browsers block the module script when index.html is opened straight from disk (file://).
   base: './',
   plugins: [react(), versionFile()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
