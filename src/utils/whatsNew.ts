@@ -3,11 +3,11 @@ import { MAX_ENTRIES_SHOWN, entriesSince, parseChangelog, type ChangelogEntry } 
 import { fetchServerChangelog, loadBundledChangelog } from './changelogSource.ts';
 
 export type WhatsNewRequest =
-  /** Just after an update: the releases since the version this device last showed */
+  /** Just after an update: the newest release, with the version this device last showed in the subtitle */
   | { kind: 'update'; since: string }
-  /** Opened from Settings > About: the latest releases up to this one */
+  /** Opened from Settings > About: the release this app is on */
   | { kind: 'history' }
-  /** Opened from the "New version available" message: what the update brings, before reloading */
+  /** Opened from the "New version available" message: the newest release, before reloading */
   | { kind: 'incoming' };
 
 export type WhatsNewContent =
@@ -17,7 +17,10 @@ export type WhatsNewContent =
   /** The changelog could not be read (offline, not found, not a changelog) */
   | { status: 'failed' };
 
-/** Picks the releases a request is about out of the changelog text. `current` is the running version. */
+/**
+ * Picks the release a request is about out of the changelog text. `current` is the running version. Only the newest
+ * matching release is returned; `hiddenCount` says how many more matched, so the dialog can link to the full changelog.
+ */
 export function selectEntries(request: WhatsNewRequest, changelogText: string, current: string): WhatsNewContent {
   const all = parseChangelog(changelogText);
   if (all.length === 0) return { status: 'failed' };
@@ -29,6 +32,19 @@ export function selectEntries(request: WhatsNewRequest, changelogText: string, c
 
   if (chosen.length === 0) return { status: 'none' };
   return { status: 'ok', entries: chosen.slice(0, MAX_ENTRIES_SHOWN), hiddenCount: Math.max(0, chosen.length - MAX_ENTRIES_SHOWN) };
+}
+
+/** The line under the dialog's title. `current` is the running version. */
+export function whatsNewSubtitle(request: WhatsNewRequest, current: string): string {
+  if (request.kind === 'update') return `You updated from version ${request.since} to ${current}`;
+  if (request.kind === 'incoming') return `Coming in the update. You are on version ${current}.`;
+  return `You are on version ${current}`;
+}
+
+/** The note under the shown release when more matched: "1 older version not shown." Empty when nothing is hidden. */
+export function hiddenNote(hiddenCount: number): string {
+  if (hiddenCount <= 0) return '';
+  return `${hiddenCount} older version${hiddenCount === 1 ? '' : 's'} not shown.`;
 }
 
 export interface WhatsNewSources {

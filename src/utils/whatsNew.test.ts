@@ -1,22 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_ENTRIES_SHOWN } from './changelog.ts';
-import { loadWhatsNew, selectEntries } from './whatsNew.ts';
+import { hiddenNote, loadWhatsNew, selectEntries, whatsNewSubtitle } from './whatsNew.ts';
 
 const entry = (version: string, line = '- change') => `## [${version}] - 2026-12-01\n\n${line}\n`;
 const LOG = ['# Changelog', entry('0.3.0'), entry('0.2.9'), entry('0.2.8'), entry('0.2.7')].join('\n');
 const versions = (content: ReturnType<typeof selectEntries>) => (content.status === 'ok' ? content.entries.map((e) => e.version) : []);
 
 describe('selectEntries', () => {
-  it('after an update: the releases since the last one seen, up to the running one', () => {
-    expect(versions(selectEntries({ kind: 'update', since: '0.2.7' }, LOG, '0.2.9'))).toEqual(['0.2.9', '0.2.8']);
+  it('after an update: the newest release up to the running one, and the skipped ones counted', () => {
+    const content = selectEntries({ kind: 'update', since: '0.2.7' }, LOG, '0.2.9');
+    expect(versions(content)).toEqual(['0.2.9']);
+    expect(content).toMatchObject({ hiddenCount: 1 });
   });
 
-  it('before reloading: the releases newer than the running one', () => {
-    expect(versions(selectEntries({ kind: 'incoming' }, LOG, '0.2.8'))).toEqual(['0.3.0', '0.2.9']);
+  it('before reloading: the newest release, which is newer than the running one', () => {
+    const content = selectEntries({ kind: 'incoming' }, LOG, '0.2.8');
+    expect(versions(content)).toEqual(['0.3.0']);
+    expect(content).toMatchObject({ hiddenCount: 1 });
   });
 
-  it('from About: the latest releases up to the running one', () => {
-    expect(versions(selectEntries({ kind: 'history' }, LOG, '0.2.8'))).toEqual(['0.2.8', '0.2.7']);
+  it('from About: the release the app is on', () => {
+    const content = selectEntries({ kind: 'history' }, LOG, '0.2.8');
+    expect(versions(content)).toEqual(['0.2.8']);
+    expect(content).toMatchObject({ hiddenCount: 1 });
+  });
+
+  it('has nothing hidden when there is only the one release', () => {
+    expect(selectEntries({ kind: 'update', since: '0.2.8' }, LOG, '0.2.9')).toMatchObject({ hiddenCount: 0 });
   });
 
   it('says there is nothing when no release fits (an update with no new text)', () => {
@@ -29,7 +39,7 @@ describe('selectEntries', () => {
     expect(selectEntries({ kind: 'history' }, '', '0.2.8')).toEqual({ status: 'failed' });
   });
 
-  it('shows at most MAX_ENTRIES_SHOWN releases and counts the rest, so the result is marked incomplete', () => {
+  it('shows at most MAX_ENTRIES_SHOWN releases and counts the rest in hiddenCount', () => {
     const many = Array.from({ length: MAX_ENTRIES_SHOWN + 3 }, (_, i) => entry(`1.0.${i + 1}`)).join('\n');
     const content = selectEntries({ kind: 'history' }, many, '1.0.99');
     expect(content.status).toBe('ok');
@@ -37,6 +47,34 @@ describe('selectEntries', () => {
     expect(content.entries).toHaveLength(MAX_ENTRIES_SHOWN);
     expect(content.hiddenCount).toBe(3);
     expect(content.entries[0].version).toBe(`1.0.${MAX_ENTRIES_SHOWN + 3}`); // the newest are the ones kept
+  });
+});
+
+describe('selectEntries with a downgrade', () => {
+  it('says there is nothing when the last version seen is newer than the running one', () => {
+    expect(selectEntries({ kind: 'update', since: '0.3.0' }, LOG, '0.2.8')).toEqual({ status: 'none' });
+  });
+});
+
+describe('whatsNewSubtitle', () => {
+  it('names both versions after an update', () => {
+    expect(whatsNewSubtitle({ kind: 'update', since: '0.2.7' }, '0.2.8')).toBe('You updated from version 0.2.7 to 0.2.8');
+  });
+
+  it('names the running version from About and before reloading', () => {
+    expect(whatsNewSubtitle({ kind: 'history' }, '0.2.8')).toBe('You are on version 0.2.8');
+    expect(whatsNewSubtitle({ kind: 'incoming' }, '0.2.8')).toBe('Coming in the update. You are on version 0.2.8.');
+  });
+});
+
+describe('hiddenNote', () => {
+  it('uses the singular for one and the plural for more', () => {
+    expect(hiddenNote(1)).toBe('1 older version not shown.');
+    expect(hiddenNote(2)).toBe('2 older versions not shown.');
+  });
+
+  it('is empty when nothing is hidden', () => {
+    expect(hiddenNote(0)).toBe('');
   });
 });
 

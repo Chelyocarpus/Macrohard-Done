@@ -13,8 +13,8 @@ export interface ChangelogEntry {
   body: string;
 }
 
-/** At most this many releases are shown at once. Someone away for a long time gets the newest ones and a link to the rest. */
-export const MAX_ENTRIES_SHOWN = 10;
+/** At most this many releases are shown at once: just the newest one, with a link to the rest. */
+export const MAX_ENTRIES_SHOWN = 1;
 
 // Numbers are limited to 6 digits so a corrupt value can never turn into a huge or imprecise number
 const VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;

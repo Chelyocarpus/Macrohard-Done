@@ -77,7 +77,7 @@ Open Settings from the bottom of the sidebar:
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
 - **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until then it says sync is not set up.
-- **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the latest entries of [CHANGELOG.md](CHANGELOG.md). The same window opens once by itself after an update, with the entries since the version you last used on that device. It does not open on the very first start, and it waits if another window is open.
+- **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the newest entry of [CHANGELOG.md](CHANGELOG.md), with a link to the full list. The same window opens once by itself after an update. It does not open on the very first start, and it waits if another window is open.
 
 The date and time style, text size and message time belong to the device and are shared by all profiles.
 
