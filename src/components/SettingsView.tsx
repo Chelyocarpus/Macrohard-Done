@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
+import { AboutSection } from './AboutSection.tsx';
 import { AccountSection } from './AccountSection.tsx';
 import { ReminderSettings } from './ReminderSettings.tsx';
 import { InstallSettings } from './InstallSettings.tsx';
@@ -191,7 +192,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
 
 /**
  * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height), Reminders (notifications),
- * and Data (export, import, remove all).
+ * Data (export, import, remove all), and About (version, build date, links).
  */
 export function SettingsView() {
   const { dateFormat, timeFormat } = useDateTimePrefs();
@@ -479,6 +480,10 @@ export function SettingsView() {
             <NoticeBox notice={removeNotice} />
           </div>
         </div>
+      </Section>
+
+      <Section id="settings-about" title="About">
+        <AboutSection />
       </Section>
 
       {removeOpen && (

@@ -1,15 +1,36 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
+import packageJson from './package.json'
 
 // One id per build. The app is given it (as __BUILD_ID__) and the build writes it to version.json, so a tab that is
 // still open can ask the server which build is current and offer a reload when the two differ (src/utils/updateWatch.ts).
-const BUILD_ID = String(Date.now())
+const BUILD_TIME = Date.now()
+const BUILD_ID = String(BUILD_TIME)
+
+// The version people see in Settings > About. package.json is the one place it is written (CHANGELOG.md follows it, and
+// src/utils/appInfo.test.ts fails when the two drift apart).
+const APP_VERSION = packageJson.version
+
+// Next to version.json the build writes changelog.md, a copy of CHANGELOG.md. A tab that is still open on the old build
+// reads it to show what the new build brings, before the person reloads (src/utils/changelogSource.ts). The copy is read
+// with Rollup's own file access, so the config needs no Node type package. A missing file is a warning, not a failed build:
+// the app then says the notes could not be loaded.
+let projectRoot = '.'
 
 const versionFile = (): Plugin => ({
   name: 'version-file',
-  generateBundle() {
+  configResolved(config) {
+    projectRoot = config.root
+  },
+  async generateBundle() {
     this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) })
+    try {
+      const source = await this.fs.readFile(`${projectRoot}/CHANGELOG.md`, { encoding: 'utf8' })
+      this.emitFile({ type: 'asset', fileName: 'changelog.md', source })
+    } catch {
+      this.warn('CHANGELOG.md could not be read, so changelog.md was not written. "What\'s new" in an open tab will say the notes could not be loaded.')
+    }
   },
 })
 
@@ -20,7 +41,11 @@ export default defineConfig({
   // served over HTTP(S): browsers block the module script when index.html is opened straight from disk (file://).
   base: './',
   plugins: [react(), versionFile()],
-  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  define: {
+    __BUILD_ID__: JSON.stringify(BUILD_ID),
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __BUILD_TIME__: BUILD_TIME,
+  },
   // Unit tests live next to the code. The Playwright specs in tests/e2e are run by Playwright, not Vitest.
   test: {
     include: ['src/**/*.test.ts'],

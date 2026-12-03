@@ -73,8 +73,9 @@ Open Settings from the bottom of the sidebar:
 
 - **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and task rows (compact, comfortable, minimal).
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
-- **Reminders**, **Profiles**, **Lists** and **Data** (backups, remove all data).
+- **Reminders**, **Profiles** and **Data** (backups, remove all data).
 - **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until then it says sync is not set up.
+- **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the latest entries of [CHANGELOG.md](CHANGELOG.md). The same window opens once by itself after an update, with the entries since the version you last used on that device. It does not open on the very first start, and it waits if another window is open.
 
 The date and time style, text size and message time belong to the device and are shared by all profiles.
 
@@ -120,7 +121,7 @@ Open the address `preview` prints (usually <http://localhost:4173>). After the f
 
 Success looks like the app opening in its own window, or from its own icon, without browser bars. Once it runs that way, the install section disappears from Settings.
 
-To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. Serve `version.json` without long-lived caching, or the message arrives late.
+To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. The message also has a **What's new** link, which lists the entries the new version adds, read from a `changelog.md` file that each build writes next to `version.json` (a copy of `CHANGELOG.md`). Serve both files without long-lived caching, or the message arrives late and the notes can be out of date. If `changelog.md` cannot be loaded, the window says so and links to the changelog on GitHub.
 
 > [!IMPORTANT]
 > On GitHub Pages, publish the built `dist` folder, not the repository files. The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml) does this on every push to `main`. Turn it on once under **Settings > Pages > Build and deployment > Source** by choosing **GitHub Actions**. If Source is still "Deploy from a branch", the site serves `index.html` from the repository and the browser reports that it blocked `/src/main.tsx` because of its MIME type. To use cloud sync there, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as **Variables** under **Settings > Secrets and variables > Actions**.

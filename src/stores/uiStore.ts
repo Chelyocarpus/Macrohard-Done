@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { WhatsNewRequest } from '../utils/whatsNew.ts';
 
 /** A picker the task details can open straight away (D, R and Ctrl+Shift+M open these). */
 export type DetailPanel = 'due' | 'reminder' | 'list';
@@ -17,6 +18,8 @@ interface UiState {
   helpOpen: boolean;
   /** The "Profiles" dialog (add, rename, recolour, delete) */
   profilesOpen: boolean;
+  /** The "What's new" dialog: null when closed, else which releases it is about (see utils/whatsNew.ts). Not saved. */
+  whatsNew: WhatsNewRequest | null;
   /** A task an add link or share asked for, waiting for the person to confirm it (see components/AddLinkConfirm.tsx). Not saved,
    *  so reloading the page forgets it and adds nothing. */
   pendingAdd: PendingAdd | null;
@@ -45,6 +48,8 @@ interface UiState {
   closeTaskDetails: (id: string) => void;
   setHelpOpen: (open: boolean) => void;
   setProfilesOpen: (open: boolean) => void;
+  openWhatsNew: (request: WhatsNewRequest) => void;
+  closeWhatsNew: () => void;
   /** Shows a task from an add link or share for confirmation. While one is waiting, another link is ignored: the text on screen
    *  must not change between the person reading it and pressing Add. */
   askToAdd: (task: PendingAdd) => void;
@@ -64,6 +69,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   openTask: null,
   helpOpen: false,
   profilesOpen: false,
+  whatsNew: null,
   pendingAdd: null,
   detailPaneCount: 0,
   bottomSheetFooterHeight: 0,
@@ -91,6 +97,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   closeTaskDetails: (id) => set((state) => (state.openTask?.id === id ? { openTask: null } : state)),
   setHelpOpen: (open) => set({ helpOpen: open }),
   setProfilesOpen: (open) => set({ profilesOpen: open }),
+  openWhatsNew: (request) => set({ whatsNew: request }),
+  closeWhatsNew: () => set((state) => (state.whatsNew ? { whatsNew: null } : state)),
   askToAdd: (task) => set((state) => (state.pendingAdd ? state : { pendingAdd: task })),
   takePendingAdd: () => {
     const task = get().pendingAdd;

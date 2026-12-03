@@ -1,4 +1,5 @@
 import { useToastStore } from './toastStore.ts';
+import { useUiStore } from './uiStore.ts';
 import { createUpdateWatcher, fetchLatestBuildId } from '../utils/updateWatch.ts';
 
 /** How often a tab that stays open and visible looks for a new version (on top of coming back to it or going online) */
@@ -29,6 +30,8 @@ export function startUpdateNotice(): void {
         variant: 'info',
         duration: 0, // stays until closed, whatever the "How long messages stay" setting is
         action: { label: 'Reload', onClick: () => window.location.reload() },
+        // What the update brings, read from the server's changelog, so it can be read before reloading
+        secondaryAction: { label: "What's new", onClick: () => useUiStore.getState().openWhatsNew({ kind: 'incoming' }) },
       });
     },
   });
