@@ -8,7 +8,8 @@ import { Button } from './ui/Button.tsx';
 import { Input } from './ui/Input.tsx';
 import { addTaskFromText } from '../utils/addTaskFromText.ts';
 import { planQuickAdd } from '../utils/quickAdd.ts';
-import { dueWords } from '../utils/addedTask.ts';
+import { dueWithTime, reminderWords } from '../utils/addedTask.ts';
+import { effectiveReminder } from '../utils/reminderTime.ts';
 
 interface QuickAddTaskFormProps {
   isOpen: boolean;
@@ -47,7 +48,7 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
     setIsSubmitting(true);
 
     try {
-      // "Ship invoice #work ! friday @Clients" becomes a task with a tag, importance, a date and a list; the current
+      // "Ship invoice #work ! friday 15:00 ~30m @Clients" becomes a task with a tag, importance, a date, a time, a reminder and a list; the current
       // view's own needs (list, tag, My Day, ...) still apply. The store checks the title and shows what is wrong.
       // Only clear and close when the task was actually created, so typed text isn't lost on failure
       if (addTaskFromText(title)) {
@@ -70,8 +71,12 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
     if (parsed.listName) parts.push(`List ${parsed.listName}`);
     if (parsed.tagNames.length > 0) parts.push(`Tagged ${parsed.tagNames.map((name) => `#${name}`).join(' ')}`);
     if (parsed.important) parts.push('Important');
-    if (parsed.dueDate) parts.push(`Due ${dueWords(parsed.dueDate)}`);
-    if (parsed.unmatched.length > 0) parts.push(`${parsed.unmatched.join(' ')} not found, so it stays in the title`);
+    if (parsed.dueDate) parts.push(`Due ${dueWithTime(parsed.dueDate, parsed.dueTime)}`);
+    if (parsed.dueDate && parsed.dueTime !== undefined && parsed.remindBefore !== undefined) {
+      const at = effectiveReminder({ dueDate: parsed.dueDate, dueTime: parsed.dueTime, remindBefore: parsed.remindBefore });
+      parts.push(reminderWords(parsed.remindBefore, !!at && at.getTime() <= Date.now()));
+    }
+    if (parsed.unmatched.length > 0) parts.push(`${parsed.unmatched.join(' ')} not used, so it stays in the title`);
     if (parts.length === 0) return '';
     return `${plan.title}: ${parts.join(' · ')}`;
   })();

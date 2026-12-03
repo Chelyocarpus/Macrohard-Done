@@ -3,6 +3,7 @@ import { formatShortDate } from '../../utils/dateUtils.ts';
 import type { Task } from '../../types/index.ts';
 import { generateId } from '../../utils/storage.ts';
 import { describeAddedTask } from '../../utils/addedTask.ts';
+import { effectiveReminder, normalizeDueTime, normalizeRemindBefore } from '../../utils/reminderTime.ts';
 import { useToastStore } from '../toastStore.ts';
 import { computeNextDueDate, normalizeInterval } from '../../utils/repeat.ts';
 import { buildNextOccurrence, deduplicateCategoryIds, normalizeRepeat, toDayKey, rollOverMyDay } from './helpers.ts';
@@ -10,6 +11,16 @@ import type { NewTaskOptions, StoreContext, TaskStore } from './types.ts';
 
 /** Task actions: adding, changing, completing, pinning and ordering tasks and their steps, and the daily My Day and repeat passes. */
 export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addTask' | 'updateTask' | 'deleteTask' | 'toggleTask' | 'toggleImportant' | 'toggleMyDay' | 'togglePin' | 'toggleGlobalPin' | 'addSubTask' | 'toggleSubTask' | 'deleteSubTask' | 'moveSubTask' | 'processRepeatingTasks' | 'rolloverMyDay' | 'reorderTasks'> => ({
+  /**
+   * Adds a task. Returns true when it was created.
+   *
+   * Robustness / pitfalls guarded against (the due time and the "remind before"):
+   * - A damaged due time or "remind before" (not a whole number, out of range): dropped, never stored, so the reminder
+   *   time can never become an invalid date.
+   * - A due time without a due date: not kept (there is no day to put it on).
+   * - Both a fixed reminder and a "remind before": only the "before" one is kept, so the task has one reminder.
+   * - The task is written in one `set`, all or nothing; the confirmation message can fail without undoing it.
+   */
   addTask: (title: string, listId = 'all', options: NewTaskOptions = {}): boolean => {
     // Validation
     if (!title.trim()) {
@@ -37,7 +48,8 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
       const addToTop = get().lists.find(list => list.id === listId)?.addToTop === true;
       const orders = currentTasks.map(t => t.order);
       const nextOrder = orders.length === 0 ? 0 : addToTop ? Math.min(...orders) - 1 : Math.max(...orders) + 1;
-      
+      const remindBefore = normalizeRemindBefore(options.remindBefore);
+
       // Create initial steps if provided
       const initialSteps = options.steps?.map(step => ({
         id: generateId(),
@@ -56,7 +68,10 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
         pinned: false,
         pinnedGlobally: false,
         dueDate: options.dueDate,
-        reminder: options.reminder,
+        dueTime: options.dueDate ? normalizeDueTime(options.dueTime) : undefined,
+        // A task has a fixed reminder or a "remind before", not both: the "before" one wins
+        reminder: remindBefore === undefined ? options.reminder : undefined,
+        remindBefore,
         notes: options.notes,
         repeat: normalizeRepeat(options.repeat),
         repeatDays: options.repeatDays,
@@ -83,6 +98,9 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
           myDay: newTask.myDay,
           important: newTask.important,
           dueDate: newTask.dueDate ? new Date(newTask.dueDate) : undefined,
+          dueTime: newTask.dueTime,
+          remindBefore: newTask.remindBefore,
+          reminderPassed: newTask.remindBefore !== undefined && (effectiveReminder(newTask)?.getTime() ?? Infinity) <= Date.now(),
           tagNames: state.categories.filter((category) => newTask.categoryIds.includes(category.id)).map((category) => category.name),
         });
         useToastStore.getState().showSuccess(message.title, message.description);
@@ -97,6 +115,17 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
     }
   },
 
+  /**
+   * Changes the given fields of a task.
+   *
+   * Robustness / pitfalls guarded against (the due time and the "remind before"):
+   * - Out-of-range or non-whole values: dropped, so a saved task never holds a time that can't be worked out.
+   * - Removing the due date also removes the due time (a time with no day is meaningless). The "remind before" stays set
+   *   and has no time until a due time is set again, so taking the date away by mistake loses nothing but the time.
+   * - A fixed reminder and a "remind before" replace each other, so the task never has two reminders.
+   * - Only the fields in `updates` change; a key that is absent leaves the stored value alone (the details panel sends
+   *   just what was typed in it, so a change made in another window is not undone).
+   */
   updateTask: (id: string, updates: Partial<Task>) => {
     const task = get().tasks.find(t => t.id === id);
     if (!task) {
@@ -125,6 +154,19 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
         processedUpdates.myDayDate = updates.myDay
           ? (task.myDay && task.myDayDate ? task.myDayDate : toDayKey())
           : undefined;
+      }
+      // The due time and the "remind before" are kept as whole numbers in range; anything else is removed
+      if ('dueTime' in updates) processedUpdates.dueTime = normalizeDueTime(updates.dueTime);
+      if ('remindBefore' in updates) processedUpdates.remindBefore = normalizeRemindBefore(updates.remindBefore);
+      // A due time only means something with a due date: taking the date away takes the time with it, and a time is not
+      // kept for a task that ends up with no date
+      if (!('dueDate' in updates ? updates.dueDate : task.dueDate)) processedUpdates.dueTime = undefined;
+      // A task has a fixed reminder or a "remind before", not both. Setting one replaces the other; if both arrive, the
+      // "before" one wins (it is what effectiveReminder reads first).
+      if (processedUpdates.remindBefore !== undefined) {
+        processedUpdates.reminder = undefined;
+      } else if (updates.reminder) {
+        processedUpdates.remindBefore = undefined;
       }
 
       set((state) => ({

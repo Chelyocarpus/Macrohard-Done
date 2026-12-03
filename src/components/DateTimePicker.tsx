@@ -11,13 +11,28 @@ import { useShallow } from 'zustand/react/shallow';
 import type { TimePreset } from '../types/index.ts';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
+import { minutesFromClock } from '../utils/reminderTime.ts';
+import { RemindBeforeFields } from './RemindBeforeFields.tsx';
 
 interface DateTimePickerProps {
   value?: Date;
-  onChange: (date: Date) => void;
+  /** `time` is only given in "due" mode: the time of day in minutes after midnight, or undefined for "no time" */
+  onChange: (date: Date, time?: number) => void;
   onClose: () => void;
-  mode: 'date' | 'datetime';
+  /**
+   * - date: a day only
+   * - datetime: a day and a time, returned as one date
+   * - due: a day, and optionally a time of day that is returned separately (`initialTime` is the time it starts with)
+   */
+  mode: 'date' | 'datetime' | 'due';
+  initialTime?: number;
   title: string;
+  /**
+   * Adds a second choice, "Before due time": the reminder is a number of minutes before the task's due time. `due` is
+   * the due moment (null when the task has none), `value` the minutes it starts with, and `onSelect` receives the
+   * minutes that were chosen.
+   */
+  before?: { due: Date | null; value?: number; onSelect: (minutes: number) => void };
 }
 
 interface DatePreset {
@@ -27,12 +42,20 @@ interface DatePreset {
   isWeekend?: boolean;
 }
 
-export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTimePickerProps) {
+export function DateTimePicker({ value, onChange, onClose, mode, initialTime, title, before }: DateTimePickerProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
   const { customTimePresets, addCustomTimePreset, removeCustomTimePreset, removeBuiltInPreset, disabledBuiltInPresets } = useTaskStore(useShallow((state) => ({ customTimePresets: state.customTimePresets, addCustomTimePreset: state.addCustomTimePreset, removeCustomTimePreset: state.removeCustomTimePreset, removeBuiltInPreset: state.removeBuiltInPreset, disabledBuiltInPresets: state.disabledBuiltInPresets })));
+  // "datetime" puts the time into the date it returns; "due" keeps the time apart and lets the person leave it out
+  const timeInDate = mode === 'datetime';
+  const [timeOn, setTimeOn] = useState(mode === 'due' && initialTime !== undefined);
+  const [view, setView] = useState<'fixed' | 'before'>(before && before.value !== undefined ? 'before' : 'fixed');
+  const [beforeMinutes, setBeforeMinutes] = useState<number | undefined>(before?.value);
   const [selectedDate, setSelectedDate] = useState<Date>(value || new Date());
   const [selectedTime, setSelectedTime] = useState<{ hour: number; minute: number }>(() => {
-    if (value) {
+    if (mode === 'due' && initialTime !== undefined) {
+      return { hour: Math.floor(initialTime / 60), minute: initialTime % 60 };
+    }
+    if (mode !== 'due' && value) {
       return { hour: value.getHours(), minute: value.getMinutes() };
     }
     return { hour: 9, minute: 0 }; // Default to 9 AM
@@ -124,16 +147,18 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
 
   const handleDatePresetClick = (preset: DatePreset) => {
     const newDate = preset.getValue();
-    if (mode === 'datetime') {
+    if (timeInDate) {
       newDate.setHours(selectedTime.hour, selectedTime.minute, 0, 0);
     } else {
-      newDate.setHours(12, 0, 0, 0); // Default to noon for date-only
+      newDate.setHours(12, 0, 0, 0); // Default to noon for date-only (a "due" time is kept apart from the date)
     }
     setSelectedDate(newDate);
   };
 
   const handleTimePresetClick = (preset: TimePreset) => {
     setSelectedTime({ hour: preset.hour, minute: preset.minute });
+    setTimeOn(true);
+    if (!timeInDate) return;
     const newDate = new Date(selectedDate);
     newDate.setHours(preset.hour, preset.minute, 0, 0);
     setSelectedDate(newDate);
@@ -142,7 +167,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
   const handleManualDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.value) {
       const newDate = new Date(e.target.value + 'T12:00:00');
-      if (mode === 'datetime') {
+      if (timeInDate) {
         newDate.setHours(selectedTime.hour, selectedTime.minute, 0, 0);
       }
       setSelectedDate(newDate);
@@ -152,7 +177,10 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
   const handleManualTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.value) {
       const [hours, minutes] = e.target.value.split(':').map(Number);
+      if (minutesFromClock(hours, minutes) === undefined) return; // not a real time of day: keep the last one
       setSelectedTime({ hour: hours, minute: minutes });
+      setTimeOn(true);
+      if (!timeInDate) return;
       const newDate = new Date(selectedDate);
       newDate.setHours(hours, minutes, 0, 0);
       setSelectedDate(newDate);
@@ -169,8 +197,17 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
     }
   };
 
+  const showingBefore = before !== undefined && view === 'before';
+  // "Before due time" can only be applied once a time to count from and an amount are known
+  const canApply = !showingBefore || (!!before?.due && beforeMinutes !== undefined);
+
   const handleApply = () => {
-    onChange(selectedDate);
+    if (showingBefore) {
+      if (!canApply || beforeMinutes === undefined) return;
+      before?.onSelect(beforeMinutes);
+    } else {
+      onChange(selectedDate, mode === 'due' && timeOn ? minutesFromClock(selectedTime.hour, selectedTime.minute) : undefined);
+    }
     onClose();
   };
 
@@ -198,9 +235,9 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
   useEffect(() => {
     if (value) {
       setSelectedDate(value);
-      setSelectedTime({ hour: value.getHours(), minute: value.getMinutes() });
+      if (mode !== 'due') setSelectedTime({ hour: value.getHours(), minute: value.getMinutes() });
     }
-  }, [value]);
+  }, [value, mode]);
 
   // The picker is only mounted while it is open. Escape closes just the picker (not the task panel behind it).
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -237,14 +274,36 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
 
         {/* Content */}
         <div className="p-6 flex-1 min-h-0 sm:flex-none sm:max-h-[60vh] overflow-y-auto">
+          {/* A reminder can be a date and time, or a number of minutes before the due time */}
+          {before && (
+            <div className="mb-6 flex gap-2" role="group" aria-label="Kind of reminder">
+              {([['fixed', 'Date and time'], ['before', 'Before due time']] as const).map(([id, label]) => (
+                <Button
+                  key={id}
+                  variant="secondary"
+                  size="sm"
+                  aria-pressed={view === id}
+                  onClick={() => setView(id)}
+                  className={cn('h-10 flex-1', view === id && 'bg-accent/10 text-accent ring-1 ring-accent/40 hover:bg-accent/15')}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {showingBefore ? (
+            <RemindBeforeFields due={before.due} value={beforeMinutes} onChange={setBeforeMinutes} />
+          ) : (
+          <>
           {/* Current Selection Display */}
           <div className="mb-6 p-4 bg-accent/10 rounded-xl border border-accent/30">
             <div className="text-sm text-accent font-medium mb-1">Selected:</div>
             <div className="text-xl font-semibold text-ink">
               {formatDate(selectedDate)}
-              {mode === 'datetime' && (
+              {(timeInDate || (mode === 'due' && timeOn)) && (
                 <span className="ml-2 text-accent">
-                  at {formatTime(selectedDate)}
+                  at {timeInDate ? formatTime(selectedDate) : formatClock(selectedTime.hour, selectedTime.minute)}
                 </span>
               )}
             </div>
@@ -273,13 +332,24 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
             </div>
           </div>
 
-          {/* Time Presets (only in datetime mode) */}
-          {mode === 'datetime' && (
+          {/* Time Presets (datetime mode, and the optional time of a due date) */}
+          {(mode === 'datetime' || mode === 'due') && (
             <div className="mb-6">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-ink uppercase tracking-wide">
-                  Quick Times
+                  {mode === 'due' ? 'Time (optional)' : 'Quick Times'}
                 </h3>
+                {mode === 'due' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={!timeOn}
+                    onClick={() => setTimeOn(false)}
+                    className={cn('text-xs', !timeOn && 'text-accent')}
+                  >
+                    No time
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -417,9 +487,10 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
                 onChange={handleManualDateChange}
                 className="flex-1 p-3 border border-line rounded-lg bg-canvas focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
               />
-              {mode === 'datetime' && (
+              {(timeInDate || (mode === 'due' && timeOn)) && (
                 <input
                   type="time"
+                  aria-label="Time"
                   value={`${selectedTime.hour.toString().padStart(2, '0')}:${selectedTime.minute.toString().padStart(2, '0')}`}
                   onChange={handleManualTimeChange}
                   className="w-32 p-3 border border-line rounded-lg bg-canvas focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
@@ -427,6 +498,8 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
               )}
             </div>
           </div>
+          </>
+          )}
         </div>
 
         {/* Footer */}
@@ -440,6 +513,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, title }: DateTi
           </Button>
           <Button
             onClick={handleApply}
+            disabled={!canApply}
             className="bg-accent hover:bg-accent-hover text-on-accent px-6"
           >
             Apply

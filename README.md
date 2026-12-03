@@ -37,21 +37,23 @@ No account, database or configuration is needed. Everything is stored in your br
 Type everything into the add bar (or the Quick Add dialog, which previews what it understood):
 
 ```text
-Ship invoice #work ! friday @Clients
+Ship invoice #work ! friday 15:00 ~30m @Clients
 ```
 
-This creates "Ship invoice", tagged `work`, marked important, due Friday, in the list "Clients".
+This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:00 with a reminder 30 minutes before, in the list "Clients".
 
 - `#tag` uses an existing tag and `@list` an existing list (`@tasks` is the default list). A lone `!` means important.
-- A day at the end of the title sets the due date: `today`, `tomorrow`, a weekday (also `by friday`, `next friday`), `next week`, `in 3 days`, `in 2 weeks`. Times are set in the task details.
+- A day at the end of the title sets the due date: `today`, `tomorrow`, a weekday (also `by friday`, `next friday`), `next week`, `in 3 days`, `in 2 weeks`. These day words are English only.
+- A time such as `15:00` sets the due time. It uses the 24-hour clock and works anywhere in the title. With no day word, the task is due the next time the clock shows it: today if that is still ahead, otherwise tomorrow.
+- `~30m`, `~2h`, `~1d` or `~1w` sets a reminder that many minutes, hours, days or weeks before the due time (up to 52 weeks). `~0` or a lone `~` means at the due time. A `~` reminder needs a typed time such as `15:00`. The time and the `~` amount are digits and symbols, so they work in any language.
 - Names ignore capitals, spaces and punctuation (`#deepwork` finds "Deep Work"), and a short start works while it is unambiguous.
-- A tag or list that does not exist stays in the title and a message tells you. Nothing is made up.
+- A tag or list that does not exist stays in the title and a message tells you. Nothing is made up. The same goes for a `~` reminder with no time, and for a second time or a second `~` amount.
 
 ### Details
 
-- **Steps**, **notes** (Markdown), due date, reminder and tags on every task.
+- **Steps**, **notes** (Markdown), due date, reminder and tags on every task. A due date can also have a time of day.
 - **Repeats** every N days, weeks, months or years, counted from the due date or from the completion date. Completing a repeating task creates the next one right away with its steps open again.
-- **Reminders** alert you with a message and an **Open** button while the app is running. In **Settings > Reminders** you can also turn on system notifications for this device. A reminder that came due while the app was closed alerts when you open it again, up to 24 hours later.
+- **Reminders** alert you with a message and an **Open** button while the app is running. A reminder is a date and time, or a set time before the task's due time (choose **Before due time** in the reminder picker, or type `~30m`). A reminder before the due time follows the task: change the due date or time and the alert moves with it. If its time has already passed when you set it, no alert comes. In **Settings > Reminders** you can also turn on system notifications for this device. A reminder that came due while the app was closed alerts when you open it again, up to 24 hours later.
 - **Undo** for completing and deleting tasks and for deleting lists.
 - **Select several tasks** and complete, star, add to My Day, set a due date, tag, move or delete them together, with one Undo.
 - **Backups**: Settings > Data exports everything to a JSON file and imports one (you see a preview first and can undo the import).
@@ -191,7 +193,7 @@ How it behaves:
 - Data lives in each browser or installed copy. It moves between devices only through the optional sync.
 - Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in only.
 - There are no shared lists and no other users. Sign-in exists only for sync.
-- Dates and labels are English only. The order, separators and 12/24-hour clock can be changed in Settings, but the browser's own date and time fields inside the date picker follow the device's language and clock.
+- Dates and labels are English only, and so are the day words you can type in the add bar. Typed times (`15:00`) and `~` reminders are not. The order, separators and 12/24-hour clock can be changed in Settings, but the browser's own date and time fields inside the date picker follow the device's language and clock.
 - Reminders alert only while the app is running (open, in a background tab, or an installed app that is still running). There is no server to wake a closed browser or phone, only the current profile alerts, and there is no snooze.
 
 Not built yet: reminders that reach a closed app (needs push notifications from a server), snooze, sync that merges and updates live, file attachments, saved filters, sharing and collaboration.

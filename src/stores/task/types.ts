@@ -5,7 +5,11 @@ import type { BackupData, CommitResult } from '../../utils/backup.ts';
 export interface NewTaskOptions {
   important?: boolean;
   dueDate?: Date;
+  /** Time of day the task is due, in minutes after midnight (needs a due date) */
+  dueTime?: number;
   reminder?: Date;
+  /** Remind this many minutes before the due time (replaces `reminder`) */
+  remindBefore?: number;
   notes?: string;
   myDay?: boolean;
   repeat?: string;

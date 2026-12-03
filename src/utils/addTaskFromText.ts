@@ -28,7 +28,7 @@ export function addTaskFromText(text: string): boolean {
   const created = state.addTask(plan.title, plan.listId, plan.options);
   if (created && plan.parsed.unmatched.length > 0) {
     try {
-      useToastStore.getState().showInfo('Not recognised', `${plan.parsed.unmatched.join(', ')} stayed in the title. Check the tag or list name.`);
+      useToastStore.getState().showInfo('Not recognised', `${plan.parsed.unmatched.join(', ')} stayed in the title. Check the tag or list name. A ~ reminder needs a time such as 15:00, and only one time and one ~ amount count.`);
     } catch {
       // ignore: the task exists
     }

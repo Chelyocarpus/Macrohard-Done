@@ -479,3 +479,39 @@ describe('clearAllStoredData', () => {
     expect(clearAllStoredData(new FakeStorage(), KEYS).status).toBe('ok');
   });
 });
+
+// ---- due time and "remind before" ---------------------------------------------------------------
+
+describe('backup of a due time and a "remind before"', () => {
+  const roundTrip = (over: Partial<Task>) => parseOk(createBackup(source({ tasks: [task(over)] }), NOW)).data.tasks[0];
+  const fromFile = (over: Record<string, unknown>) => parseOk(file(okData({ tasks: [{ id: 't1', title: 'A', ...over }] }))).data.tasks[0];
+
+  it('gives them back after an export and an import', () => {
+    const t = roundTrip({ dueDate: new Date('2026-12-01T00:00:00Z'), dueTime: 900, remindBefore: 30 });
+    expect(t).toMatchObject({ dueTime: 900, remindBefore: 30 });
+    expect(t.reminder).toBeUndefined();
+  });
+
+  it('reads an older backup without them as before, including its fixed reminder', () => {
+    const t = fromFile({ dueDate: '2026-12-01T00:00:00Z', reminder: '2026-12-01T09:00:00Z' });
+    expect(t.dueTime).toBeUndefined();
+    expect(t.remindBefore).toBeUndefined();
+    expect(t.reminder).toEqual(new Date('2026-12-01T09:00:00Z'));
+  });
+
+  it('drops values that are not allowed, and a time with no date', () => {
+    const t = fromFile({ dueDate: '2026-12-01T00:00:00Z', dueTime: 1440, remindBefore: -3 });
+    expect(t.dueTime).toBeUndefined();
+    expect(t.remindBefore).toBeUndefined();
+    expect(fromFile({ dueTime: 900 }).dueTime).toBeUndefined();
+    const text = fromFile({ dueDate: '2026-12-01T00:00:00Z', dueTime: '900', remindBefore: '30' });
+    expect(text.dueTime).toBeUndefined();
+    expect(text.remindBefore).toBeUndefined();
+  });
+
+  it('keeps one kind of reminder when a file has both: the "before" one', () => {
+    const t = fromFile({ dueDate: '2026-12-01T00:00:00Z', dueTime: 900, remindBefore: 15, reminder: '2026-12-01T09:00:00Z' });
+    expect(t.remindBefore).toBe(15);
+    expect(t.reminder).toBeUndefined();
+  });
+});

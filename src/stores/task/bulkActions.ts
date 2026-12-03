@@ -22,7 +22,8 @@ export function applyBulkChange(task: Task, change: BulkChange, now: Date, order
   if (change.dueDate !== undefined) {
     const current = task.dueDate ? new Date(task.dueDate).getTime() : null;
     const wanted = change.dueDate ? startOfDay(change.dueDate).getTime() : null;
-    if (current !== wanted) set({ dueDate: change.dueDate ? startOfDay(change.dueDate) : undefined });
+    // Clearing the date clears the due time with it (a time needs a day); a new day keeps the time the task had
+    if (current !== wanted) set({ dueDate: change.dueDate ? startOfDay(change.dueDate) : undefined, ...(change.dueDate ? {} : { dueTime: undefined }) });
   }
   if (change.listId !== undefined && task.listId !== change.listId) {
     set({ listId: change.listId, ...(order !== undefined ? { order } : {}) });

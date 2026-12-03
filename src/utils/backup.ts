@@ -1,6 +1,7 @@
 import type { Category, ListGroup, ListSortMode, RowDensity, Task, TaskList, ThemePreference, TimePreset } from '../types/index.ts';
 import { generateId, toDate } from './storage.ts';
 import { normalizeInterval } from './repeat.ts';
+import { normalizeDueTime, normalizeRemindBefore } from './reminderTime.ts';
 import { isHexColor } from './color.ts';
 import { parseRowDensity } from './density.ts';
 
@@ -258,6 +259,8 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       steps.push({ id, title: text(step.title), completed: step.completed === true, createdAt: requiredDate(step.createdAt, now) });
     }
 
+    const dueDate = toDate(item.dueDate);
+    const remindBefore = normalizeRemindBefore(item.remindBefore);
     const repeat = REPEAT_VALUES.find((value) => value === item.repeat) ?? 'none';
     const repeatDays = Array.isArray(item.repeatDays)
       ? Array.from(new Set(item.repeatDays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)))
@@ -272,8 +275,10 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       myDayDate: typeof item.myDayDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.myDayDate) ? item.myDayDate : undefined,
       pinned: item.pinned === true,
       pinnedGlobally: item.pinnedGlobally === true,
-      dueDate: toDate(item.dueDate),
-      reminder: toDate(item.reminder),
+      dueDate,
+      dueTime: dueDate ? normalizeDueTime(item.dueTime) : undefined, // a time needs a day
+      reminder: remindBefore === undefined ? toDate(item.reminder) : undefined, // a task has one kind of reminder
+      remindBefore,
       repeat,
       repeatDays: repeatDays && repeatDays.length > 0 ? repeatDays : undefined,
       repeatInterval: repeat !== 'none' && item.repeatInterval !== undefined ? normalizeInterval(item.repeatInterval) : undefined,

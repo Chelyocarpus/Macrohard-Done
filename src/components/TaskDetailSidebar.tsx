@@ -25,6 +25,8 @@ import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import { cn } from '../utils/cn.ts';
 import { formatDate, formatFullDate, formatTime } from '../utils/dateUtils.ts';
+import { dueMoment, effectiveReminder, remindBeforeLabel } from '../utils/reminderTime.ts';
+import { dueTimeLabel } from '../utils/taskMeta.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { shortcutLabel } from '../utils/platform.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
@@ -87,8 +89,10 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
     notes: taskNotes = '', 
     important: taskImportant = false, 
     myDay: taskMyDay = false, 
-    dueDate: taskDueDate, 
-    repeat: taskRepeat = 'none', 
+    dueDate: taskDueDate,
+    dueTime: taskDueTime,
+    remindBefore: taskRemindBefore,
+    repeat: taskRepeat = 'none',
     repeatDays: taskRepeatDays = [1, 2, 3, 4, 5, 6, 0],
     repeatInterval: taskRepeatInterval = 1,
     repeatAnchor: taskRepeatAnchor = 'due',
@@ -100,6 +104,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
   const [important, setImportant] = useState(taskImportant);
   const [myDay, setMyDay] = useState(taskMyDay);
   const [dueDate, setDueDate] = useState<Date | undefined>(taskDueDate);
+  // The due time (minutes after midnight) and the "remind before" (minutes) start from the task like every other field
+  const [dueTime, setDueTime] = useState<number | undefined>(taskDueTime);
+  const [remindBefore, setRemindBefore] = useState<number | undefined>(taskRemindBefore);
   const [repeat, setRepeat] = useState<string>(taskRepeat);
   const [repeatDays, setRepeatDays] = useState<number[]>(taskRepeatDays);
   const [repeatInterval, setRepeatInterval] = useState<number>(taskRepeatInterval);
@@ -138,7 +145,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
         important,
         myDay,
         dueDate,
+        dueTime,
         reminder,
+        remindBefore,
         repeat: repeat as Task['repeat'],
         repeatDays: repeat === 'daily' && repeatInterval === 1 ? repeatDays : undefined,
         repeatInterval: repeat !== 'none' ? repeatInterval : undefined,
@@ -154,7 +163,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
       updateTask(task.id, part as Partial<Task>);
       baselineRef.current = { ...baseline, ...part };
     }
-  }, [mode, task?.id, updateTask, title, notes, important, myDay, dueDate, reminder, repeat, repeatDays, repeatInterval, repeatAnchor, categoryIds]);
+  }, [mode, task?.id, updateTask, title, notes, important, myDay, dueDate, dueTime, reminder, remindBefore, repeat, repeatDays, repeatInterval, repeatAnchor, categoryIds]);
 
   // Current form values for auto-save comparison
   const currentValues = {
@@ -163,7 +172,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
     important,
     myDay,
     dueDate,
+    dueTime,
     reminder,
+    remindBefore,
     repeat,
     repeatDays: repeat === 'daily' && repeatInterval === 1 ? repeatDays : undefined,
     repeatInterval: repeat !== 'none' ? repeatInterval : undefined,
@@ -178,7 +189,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
     important: taskImportant,
     myDay: taskMyDay,
     dueDate: taskDueDate,
+    dueTime: taskDueTime,
     reminder: task?.reminder,
+    remindBefore: taskRemindBefore,
     repeat: taskRepeat,
     repeatDays: taskRepeat === 'daily' && taskRepeatInterval === 1 ? taskRepeatDays : undefined,
     repeatInterval: taskRepeat !== 'none' ? taskRepeatInterval : undefined,
@@ -238,7 +251,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
             important: () => setImportant(taskImportant),
             myDay: () => setMyDay(taskMyDay),
             dueDate: () => setDueDate(taskDueDate ? new Date(taskDueDate) : undefined),
+            dueTime: () => setDueTime(taskDueTime),
             reminder: () => setReminder(task?.reminder ? new Date(task.reminder) : undefined),
+            remindBefore: () => setRemindBefore(taskRemindBefore),
             repeat: () => setRepeat(taskRepeat),
             repeatDays: () => setRepeatDays(taskRepeatDays),
             repeatInterval: () => { setRepeatInterval(taskRepeatInterval); setIntervalDraft(String(taskRepeatInterval)); },
@@ -269,7 +284,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
         setRepeatInterval(taskRepeatInterval);
         setIntervalDraft(String(taskRepeatInterval));
         setRepeatAnchor(taskRepeatAnchor);
+        setDueTime(isCreate ? undefined : taskDueTime);
         setReminder(task?.reminder ? new Date(task.reminder) : undefined);
+        setRemindBefore(isCreate ? undefined : taskRemindBefore);
         setShowDatePicker(false);
         setShowReminderPicker(false);
         setShowRepeatOptions(false);
@@ -290,7 +307,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
         }
       }
     }
-  }, [isOpen, task?.id, mode, taskTitle, taskNotes, taskImportant, taskMyDay, taskDueDate, taskRepeat, taskRepeatDays, taskRepeatInterval, taskRepeatAnchor, task?.reminder, task?.categoryIds, initialCategoryId, initialMyDay, initialImportant, initialDueTime]);
+  }, [isOpen, task?.id, mode, taskTitle, taskNotes, taskImportant, taskMyDay, taskDueDate, taskDueTime, taskRemindBefore, taskRepeat, taskRepeatDays, taskRepeatInterval, taskRepeatAnchor, task?.reminder, task?.categoryIds, initialCategoryId, initialMyDay, initialImportant, initialDueTime]);
 
   // A request to show a picker (it runs after the reset above, also for the very first one)
   useEffect(() => {
@@ -345,7 +362,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
         important,
         myDay,
         dueDate,
+        dueTime,
         reminder,
+        remindBefore,
         notes: notes.trim() || undefined,
         repeat,
         repeatDays: repeat === 'daily' && repeatInterval === 1 ? repeatDays : undefined,
@@ -365,7 +384,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
         important,
         myDay,
         dueDate,
+        dueTime,
         reminder,
+        remindBefore,
         repeat: repeat as Task['repeat'],
         repeatDays: repeat === 'daily' && repeatInterval === 1 ? repeatDays : undefined,
         repeatInterval: repeat !== 'none' ? repeatInterval : undefined,
@@ -375,7 +396,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
     }
 
     onClose();
-  }, [mode, title, tempSteps, addTask, initialListId, important, myDay, dueDate, reminder, notes, repeat, repeatDays, repeatInterval, repeatAnchor, categoryIds, task, updateTask, onClose, cancelPendingSave]);
+  }, [mode, title, tempSteps, addTask, initialListId, important, myDay, dueDate, dueTime, reminder, remindBefore, notes, repeat, repeatDays, repeatInterval, repeatAnchor, categoryIds, task, updateTask, onClose, cancelPendingSave]);
 
   const handleTagClick = useCallback((categoryId: string) => {
     useUiStore.getState().setTagFilter(categoryId);
@@ -398,12 +419,13 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
 
   const handleDuplicate = useCallback(() => {
     if (task) {
-      const { title, listId, important, dueDate, notes, repeat, repeatDays, repeatInterval, repeatAnchor, steps, categoryIds } = task;
+      const { title, listId, important, dueDate, dueTime, notes, repeat, repeatDays, repeatInterval, repeatAnchor, steps, categoryIds } = task;
       addTask(title + ' (Copy)', listId || 'all', {
         important,
         myDay: false, // Don't add duplicate to My Day automatically
         dueDate,
-        reminder: undefined, // Don't duplicate reminders
+        dueTime,
+        reminder: undefined, // Don't duplicate reminders (a "remind before" is a reminder too, so it is left out as well)
         notes,
         repeat,
         repeatDays,
@@ -437,23 +459,44 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
     }
   }, [task, updateTask, onClose]);
 
-  const handleDateSelect = (date: Date | null) => {
+  // A due date with an optional time of day. A "remind before" is kept when the time changes (it follows the new time).
+  const handleDateSelect = (date: Date | null, time?: number) => {
     setDueDate(date || undefined);
+    setDueTime(date ? time : undefined);
     setShowDatePicker(false);
   };
 
+  // A fixed reminder and a "remind before" replace each other: a task has one
   const handleReminderSelect = (date: Date | null) => {
     setReminder(date || undefined);
+    setRemindBefore(undefined);
     setShowReminderPicker(false);
   };
 
+  const handleRemindBeforeSelect = (minutes: number) => {
+    setRemindBefore(minutes);
+    setReminder(undefined);
+    setShowReminderPicker(false);
+  };
+
+  // A due time needs a day, so removing the date removes the time. A "remind before" stays set (it has no time to count
+  // from until a due time is set again) and its tile says so.
   const removeDueDate = () => {
     setDueDate(undefined);
+    setDueTime(undefined);
   };
 
   const removeReminder = () => {
     setReminder(undefined);
+    setRemindBefore(undefined);
   };
+
+  // What the tiles say
+  const reminderAt = effectiveReminder({ reminder, dueDate, dueTime, remindBefore });
+  const dueClock = dueTimeLabel(dueTime);
+  const reminderDetail = remindBefore !== undefined
+    ? `${remindBeforeLabel(remindBefore)}${reminderAt ? `, ${formatDate(reminderAt)} ${formatTime(reminderAt)}` : ' (needs a due time)'}`
+    : reminder ? `${formatDate(reminder)}, ${formatTime(reminder)}` : undefined;
 
   // Step management functions
   const handleAddStep = (stepTitle: string) => {
@@ -761,7 +804,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
               <QuickActionRow
                 icon={<Calendar size={16} />}
                 label="Due date"
-                detail={dueDate ? formatDate(dueDate) : undefined}
+                detail={dueDate ? [formatDate(dueDate), dueClock].filter(Boolean).join(', ') : undefined}
                 active={!!dueDate}
                 expanded={showDatePicker}
                 onClick={() => setShowDatePicker(!showDatePicker)}
@@ -772,8 +815,8 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
               <QuickActionRow
                 icon={<Bell size={16} />}
                 label="Reminder"
-                detail={reminder ? `${formatDate(reminder)}, ${formatTime(reminder)}` : undefined}
-                active={!!reminder}
+                detail={reminderDetail}
+                active={!!reminder || remindBefore !== undefined}
                 expanded={showReminderPicker}
                 onClick={() => setShowReminderPicker(!showReminderPicker)}
                 onClear={removeReminder}
@@ -1149,7 +1192,8 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
           value={dueDate}
           onChange={handleDateSelect}
           onClose={() => setShowDatePicker(false)}
-          mode="date"
+          mode="due"
+          initialTime={dueTime}
           title="Set Due Date"
         />
       )}
@@ -1162,6 +1206,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
           onClose={() => setShowReminderPicker(false)}
           mode="datetime"
           title="Set Reminder"
+          before={{ due: dueMoment({ dueDate, dueTime }), value: remindBefore, onSelect: handleRemindBeforeSelect }}
         />
       )}
     </div>

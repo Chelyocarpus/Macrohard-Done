@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.8] - 2026-12-03
+
+### Added
+- A due date can now have a time. Pick it in the due date window under **Time (optional)**, or choose **No time**. The time shows next to the date on the task and in Planned, where tasks due on the same day are listed by time.
+- A reminder can now be set a while before the task is due, such as 30 minutes or 1 day before. In the reminder window choose **Before due time**, then pick an amount or type your own, up to 52 weeks. It needs a due time. If you change the due date or time, the reminder moves with it, and a repeating task keeps it for each new date.
+- You can type these when you add a task: `15:00` sets the due time and `~30m`, `~2h`, `~1d` or `~1w` sets a reminder that long before it. For example `Dentist friday 15:00 ~30m`. With no day word, `15:00` means the next time it is 15:00, today or tomorrow. They work in any language. The day words such as "friday" are still English only.
+
+### Changed
+- When you add a task, the message and the Quick Add preview now show its time and reminder. If a reminder's time has already passed, they say no alert will come.
+
 ## [0.2.7] - 2026-12-02
 
 ### Changed

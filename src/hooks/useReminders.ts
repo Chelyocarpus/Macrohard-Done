@@ -6,6 +6,7 @@ import { REMINDERS_DELIVERED_KEY } from '../utils/storage.ts';
 import { createReminderEngine } from '../utils/reminderEngine.ts';
 import { currentPermission, showSystemNotification } from '../utils/reminderNotify.ts';
 import { nextDelay } from '../utils/reminders.ts';
+import { toReminderTasks } from '../utils/reminderTime.ts';
 import { openTaskFromReminder } from '../utils/openTask.ts';
 
 /** The page opened by a clicked notification names its task like this (and the address is cleaned straight away) */
@@ -49,7 +50,7 @@ export function useReminders(): void {
   useEffect(() => {
     const engine = createReminderEngine({
       now: () => Date.now(),
-      getTasks: () => useTaskStore.getState().tasks,
+      getTasks: () => toReminderTasks(useTaskStore.getState().tasks), // a "remind before" is worked out into its time here
       storage: localStorage,
       ledgerKey: REMINDERS_DELIVERED_KEY,
       since: useReminderStore.getState().since,
@@ -85,7 +86,7 @@ export function useReminders(): void {
     const schedule = () => {
       window.clearTimeout(timer);
       if (stopped) return;
-      timer = window.setTimeout(() => { void run(); }, nextDelay(useTaskStore.getState().tasks, {}, Date.now()));
+      timer = window.setTimeout(() => { void run(); }, nextDelay(toReminderTasks(useTaskStore.getState().tasks), {}, Date.now()));
     };
 
     const run = async () => {
