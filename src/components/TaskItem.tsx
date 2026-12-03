@@ -17,6 +17,7 @@ import { Button } from './ui/Button.tsx';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { cn } from '../utils/cn.ts';
 import { formatDate } from '../utils/dateUtils.ts';
+import { dueTimeLabel } from '../utils/taskMeta.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { TaskDetailSidebar } from './TaskDetailSidebar.tsx';
 import { TaskMeta, TaskMinimalMeta, TaskFooter, TaskDescription } from './TaskMeta.tsx';
@@ -69,9 +70,11 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
     completed, 
     important, 
     myDay, 
-    dueDate, 
-    reminder, 
-    notes, 
+    dueDate,
+    dueTime,
+    reminder,
+    remindBefore,
+    notes,
     repeat, 
     repeatDays, 
     steps, 
@@ -157,7 +160,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
     addTask(title, listId, {
       important,
       dueDate,
+      dueTime,
       reminder,
+      remindBefore,
       notes,
       myDay,
       repeat,
@@ -252,7 +257,8 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
 
   // "due tomorrow" but "due Nov 21, 2026": only the relative words are lower-cased
   const dueText = dueDate ? formatDate(dueDate) : '';
-  const dueLabel = dueDate ? `, due ${['Today', 'Tomorrow', 'Yesterday'].includes(dueText) ? dueText.toLowerCase() : dueText}` : '';
+  const dueClock = dueDate ? dueTimeLabel(dueTime) : '';
+  const dueLabel = dueDate ? `, due ${['Today', 'Tomorrow', 'Yesterday'].includes(dueText) ? dueText.toLowerCase() : dueText}${dueClock ? ` ${dueClock}` : ''}` : '';
   // The name stays the same; whether it is done is said by aria-pressed (a changing name plus aria-pressed says it twice)
   const checkLabel = `Complete task: ${title}${dueLabel}`;
 
