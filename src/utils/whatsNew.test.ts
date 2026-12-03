@@ -26,7 +26,10 @@ describe('selectEntries', () => {
   });
 
   it('has nothing hidden when there is only the one release', () => {
-    expect(selectEntries({ kind: 'update', since: '0.2.8' }, LOG, '0.2.9')).toMatchObject({ hiddenCount: 0 });
+    const content = selectEntries({ kind: 'update', since: '0.2.8' }, LOG, '0.2.9');
+    expect(content.status).toBe('ok');
+    expect(versions(content)).toEqual(['0.2.9']); // the one release is there, not just a zero count
+    expect(content).toMatchObject({ hiddenCount: 0 });
   });
 
   it('says there is nothing when no release fits (an update with no new text)', () => {
