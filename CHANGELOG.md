@@ -13,11 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - You can type these when you add a task: `15:00` sets the due time and `~30m`, `~2h`, `~1d` or `~1w` sets a reminder that long before it. For example `Dentist friday 15:00 ~30m`. With no day word, `15:00` means the next time it is 15:00, today or tomorrow. They work in any language. The day words such as "friday" are still English only.
 
 ### Changed
+- Clicking a task again now closes its details and unselects it. Before, it stayed open and selected.
 - When you add a task, the message and the Quick Add preview now show its time and reminder. If a reminder's time has already passed, they say no alert will come.
-
-## [0.2.8] - 2026-12-03
-
-### Changed
 - New list and New group now sit together at the bottom of the sidebar: New list as a button with text, New group as a small folder button beside it. The sidebar with only icons has them one under the other. Before, New group was a small icon far away, next to the Lists heading.
 - The "Lists" heading in the sidebar is gone, as 0.2.5 described. A thin line now sets your lists apart from My Day, Important, Planned and Tasks.
 - Settings no longer has a Lists section. Make and edit lists in the sidebar.
