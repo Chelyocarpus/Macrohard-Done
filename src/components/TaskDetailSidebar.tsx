@@ -37,6 +37,8 @@ interface TaskDetailSidebarProps {
   task?: Task;
   isOpen: boolean;
   onClose: () => void;
+  /** A click on the dimmed area outside the panel. Defaults to `onClose`; the task list uses it to also let go of the row. */
+  onBackdropClick?: () => void;
   mode: 'create' | 'edit';
   initialListId?: string;
   initialCategoryId?: string;
@@ -67,7 +69,7 @@ function normalizeForSave(values: Record<string, unknown>): Record<string, unkno
   };
 }
 
-export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, initialCategoryId, initialMyDay, initialImportant, initialDueDate, panelRequest }: TaskDetailSidebarProps) {
+export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode, initialListId, initialCategoryId, initialMyDay, initialImportant, initialDueDate, panelRequest }: TaskDetailSidebarProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
   // Wide screens show an existing task's details as a permanent pane beside the list; everything else
   // (other screen sizes, and the New Task form) opens them over the page: a side panel, or on a phone a bottom sheet
@@ -665,7 +667,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, mode, initialListId, 
       {!persistent && (
         <div
           className="flex-1 bg-black/40 backdrop-blur-sm"
-          onClick={onClose}
+          onClick={onBackdropClick ?? onClose}
         />
       )}
 

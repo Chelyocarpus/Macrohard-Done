@@ -8,7 +8,7 @@ import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { toggleTaskWithHold } from '../utils/completeTask.ts';
-import { focusTaskRowSoon } from '../utils/taskDom.ts';
+import { findTaskRow, focusTaskRowSoon } from '../utils/taskDom.ts';
 import { checkRangeTo } from '../utils/bulkTasks.ts';
 import { groupIconOverride } from '../utils/emojiUtils.ts';
 import { highlightSegments, sameTerms } from '../utils/search.ts';
@@ -211,7 +211,30 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
       }
     }
     if (window.getSelection()?.toString()) return;
+    // Clicking the row whose details are already open closes them again and lets go of the task (no selection,
+    // no focus). The panel saves what was typed when it closes, so nothing is lost.
+    if (!isOverlay && useUiStore.getState().openTask?.id === taskId) {
+      releaseTask();
+      return;
+    }
     handleEdit();
+  };
+
+  // Closes the details and lets go of the task: no selection, no focus on its row
+  // Pitfall guarded against: the modal details (narrow screens) give focus back to the row when they unmount, and the
+  // row selects itself when focused. That happens after this function returns, so the row is released once more in
+  // the next frame, unless the details were opened again (or another row took over) in the meantime.
+  const releaseTask = () => {
+    const ui = useUiStore.getState();
+    ui.closeTaskDetails(taskId);
+    // The keyboard selection may have moved to another row while these details stayed open: leave that one alone
+    if (ui.selectedTaskId === taskId) ui.selectTask(null);
+    window.requestAnimationFrame(() => {
+      if (useUiStore.getState().openTask?.id === taskId) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && findTaskRow(taskId)?.contains(active)) active.blur();
+      if (useUiStore.getState().selectedTaskId === taskId) useUiStore.getState().selectTask(null);
+    });
   };
 
   // A click with Shift or Ctrl/Cmd must not also start a text selection or move focus (the click handler does both jobs)
@@ -571,6 +594,8 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
             // Back to the row that was being edited, so keyboard users keep their place
             focusTaskRowSoon(taskId);
           }}
+          // Clicking outside the panel (the dimmed list) closes it and lets go of the task, like clicking the row again
+          onBackdropClick={releaseTask}
           mode="edit"
           panelRequest={detailRequest}
         />
