@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - When you add a task, the message and the Quick Add preview now show its time and reminder. If a reminder's time has already passed, they say no alert will come.
 
+## [0.2.8] - 2026-12-03
+
+### Changed
+- New list and New group now sit together at the bottom of the sidebar: New list as a button with text, New group as a small folder button beside it. The sidebar with only icons has them one under the other. Before, New group was a small icon far away, next to the Lists heading.
+- The "Lists" heading in the sidebar is gone, as 0.2.5 described. A thin line now sets your lists apart from My Day, Important, Planned and Tasks.
+- Settings no longer has a Lists section. Make and edit lists in the sidebar.
+
 ## [0.2.7] - 2026-12-02
 
 ### Changed

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, AlertTriangle, CheckCircle, Pencil, Plus } from 'lucide-react';
+import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
-import { ListEditSidebar } from './ListEditSidebar.tsx';
 import { AccountSection } from './AccountSection.tsx';
 import { ReminderSettings } from './ReminderSettings.tsx';
 import { InstallSettings } from './InstallSettings.tsx';
@@ -18,7 +17,7 @@ import { formatDateTime, formatFullDate, formatTime } from '../utils/dateUtils.t
 import { useDateFormatStore, useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { useDisplayPrefsStore } from '../stores/displayPrefsStore.ts';
 import { MESSAGE_TIMES, TEXT_SIZES } from '../utils/displayPrefs.ts';
-import type { RowDensity, TaskList, ThemePreference } from '../types/index.ts';
+import type { RowDensity, ThemePreference } from '../types/index.ts';
 
 /** A message under a section: green for done, amber for "not sure", red for failed */
 type Notice = { kind: 'ok' | 'warning' | 'error'; text: string; details?: string[] };
@@ -191,7 +190,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
 }
 
 /**
- * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height), Reminders (notifications), Lists,
+ * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height), Reminders (notifications),
  * and Data (export, import, remove all).
  */
 export function SettingsView() {
@@ -209,17 +208,12 @@ export function SettingsView() {
   const tasks = useTaskStore((state) => state.tasks);
   const lists = useTaskStore((state) => state.lists);
   const categories = useTaskStore((state) => state.categories);
-  const getTaskCountForList = useTaskStore((state) => state.getTaskCountForList);
   const profile = useActiveProfile();
   const profileCount = useProfileStore((state) => state.profiles.length);
   const runningAsApp = useInstallStore((state) => state.standalone); // already the installed app: nothing to install
 
   const customLists = lists.filter((list) => !list.isSystem).sort((a, b) => a.order - b.order);
   const counts = { tasks: tasks.length, lists: customLists.length, tags: categories.length };
-
-  // ---- Lists
-  const [editingList, setEditingList] = useState<TaskList | null>(null);
-  const [creatingList, setCreatingList] = useState(false);
 
   // ---- Data
   const [exportNotice, setExportNotice] = useState<Notice | null>(null);
@@ -410,31 +404,6 @@ export function SettingsView() {
         <ReminderSettings />
       </Section>
 
-      <Section id="settings-lists" title="Lists" description="Your own lists. Drag lists in the sidebar to reorder them.">
-        {customLists.length === 0 ? (
-          <p className="text-sm text-muted">You have no lists of your own yet.</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-xl border border-line">
-            {customLists.map((list) => (
-              <li key={list.id} className="flex items-center gap-3 px-3 py-2">
-                <span className="w-6 text-center text-xl" aria-hidden="true">{list.emoji || '📋'}</span>
-                <span className="min-w-0 flex-1 truncate text-sm text-ink">{list.name}</span>
-                <span className="text-xs text-muted">{getTaskCountForList(list.id)} open</span>
-                <Button variant="ghost" size="sm" onClick={() => setEditingList(list)} aria-label={`Edit list ${list.name}`} className="[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 p-0 w-8">
-                  <Pencil size={16} aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-3">
-          <Button variant="secondary" size="sm" onClick={() => setCreatingList(true)}>
-            <Plus size={16} className="mr-2" aria-hidden="true" />
-            New list
-          </Button>
-        </div>
-      </Section>
-
       <Section
         id="settings-data"
         title="Data"
@@ -511,9 +480,6 @@ export function SettingsView() {
           </div>
         </div>
       </Section>
-
-      {editingList && <ListEditSidebar list={editingList} isOpen mode="edit" onClose={() => setEditingList(null)} />}
-      <ListEditSidebar isOpen={creatingList} mode="create" onClose={() => setCreatingList(false)} />
 
       {removeOpen && (
         <RemoveAllDialog
