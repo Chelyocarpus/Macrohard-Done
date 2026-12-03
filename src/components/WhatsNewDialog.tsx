@@ -10,13 +10,7 @@ import { APP_VERSION, CHANGELOG_URL } from '../utils/appInfo.ts';
 import { entryDate } from '../utils/changelog.ts';
 import { formatFullDate } from '../utils/dateUtils.ts';
 import { browserStorage, markVersionSeen } from '../utils/lastSeenVersion.ts';
-import { loadWhatsNew, type WhatsNewContent, type WhatsNewRequest } from '../utils/whatsNew.ts';
-
-function subtitle(request: WhatsNewRequest): string {
-  if (request.kind === 'update') return `Since you last used the app (version ${request.since})`;
-  if (request.kind === 'incoming') return `Coming in the update. You are on version ${APP_VERSION}.`;
-  return `You are on version ${APP_VERSION}`;
-}
+import { hiddenNote, loadWhatsNew, whatsNewSubtitle, type WhatsNewContent, type WhatsNewRequest } from '../utils/whatsNew.ts';
 
 function ChangelogLink({ children }: { children: string }) {
   return (
@@ -29,8 +23,8 @@ function ChangelogLink({ children }: { children: string }) {
 }
 
 /**
- * The "What's new" dialog: the changelog's releases for one request (after an update, from Settings > About, or from the
- * "New version available" message). Closes with Escape, the X button, Close, or a click outside.
+ * The "What's new" dialog: the changelog's newest release for one request (after an update, from Settings > About, or from
+ * the "New version available" message). Closes with Escape, the X button, Close, or a click outside.
  */
 export function WhatsNewDialog() {
   const request = useUiStore((state) => state.whatsNew);
@@ -81,7 +75,7 @@ export function WhatsNewDialog() {
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <h2 id="whats-new-title" className="text-xl font-semibold text-ink">What's new</h2>
-            <p className="mt-0.5 text-sm text-muted">{subtitle(request)}</p>
+            <p className="mt-0.5 text-sm text-muted">{whatsNewSubtitle(request, APP_VERSION)}</p>
           </div>
           <button
             type="button"
@@ -124,7 +118,7 @@ export function WhatsNewDialog() {
               ))}
               {content.hiddenCount > 0 && (
                 <p className="text-sm text-muted">
-                  {content.hiddenCount} older version{content.hiddenCount === 1 ? '' : 's'} not shown. <ChangelogLink>Read the full changelog</ChangelogLink>.
+                  {hiddenNote(content.hiddenCount)} <ChangelogLink>Read the full changelog</ChangelogLink>.
                 </p>
               )}
             </>
