@@ -77,6 +77,7 @@ describe('dueMoment', () => {
       expect(Number.isNaN(moment!.getTime())).toBe(false);
       expect(moment!.getDate()).toBe(new Date(2026, 0, 1 + day).getDate());
       expect([2, 3]).toContain(moment!.getHours());
+      expect(moment!.getMinutes()).toBe(30); // the minutes survive, also when the skipped hour moves the time forward
     }
   });
 });

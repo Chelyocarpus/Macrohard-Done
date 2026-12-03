@@ -110,7 +110,18 @@ describe('due time and "remind before" in the task store', () => {
     it('does not keep a due time for a task with no due date', async () => {
       const { s, add, get } = await setup();
       const t = add({});
-      s().updateTask(t.id, { dueTime: 900 });
+      s().updateTask(t.id, { dueTime: 900, notes: 'bring the card' });
+      expect(get(t.id).notes).toBe('bring the card'); // the update ran; only the time was refused
+      expect(get(t.id).dueTime).toBeUndefined();
+    });
+
+    it('removes the due date and the due time together when a task that has both loses its date', async () => {
+      const { s, add, get } = await setup();
+      const t = add({ dueDate: day(1), dueTime: 900 });
+      expect(get(t.id)).toMatchObject({ dueTime: 900 });
+      expect(get(t.id).dueDate).toBeDefined();
+      s().updateTask(t.id, { dueDate: undefined, dueTime: 900 });
+      expect(get(t.id).dueDate).toBeUndefined();
       expect(get(t.id).dueTime).toBeUndefined();
     });
 
@@ -181,6 +192,8 @@ describe('due time and "remind before" in the task store', () => {
       const b = add({ dueDate: day(1), dueTime: 600 }, 'B');
       expect(s().updateManyTasks([a.id, b.id], { dueDate: day(3) })).toBe(2);
       expect(get(a.id)).toMatchObject({ dueTime: 900, remindBefore: 30 });
+      expect(get(b.id).dueTime).toBe(600); // a task without a reminder keeps its time too
+      expect(new Date(get(b.id).dueDate!).getDate()).toBe(28);
       expect(new Date(get(a.id).dueDate!).getDate()).toBe(28);
       expect(s().updateManyTasks([a.id, b.id], { dueDate: null })).toBe(2);
       expect(get(a.id).dueTime).toBeUndefined();
