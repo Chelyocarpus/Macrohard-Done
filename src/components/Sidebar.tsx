@@ -287,15 +287,8 @@ export function Sidebar({
             })}
           </div>
 
-          {/* Lists: "New group" sits in the heading; "New list" is the button pinned under the scrolling part */}
-          <SectionHeading
-            title="Lists"
-            actions={
-              <>
-                <HeadingAction label="New group" onClick={handleAddGroup}><FolderPlus size={15} aria-hidden="true" /></HeadingAction>
-              </>
-            }
-          />
+          {/* Lists: no heading, a thin line sets them apart from the views. "New list" and "New group" are pinned under the scrolling part. */}
+          <div className="my-2 border-t border-line" role="separator" />
           {customLists.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted">No lists yet. Use "New list" below to make one.</p>
           ) : (
@@ -373,16 +366,26 @@ export function Sidebar({
           </div>
         </div>
 
-        {/* Always in reach, with a text label: the main way to make a list */}
-        <div className="border-t border-line px-2.5 pt-2">
+        {/* Always in reach: "New list" with a text label (the main way to make a list), and "New group" as an icon at its right */}
+        <div className="flex items-center gap-1 border-t border-line px-2.5 pt-2">
           <button
             type="button"
             onClick={handleAddList}
-            className={cn(ROW_CLASSES, 'font-medium text-accent hover:bg-hover')}
+            className={cn(ROW_CLASSES, 'flex-1 font-medium text-accent hover:bg-hover')}
           >
             <Plus size={SIDEBAR_ICON_SIZE} className="flex-shrink-0" aria-hidden="true" />
             <span>New list</span>
           </button>
+          <Tooltip label="New group" side="top">
+            <button
+              type="button"
+              onClick={handleAddGroup}
+              aria-label="New group"
+              className="hit-area flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            >
+              <FolderPlus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
+            </button>
+          </Tooltip>
         </div>
 
         {/* Only while the app can still be installed and the reminder was not dismissed */}

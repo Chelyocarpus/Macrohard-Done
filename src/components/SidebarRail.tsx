@@ -92,7 +92,7 @@ interface SidebarRailProps {
  * The sidebar when it shows only icons (wide screens when collapsed, and always on medium ones).
  *
  * Everything the full sidebar offers is reachable here, in the SAME order and with the SAME icons: Search, the four views,
- * New group and the lists (grouped, with thin dividers between groups), Manage tags and the tags, then New list, Settings
+ * the lists (grouped, with thin dividers between groups), Manage tags and the tags, then New list, New group, Settings
  * and the keyboard shortcuts. Icons are 20px and centred 32px from the left edge, exactly where the labelled sidebar puts them. Counts are badges, names
  * are tooltips (and the buttons' accessible names), and every button is 44px so it is easy to hit.
  */
@@ -139,12 +139,8 @@ export function SidebarRail({
           );
         })}
 
-        {/* Lists, in the same place as in the labelled sidebar: "New group" first (it is in the Lists heading there),
-            then the lists with a thin line between groups */}
+        {/* Lists, in the same place as in the labelled sidebar: the lists with a thin line between groups */}
         <Divider />
-        <RailItem label="New group" onClick={onNewGroup}>
-          <FolderPlus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
-        </RailItem>
         {sections.map((section, sectionIndex) => (
           <div key={section.group?.id ?? 'ungrouped'} className="flex w-full flex-col items-center gap-1" role="group" aria-label={section.group ? `Group ${section.group.name}` : 'Lists'}>
             {sectionIndex > 0 && <Divider />}
@@ -186,6 +182,9 @@ export function SidebarRail({
       <div className="flex flex-col items-center gap-1 border-t border-line px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <RailItem label="New list" onClick={onNewList}>
           <Plus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
+        </RailItem>
+        <RailItem label="New group" onClick={onNewGroup}>
+          <FolderPlus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
         </RailItem>
         <RailItem label="Settings" active={currentView === 'settings'} onClick={() => setView('settings')}>
           <Settings size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
