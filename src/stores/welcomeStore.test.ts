@@ -56,6 +56,13 @@ describe('welcome store', () => {
     expect(addTaskFromText).toHaveBeenCalledTimes(1);
   });
 
+  it('adds nothing, and hides the card, when another window has already dismissed it', () => {
+    fake.data.set(WELCOME_DISMISSED_KEY, '1'); // saved by another window; this window's flag was read at start
+    useWelcomeStore.getState().addExample();
+    expect(addTaskFromText).not.toHaveBeenCalled();
+    expect(useWelcomeStore.getState().dismissed).toBe(true);
+  });
+
   it('adds nothing when the card was already dismissed', () => {
     useWelcomeStore.getState().dismiss();
     useWelcomeStore.getState().addExample();

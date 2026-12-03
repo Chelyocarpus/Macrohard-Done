@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyValueStorage } from './profiles.ts';
-import { WELCOME_DISMISSED_KEY, dismissWelcome, isWelcomeDismissed, shouldShowWelcome } from './welcome.ts';
+import { WELCOME_DISMISSED_KEY, dismissWelcome, isWelcomeDismissalEvent, isWelcomeDismissed, shouldShowWelcome } from './welcome.ts';
 
 function memoryStorage(initial: Record<string, string> = {}, options: { dropWrites?: boolean; throwOnWrite?: boolean; throwOnRead?: boolean } = {}): KeyValueStorage & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial));
@@ -61,6 +61,19 @@ describe('dismissWelcome', () => {
     const storage = memoryStorage({}, { dropWrites: true });
     expect(dismissWelcome(storage)).toBe(false);
     expect(isWelcomeDismissed(storage)).toBe(false);
+  });
+});
+
+describe('isWelcomeDismissalEvent', () => {
+  it('recognises another window saving the dismissal', () => {
+    expect(isWelcomeDismissalEvent({ key: WELCOME_DISMISSED_KEY, newValue: '1' })).toBe(true);
+  });
+
+  it('ignores other keys, other values, and a cleared storage (null key)', () => {
+    expect(isWelcomeDismissalEvent({ key: 'todo-clone-data', newValue: '1' })).toBe(false);
+    expect(isWelcomeDismissalEvent({ key: WELCOME_DISMISSED_KEY, newValue: null })).toBe(false);
+    expect(isWelcomeDismissalEvent({ key: WELCOME_DISMISSED_KEY, newValue: '0' })).toBe(false);
+    expect(isWelcomeDismissalEvent({ key: null, newValue: null })).toBe(false);
   });
 });
 

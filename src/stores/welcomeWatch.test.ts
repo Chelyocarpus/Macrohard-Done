@@ -4,6 +4,7 @@ import { WELCOME_DISMISSED_KEY } from '../utils/welcome.ts';
 // The task store reads localStorage when it loads, so every test builds fresh stores on top of a fake one.
 async function fresh(options: { saved?: string } = {}) {
   vi.resetModules();
+  vi.unstubAllGlobals(); // a second call in one test must not load the task store on top of the first call's fake window
   const data = new Map<string, string>();
   if (options.saved) data.set('todo-clone-data', options.saved);
   vi.stubGlobal('localStorage', {
@@ -17,8 +18,21 @@ async function fresh(options: { saved?: string } = {}) {
   const { useTaskStore } = await import('./taskStore.ts');
   const welcome = await import('./welcomeStore.ts');
   await vi.advanceTimersByTimeAsync(1000);
+  // The browser's `storage` event reaches the window object: a bare EventTarget stands in for it. It is put in place after
+  // the stores are loaded (the task store sets up its page listeners when it loads and has no use for this fake), and
+  // before `startWelcomeWatch`, which looks for a window only when it is called.
+  const win = new EventTarget();
+  const listened: string[] = [];
+  const realAdd = win.addEventListener.bind(win);
+  win.addEventListener = ((type: string, ...rest: [EventListenerOrEventListenerObject | null, ...unknown[]]) => {
+    listened.push(type);
+    return realAdd(type, ...(rest as [EventListenerOrEventListenerObject | null]));
+  }) as typeof win.addEventListener;
+  vi.stubGlobal('window', win);
   const addTask = (title: string) => useTaskStore.getState().addTask(title, useTaskStore.getState().lists[0].id);
-  return { data, tasks: useTaskStore, addTask, ...welcome };
+  /** What another window's write looks like in this one */
+  const otherWindowSaved = (key: string | null, newValue: string | null) => win.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }));
+  return { data, tasks: useTaskStore, addTask, listened, otherWindowSaved, ...welcome };
 }
 
 describe('startWelcomeWatch', () => {
@@ -70,6 +84,31 @@ describe('startWelcomeWatch', () => {
     t.startWelcomeWatch();
     t.startWelcomeWatch();
     expect(subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the card here when another window dismisses it, without writing the flag a second time', async () => {
+    const t = await fresh();
+    t.startWelcomeWatch();
+    expect(t.useWelcomeStore.getState().dismissed).toBe(false);
+    t.otherWindowSaved(WELCOME_DISMISSED_KEY, '1');
+    expect(t.useWelcomeStore.getState().dismissed).toBe(true);
+    expect(t.data.has(WELCOME_DISMISSED_KEY)).toBe(false); // the other window wrote it; this one only follows
+  });
+
+  it('ignores storage events about other things', async () => {
+    const t = await fresh();
+    t.startWelcomeWatch();
+    t.otherWindowSaved('todo-clone-data', '1');
+    t.otherWindowSaved(WELCOME_DISMISSED_KEY, null);
+    t.otherWindowSaved(null, null); // "remove all site data" in another window
+    expect(t.useWelcomeStore.getState().dismissed).toBe(false);
+  });
+
+  it('listens for other windows once, however often it is called', async () => {
+    const t = await fresh();
+    t.startWelcomeWatch();
+    t.startWelcomeWatch();
+    expect(t.listened.filter((type) => type === 'storage')).toHaveLength(1);
   });
 
   it('still hides the card for this visit when the choice cannot be saved', async () => {

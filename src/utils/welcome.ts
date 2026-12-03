@@ -39,6 +39,15 @@ export function dismissWelcome(storage: KeyValueStorage | null): boolean {
 }
 
 /**
+ * True when a browser `storage` event says another window of the app has just dismissed the card. The event fires only in
+ * the OTHER windows of the same browser profile, so this is how they hear about it. Removing all site data (a null key) or
+ * any other key is not a dismissal.
+ */
+export function isWelcomeDismissalEvent(event: { key: string | null; newValue: string | null }): boolean {
+  return event.key === WELCOME_DISMISSED_KEY && event.newValue === '1';
+}
+
+/**
  * Whether the page shows the welcome card instead of the plain empty message. Only on My Day, only while the profile
  * has no task at all (a person who has tasks elsewhere is not new), not while a tag filter is the reason the page is
  * empty, and not once it was dismissed.
