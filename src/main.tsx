@@ -8,6 +8,7 @@ import './stores/displayPrefsStore.ts' // applies the saved text size before the
 import { useInstallStore } from './stores/installStore.ts'
 import { startUpdateNotice } from './stores/updateNotice.ts'
 import { startWhatsNewAfterUpdate } from './stores/whatsNewStart.ts'
+import { startWelcomeWatch } from './stores/welcomeStore.ts'
 import { startWindowSync } from './stores/windowSync.ts'
 import { captureLaunchRequest } from './utils/launchRequest.ts'
 
@@ -26,6 +27,9 @@ useInstallStore.getState().init()
 
 // Cloud sync: does nothing unless the cloud is set up and someone is signed in
 useSyncStore.getState().init()
+
+// Welcome card: ends for good once there is a task, whichever page it was added on
+startWelcomeWatch()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings has a new **About** section at the bottom. It shows the version of the app, the date it was built, and links to what changed in each version and to the source code.
 - A **What's new** window lists the changes of the latest versions. It opens once by itself after an update, with the changes since the version you last used on this device, and you can open it again from **Settings > About**. It does not open the first time you use this version, and it waits while another window is open.
 - The "New version available" message has a **What's new** link, so you can read what the update brings before you reload.
+- The first time you open the app, My Day now shows a short Welcome card instead of an empty page. It explains the add bar, My Day and the keyboard shortcuts, and has an **Add an example task** button. **Got it**, or adding any task, hides it for good on this device.
 
 ### Changed
 - Clicking a task again now closes its details and unselects it. Before, it stayed open and selected.

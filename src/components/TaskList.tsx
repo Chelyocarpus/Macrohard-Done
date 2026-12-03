@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { TaskItem } from './TaskItem.tsx';
 import { MyDaySuggestions } from './MyDaySuggestions.tsx';
 import { EmptyViewMessage } from './EmptyViewMessage.tsx';
+import { WelcomeCard } from './WelcomeCard.tsx';
+import { useShowWelcome } from '../hooks/useShowWelcome.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { filterTasksByTag } from '../utils/tagFilter.ts';
@@ -42,6 +44,7 @@ export function TaskList() {
   // "Show only tasks with this tag" (set by clicking a tag in the task details)
   const tagFilter = useUiStore((state) => state.tagFilter);
   const filterTag = tagFilter ? categories.find((category) => category.id === tagFilter) : undefined;
+  const showWelcome = useShowWelcome();
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const [showCompleted, setShowCompleted] = useState(true);
@@ -260,7 +263,7 @@ export function TaskList() {
 
       {/* No Tasks Message */}
       {allTasks.length === 0 ? (
-        <EmptyViewMessage view={currentView} tagName={filterTag?.name} />
+        showWelcome ? <WelcomeCard /> : <EmptyViewMessage view={currentView} tagName={filterTag?.name} />
       ) : isDragEnabled ? (
 
           <DndContext

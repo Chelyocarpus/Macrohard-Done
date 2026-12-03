@@ -18,9 +18,11 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. You should see an empty **My Day** page with a sidebar on the left. Type a task into the add bar and press Enter; reload the page and it is still there.
+Open <http://localhost:5173>. You should see **My Day** with a sidebar on the left and a **Welcome to Done** card in the middle of the page. Press **Add an example task**: the task "Call Mom" appears, due tomorrow and marked important. Or type your own task into the add bar and press Enter. Reload the page and it is still there.
 
 No account, database or configuration is needed. Everything is stored in your browser.
+
+The Welcome card has three short hints (the add bar, what My Day is, the keyboard shortcuts; the last is left out under 700 px) and shows only while the profile has no tasks at all. **Got it**, the example button, or any task in the profile hides it for good on that device. Deleting every task later, switching profile and **Remove all data** do not bring it back. To see it again, clear the site's data in your browser.
 
 ## What it does
 
