@@ -60,7 +60,7 @@ export function Toast({ toast, onClose }: ToastProps) {
   // (`inert`: not clickable, not focusable, not read out), dimmed, and its countdown waits, so the Undo is still there
   // when the dialog closes. Plain messages stay as they are, so a dialog can still tell you "Saved".
   const modalOpen = useModalOpen();
-  const frozen = modalOpen && !!toast.action;
+  const frozen = modalOpen && !!(toast.action || toast.secondaryAction);
   const frozenRef = useRef(false);
   useEffect(() => {
     frozenRef.current = frozen;
@@ -164,14 +164,28 @@ export function Toast({ toast, onClose }: ToastProps) {
         )}
       </div>
 
-      {toast.action && (
-        <button
-          type="button"
-          onClick={toast.action.onClick}
-          className="ml-auto flex-shrink-0 self-center rounded-md px-4 py-2 min-h-11 text-base font-semibold text-accent hover:bg-accent/10 focus:outline-none focus:ring-2 focus:ring-accent transition-colors"
-        >
-          {toast.action.label}
-        </button>
+      {(toast.action || toast.secondaryAction) && (
+        // Together on the right; with large text they wrap under the words
+        <div className="ml-auto flex flex-shrink-0 flex-wrap items-center justify-end gap-1 self-center">
+          {toast.secondaryAction && (
+            <button
+              type="button"
+              onClick={toast.secondaryAction.onClick}
+              className="rounded-md px-3 py-2 min-h-11 text-base font-medium text-accent underline hover:bg-accent/10 focus:outline-none focus:ring-2 focus:ring-accent transition-colors"
+            >
+              {toast.secondaryAction.label}
+            </button>
+          )}
+          {toast.action && (
+            <button
+              type="button"
+              onClick={toast.action.onClick}
+              className="flex-shrink-0 rounded-md px-4 py-2 min-h-11 text-base font-semibold text-accent hover:bg-accent/10 focus:outline-none focus:ring-2 focus:ring-accent transition-colors"
+            >
+              {toast.action.label}
+            </button>
+          )}
+        </div>
       )}
       
       {/* Close button */}

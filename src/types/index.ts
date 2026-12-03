@@ -107,6 +107,7 @@ export interface Toast {
   variant: 'success' | 'error' | 'warning' | 'info';
   duration?: number; // Auto-dismiss time in milliseconds, undefined means no auto-dismiss
   action?: { label: string; onClick: () => void }; // Optional button, e.g. "Undo"
+  secondaryAction?: { label: string; onClick: () => void }; // Optional second button beside it, e.g. "What's new"
   createdAt: Date;
 }
 

@@ -13,6 +13,7 @@ import { SIDEBAR_SEARCH_ID } from './components/SidebarSearch.tsx';
 import { FOCUS_SEARCH_EVENT, useKeyboardShortcuts } from './hooks/useKeyboardShortcuts.ts';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { ProfilesDialog } from './components/ProfilesDialog.tsx';
+import { WhatsNewDialog } from './components/WhatsNewDialog.tsx';
 import { AddLinkConfirm } from './components/AddLinkConfirm.tsx';
 import { useActiveProfile, useProfileStore } from './stores/profileStore.ts';
 import { useRouteSync } from './hooks/useRouteSync.ts';
@@ -208,6 +209,9 @@ function App() {
 
           {/* The "?" list of keyboard shortcuts */}
           <ShortcutsHelp />
+
+          {/* The changelog's releases: after an update, from Settings > About, or before reloading into a new version */}
+          <WhatsNewDialog />
 
           {/* Add, rename, recolour and delete profiles */}
           <ProfilesDialog />

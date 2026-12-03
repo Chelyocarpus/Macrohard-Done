@@ -88,3 +88,20 @@ describe('a task waiting for the person to confirm (from an add link)', () => {
     expect(useUiStore.getState().takePendingAdd()).toBeNull();
   });
 });
+
+describe("the What's new dialog", () => {
+  beforeEach(() => useUiStore.setState({ whatsNew: null }));
+
+  it('opens for a request and closes again', () => {
+    useUiStore.getState().openWhatsNew({ kind: 'incoming' });
+    expect(useUiStore.getState().whatsNew).toEqual({ kind: 'incoming' });
+    useUiStore.getState().closeWhatsNew();
+    expect(useUiStore.getState().whatsNew).toBeNull();
+  });
+
+  it('does not change the state (so nothing redraws) when it is closed already', () => {
+    const before = useUiStore.getState();
+    useUiStore.getState().closeWhatsNew();
+    expect(useUiStore.getState()).toBe(before);
+  });
+});
