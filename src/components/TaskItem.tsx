@@ -227,7 +227,8 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   const releaseTask = () => {
     const ui = useUiStore.getState();
     ui.closeTaskDetails(taskId);
-    ui.selectTask(null);
+    // The keyboard selection may have moved to another row while these details stayed open: leave that one alone
+    if (ui.selectedTaskId === taskId) ui.selectTask(null);
     window.requestAnimationFrame(() => {
       if (useUiStore.getState().openTask?.id === taskId) return;
       const active = document.activeElement;
