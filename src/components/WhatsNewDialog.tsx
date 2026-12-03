@@ -50,7 +50,9 @@ export function WhatsNewDialog() {
     void loadWhatsNew(request, APP_VERSION).then((result) => {
       if (cancelled) return;
       setLoaded({ request, content: result });
-      // Someone who read what the update brings has seen those releases: after the reload the dialog does not open again
+      // The notes are on screen now, so those releases count as seen, whether or not they are read to the end: after the
+      // reload the "after an update" dialog does not open a second time. (Closing before the notes finished loading
+      // saves nothing, because `cancelled` is set by then.)
       if (request.kind === 'incoming' && result.status === 'ok') {
         const storage = browserStorage();
         if (storage) markVersionSeen(storage, result.entries[0].version);

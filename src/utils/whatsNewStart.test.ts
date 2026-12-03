@@ -105,12 +105,14 @@ describe('announceAfterUpdate', () => {
     expect(t.open).not.toHaveBeenCalled();
   });
 
-  it('two starts at the same moment open at most one dialog per tab and leave the right version saved', async () => {
+  it('two tabs starting at the same moment open exactly one dialog between them and leave the right version saved', async () => {
     const storage = memoryStorage({ [LAST_SEEN_VERSION_KEY]: '0.2.6' });
     const a = setup({ storage });
     const b = setup({ storage });
     const results = await Promise.all([a.run(), b.run()]);
-    expect(results.filter((r) => r === 'shown').length).toBeGreaterThanOrEqual(1);
+    // The tab that finishes loading first shows it; the other sees the saved version and does nothing
+    expect([...results].sort()).toEqual(['nothing', 'shown']);
+    expect(a.open.mock.calls.length + b.open.mock.calls.length).toBe(1);
     expect(saved(storage)).toBe('0.2.8');
   });
 });
