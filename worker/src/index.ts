@@ -98,7 +98,52 @@ async function limiterKey(request: Request): Promise<string> {
 
 type BotCheck = 'pass' | 'fail' | 'unavailable';
 
-/** Asks Cloudflare whether the token is genuine. "unavailable" means no answer: the app may try again later. */
+/** Turnstile's error codes are short lowercase words like "invalid-input-secret". Anything else is not logged. */
+const SAFE_ERROR_CODE = /^[a-z0-9-]{1,64}$/;
+/** Codes that mean the Worker's own TURNSTILE_SECRET is missing or wrong: nothing the visitor did */
+const SECRET_ERROR_CODES = ['missing-input-secret', 'invalid-input-secret'];
+
+/** At most this many of Turnstile's error codes are looked at, and at most LOGGED_CODES of them are written to the log */
+const MAX_CODES = 20;
+const LOGGED_CODES = 5;
+
+/**
+ * What Turnstile answered: whether it said yes, and its error codes (all the safe ones, up to MAX_CODES). Null when the
+ * answer is not JSON. A body that can't be read at all is not "not JSON": that throws, and the caller reports a failed request.
+ */
+async function readTurnstileAnswer(response: Response): Promise<{ success: boolean; codes: string[] } | null> {
+  const text = await response.text();
+  try {
+    const data = JSON.parse(text) as { success?: unknown; 'error-codes'?: unknown } | null;
+    if (typeof data !== 'object' || data === null) return null;
+    const raw = Array.isArray(data['error-codes']) ? data['error-codes'].slice(0, MAX_CODES) : [];
+    const codes = raw.filter((code): code is string => typeof code === 'string' && SAFE_ERROR_CODE.test(code));
+    return { success: data.success === true, codes };
+  } catch {
+    return null;
+  }
+}
+
+/** The codes as they are written to the log: the first few, as plain words */
+function logCodes(codes: string[]): string {
+  return codes.slice(0, LOGGED_CODES).join(', ');
+}
+
+/**
+ * Asks Cloudflare whether the token is genuine. "unavailable" means no answer, or a Worker setting that is wrong: the
+ * visitor did nothing wrong, and the app may try again later.
+ *
+ * Robustness / pitfalls guarded against:
+ * - A token is good for one check only, and this call uses it up. It is never repeated here: "unavailable" goes back to
+ *   the app, which asks for a fresh token before the next send.
+ * - A wrong or missing TURNSTILE_SECRET looks like an outage to the visitor (Cloudflare answers it with HTTP 400). It is
+ *   logged by name, so `wrangler tail` shows what is wrong.
+ * - Secrets and tokens in logs: only the HTTP status and Turnstile's error codes are logged, and a code is logged only if it
+ *   is a short lowercase word (the first five of at most twenty read), so an odd answer can't put anything else in the log.
+ *   The secret and the token never are. A secret error is looked for in every code that was read, not just the five logged.
+ * - An answer that is not a clear yes or no: a body that can't be read is logged as a failed request, and not as bad JSON;
+ *   a 200 answer with no error code at all is logged as "no clear answer", then refused. A refusal with a code is routine.
+ */
 async function checkTurnstile(token: string, secret: string, fetchImpl: typeof fetch): Promise<BotCheck> {
   try {
     // The visitor's address is deliberately not sent (`remoteip` is optional)
@@ -107,11 +152,31 @@ async function checkTurnstile(token: string, secret: string, fetchImpl: typeof f
       body: new URLSearchParams({ secret, response: token }),
       signal: AbortSignal.timeout(TURNSTILE_TIMEOUT_MS),
     });
-    if (!response.ok) return 'unavailable';
-    const result = (await response.json()) as { success?: boolean; 'error-codes'?: string[] };
-    if (result.success === true) return 'pass';
-    return result['error-codes']?.includes('internal-error') ? 'unavailable' : 'fail';
+    const answer = await readTurnstileAnswer(response);
+    const codes = answer?.codes ?? [];
+    // Looked for in every code that was read, not only in the few that are logged
+    if (codes.some((code) => SECRET_ERROR_CODES.includes(code))) {
+      console.error(`Turnstile refused the TURNSTILE_SECRET (HTTP ${response.status}: ${logCodes(codes)}). Set it again with: npx wrangler secret put TURNSTILE_SECRET`);
+      return 'unavailable';
+    }
+    if (!response.ok) {
+      console.error(`Turnstile answered HTTP ${response.status}${codes.length > 0 ? `: ${logCodes(codes)}` : ''}`);
+      return 'unavailable';
+    }
+    if (answer === null) {
+      console.error(`Turnstile answered HTTP ${response.status} with something that is not JSON`);
+      return 'unavailable';
+    }
+    if (answer.success) return 'pass';
+    if (codes.includes('internal-error')) {
+      console.error(`Turnstile reported an internal error (HTTP ${response.status}: ${logCodes(codes)})`);
+      return 'unavailable';
+    }
+    // A refusal with a code (a bad or used-up token) is routine. One with no code at all is not a clear answer: say so.
+    if (codes.length === 0) console.error(`Turnstile gave no clear answer (HTTP ${response.status}, no error code)`);
+    return 'fail';
   } catch {
+    console.error('Turnstile request failed or timed out');
     return 'unavailable';
   }
 }
@@ -139,7 +204,8 @@ async function checkTurnstile(token: string, secret: string, fetchImpl: typeof f
  *   Turnstile that is down never creates an issue by accident: Turnstile down means "try again later" (502), the limiter
  *   and KV failing open only skips the dedupe and the rate limit, not the bot check.
  * - A wrong `REPO` setting can't send the token anywhere else: it must look like "owner/name" before it goes into a URL.
- * - Secrets and reports in logs: only status codes are logged, never the token, the text or the visitor's address.
+ * - Secrets and reports in logs: only status codes (and Turnstile's short error codes) are logged, never the token, the secrets, the
+ *   text or the visitor's address.
  */
 export async function handleRequest(request: Request, env: Env, fetchImpl: typeof fetch = fetch): Promise<Response> {
   const origin = request.headers.get('origin');

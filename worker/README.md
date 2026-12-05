@@ -70,6 +70,32 @@ Run the Worker locally against a throwaway repository, so test issues stay out o
 
 The Worker's logic, including repeated sends of one report, has its own tests. They run with the app's tests (`npm test` in the project folder).
 
+## If reports do not arrive
+
+People then see "The report service is not answering right now." The Worker writes one line to its log for each cause it can name. Watch the log in the `worker` folder, then press **Send report** in the app:
+
+```powershell
+npx wrangler tail
+```
+
+| Log line | What it means | What to do |
+| --- | --- | --- |
+| `Turnstile refused the TURNSTILE_SECRET` | The secret key is missing, or it is not the widget's secret key (the site key, an old key, or a copy with a stray space). | Copy the secret key from the widget in the Cloudflare dashboard and run `npx wrangler secret put TURNSTILE_SECRET`. |
+| `Turnstile answered HTTP 5xx` | Cloudflare's check is down. | Wait and try again. |
+| `Turnstile request failed or timed out` | The call to Cloudflare did not finish, or its answer could not be read to the end. | Wait and try again. If it repeats, check [Cloudflare's status page](https://www.cloudflarestatus.com/). |
+| `Turnstile answered HTTP 4xx` with a code other than the secret codes (for example `bad-request`) | Cloudflare did not accept the check request. The Worker sends only the secret and the token. | Look the code up in the [Turnstile docs](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/). |
+| `Turnstile answered HTTP 200 with something that is not JSON` | Something between the Worker and Cloudflare changed the answer. | Wait and try again. If it repeats, check Cloudflare's status page. |
+| `Turnstile reported an internal error (HTTP 200: internal-error)` | Cloudflare's check had a fault of its own. | Wait and try again. |
+| `Turnstile gave no clear answer (HTTP 200, no error code)` | Cloudflare said neither yes nor why not. The Worker refuses the report (the app says the human check did not go through). | Try again. If it repeats, check Cloudflare's status page. |
+| `GitHub answered 401` or `403` | The token is wrong, expired or has no Issues permission. | Create a new token and run `npx wrangler secret put GITHUB_TOKEN`. |
+| `GitHub answered 404` | The token cannot see the repository, or `REPO` in `wrangler.toml` is wrong. | Check the token's repository access and `REPO`. |
+| `GitHub answered 422` | GitHub refused the issue. | Check that the repository has issues turned on. |
+| `REPO is not set to owner/name` | `REPO` in `wrangler.toml` has the wrong shape. | Fix it and deploy again. |
+
+A person whose bot check was refused or had run out (Turnstile's `invalid-input-response` or `timeout-or-duplicate`) gets "The human check did not go through". That is routine, so the Worker does not log it.
+
+The log shows status codes and Turnstile's short error codes (the first five). It never shows a token, a secret, the report text or the sender's address. A secret change takes effect without a new deploy; a change to `wrangler.toml` or the code needs `npm run deploy`.
+
 ## What a report contains, and what the Worker does with it
 
 A report holds what the person wrote, and, if they leave it on, the app version, the screen's name, browser and system family, window size rounded to 50 px, theme, row density, whether the app is installed and online, and for a crash the error message and stack. The sheet shows all of it before sending. Reports hold no task or list content, no account or profile, and no contact field: the issue is public.
