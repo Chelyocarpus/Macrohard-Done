@@ -31,3 +31,7 @@ dist-ssr
 /tests
 /test-results
 /playwright-report
+
+# Bug report Worker: local secrets and tooling files
+/worker/.dev.vars
+/worker/.wrangler

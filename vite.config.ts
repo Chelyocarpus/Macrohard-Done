@@ -48,7 +48,8 @@ export default defineConfig({
   },
   // Unit tests live next to the code. The Playwright specs in tests/e2e are run by Playwright, not Vitest.
   test: {
-    include: ['src/**/*.test.ts'],
+    // worker/ is the bug report Worker; its logic is plain web-standard code, so it is tested here too
+    include: ['src/**/*.test.ts', 'worker/src/**/*.test.ts'],
     // Vitest skips CSS files and gives back an empty string for them. typeScale.test.ts reads index.css as text, so that one file is processed.
     css: { include: [/index\.css/] },
   },

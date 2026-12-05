@@ -33,6 +33,10 @@ jobs:
           # Set them under Settings > Secrets and variables > Actions > Variables.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # Optional anonymous bug reports (see worker/README.md). Public values only: the Worker's address and the
+          # Turnstile SITE key, never its secret key. Same place: Settings > Secrets and variables > Actions > Variables.
+          VITE_BUG_REPORT_URL: ${{ vars.VITE_BUG_REPORT_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

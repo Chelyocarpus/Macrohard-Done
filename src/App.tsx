@@ -14,6 +14,7 @@ import { FOCUS_SEARCH_EVENT, useKeyboardShortcuts } from './hooks/useKeyboardSho
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { ProfilesDialog } from './components/ProfilesDialog.tsx';
 import { WhatsNewDialog } from './components/WhatsNewDialog.tsx';
+import { BugReportSheet } from './components/BugReportSheet.tsx';
 import { AddLinkConfirm } from './components/AddLinkConfirm.tsx';
 import { useActiveProfile, useProfileStore } from './stores/profileStore.ts';
 import { useRouteSync } from './hooks/useRouteSync.ts';
@@ -212,6 +213,9 @@ function App() {
 
           {/* The changelog's releases: after an update, from Settings > About, or before reloading into a new version */}
           <WhatsNewDialog />
+
+          {/* "Report a problem": anonymous bug reports (Settings, and the crash screen's button) */}
+          <BugReportSheet />
 
           {/* Add, rename, recolour and delete profiles */}
           <ProfilesDialog />

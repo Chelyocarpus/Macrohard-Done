@@ -1,0 +1,13 @@
+{
+  "name": "macrohard-done-bug-reports",
+  "private": true,
+  "type": "module",
+  "description": "Takes anonymous bug reports from the app and opens GitHub issues for them",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.36.0"
+  }
+}
