@@ -70,6 +70,25 @@ Run the Worker locally against a throwaway repository, so test issues stay out o
 
 The Worker's logic, including repeated sends of one report, has its own tests. They run with the app's tests (`npm test` in the project folder).
 
+## If reports do not arrive
+
+People then see "The report service is not answering right now." The Worker writes one line to its log for each cause it can name. Watch the log in the `worker` folder, then press **Send report** in the app:
+
+```powershell
+npx wrangler tail
+```
+
+| Log line | What it means | What to do |
+| --- | --- | --- |
+| `Turnstile refused the TURNSTILE_SECRET` | The secret key is missing, or it is not the widget's secret key (the site key, an old key, or a copy with a stray space). | Copy the secret key from the widget in the Cloudflare dashboard and run `npx wrangler secret put TURNSTILE_SECRET`. |
+| `Turnstile answered HTTP 5xx`, `request failed or timed out` | Cloudflare's check did not answer. | Wait and try again. |
+| `GitHub answered 401` or `403` | The token is wrong, expired or has no Issues permission. | Create a new token and run `npx wrangler secret put GITHUB_TOKEN`. |
+| `GitHub answered 404` | The token cannot see the repository, or `REPO` in `wrangler.toml` is wrong. | Check the token's repository access and `REPO`. |
+| `GitHub answered 422` | GitHub refused the issue. | Check that the repository has issues turned on. |
+| `REPO is not set to owner/name` | `REPO` in `wrangler.toml` has the wrong shape. | Fix it and deploy again. |
+
+The log shows status codes and Turnstile's short error codes. It never shows a token, a secret, the report text or the sender's address. A secret change takes effect without a new deploy; a change to `wrangler.toml` or the code needs `npm run deploy`.
+
 ## What a report contains, and what the Worker does with it
 
 A report holds what the person wrote, and, if they leave it on, the app version, the screen's name, browser and system family, window size rounded to 50 px, theme, row density, whether the app is installed and online, and for a crash the error message and stack. The sheet shows all of it before sending. Reports hold no task or list content, no account or profile, and no contact field: the issue is public.

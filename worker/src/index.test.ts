@@ -371,6 +371,70 @@ describe('handleRequest', () => {
       expect(fakes.githubCalls()).toHaveLength(0);
     });
 
+    describe('what is logged, so a wrong setting can be found with `wrangler tail`', () => {
+      const logged = () => errors.mock.calls.map((call: unknown[]) => call.join(' ')).join('\n');
+
+      it('names a wrong or missing TURNSTILE_SECRET, which Cloudflare answers with HTTP 400, and still tells the app to try later', async () => {
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': ['invalid-input-secret'] }, { status: 400 }) });
+        const res = await send(fakes, post(body()));
+        expect(res.status).toBe(502);
+        expect(await res.json()).toEqual({ error: 'bot-check-unavailable' });
+        expect(logged()).toMatch(/TURNSTILE_SECRET/);
+        expect(logged()).toMatch(/HTTP 400: invalid-input-secret/);
+        expect(fakes.githubCalls()).toHaveLength(0);
+      });
+
+      it('names a missing secret in the same way, also when the answer is HTTP 200', async () => {
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': ['missing-input-secret'] }) });
+        expect((await send(fakes, post(body()))).status).toBe(502);
+        expect(logged()).toMatch(/TURNSTILE_SECRET.*missing-input-secret/);
+      });
+
+      it('logs the status of a Turnstile server error, and its error code', async () => {
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': ['internal-error'] }, { status: 500 }) });
+        await send(fakes, post(body()));
+        expect(logged()).toMatch(/Turnstile answered HTTP 500: internal-error/);
+      });
+
+      it.each([
+        ['a server that is down', () => new Response('down', { status: 503 }), /Turnstile answered HTTP 503/],
+        ['a network failure', () => { throw new TypeError('network'); }, /Turnstile request failed or timed out/],
+        ['an answer that is not JSON', () => new Response('<html>oops</html>', { status: 200 }), /not JSON/],
+        ['an internal error in a normal answer', () => Response.json({ success: false, 'error-codes': ['internal-error'] }), /internal error/],
+      ])('logs %s', async (_name, turnstile, expected) => {
+        const fakes = setup({ turnstile });
+        expect((await send(fakes, post(body()))).status).toBe(502);
+        expect(logged()).toMatch(expected);
+      });
+
+      it('logs only short lowercase error codes, so an odd answer can not put anything else in the log', async () => {
+        const odd = ['Has Spaces And CAPS', 'x'.repeat(100), 42, { a: 1 }, 'ok-code'];
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': odd }, { status: 500 }) });
+        await send(fakes, post(body()));
+        expect(logged()).toMatch(/HTTP 500: ok-code$/m);
+        expect(logged()).not.toMatch(/Has Spaces|xxxx|42/);
+      });
+
+      it('keeps at most five error codes', async () => {
+        const codes = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': codes }, { status: 500 }) });
+        await send(fakes, post(body()));
+        expect(logged()).toMatch(/HTTP 500: a, b, c, d, e$/m);
+      });
+
+      it('never logs the secret, the token or the report text', async () => {
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': ['invalid-input-secret'] }, { status: 400 }) });
+        await send(fakes, post(body()));
+        expect(logged()).not.toMatch(new RegExp(`turnstile-secret|XXXX.DUMMY.TOKEN.XXXX|${TEXT}|${ID}`));
+      });
+
+      it('does not log a refused or used-up token, which is routine', async () => {
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': ['invalid-input-response'] }) });
+        expect((await send(fakes, post(body()))).status).toBe(403);
+        expect(errors).not.toHaveBeenCalled();
+      });
+    });
+
     it('never opens an issue when Turnstile gives no clear yes', async () => {
       const fakes = setup({ turnstile: () => Response.json({}) });
       expect((await send(fakes, post(body()))).status).toBe(403);
