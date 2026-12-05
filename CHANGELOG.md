@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.9] - 2026-12-05
+
+### Added
+- **Report a problem** in Settings sends a bug report without an account or a name. You see exactly what will be sent before it goes, and you can leave out the technical details. Reports never contain your tasks. If you close the window before sending, what you wrote stays on your device as a draft.
+- The error screen has a **Report this problem** button. It adds the error to your report.
+- If sending is not set up in your copy of the app, you can still copy the report, or open a new GitHub issue with it filled in.
+
 ## [0.2.8] - 2026-12-03
 
 ### Added

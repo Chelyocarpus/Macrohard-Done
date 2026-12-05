@@ -1,0 +1,7 @@
+# Copy this file to `.dev.vars` (git-ignored) to run the Worker on your own machine with `npm run dev`.
+# Use a throwaway repository and a token that can only reach it, so test issues stay out of the real one.
+GITHUB_TOKEN=a-token-for-a-test-repository
+REPO=your-name/a-test-repository
+ALLOWED_ORIGINS=http://localhost:5173
+# Cloudflare's test secret: it accepts only the dummy token that the test site key 1x00000000000000000000AA produces.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA

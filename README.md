@@ -77,6 +77,7 @@ Open Settings from the bottom of the sidebar:
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
 - **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until then it says sync is not set up.
+- **Report a problem**: write what went wrong and send it anonymously (see [Bug reports](#bug-reports-optional)).
 - **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the newest entry of [CHANGELOG.md](CHANGELOG.md), with a link to the full list. The same window opens once by itself after an update. It does not open on the very first start, and it waits if another window is open.
 
 The date and time style, text size and message time belong to the device and are shared by all profiles.
@@ -191,6 +192,14 @@ How it behaves:
 > [!CAUTION]
 > Deleting a profile while signed in also deletes its cloud copy.
 
+## Bug reports (optional)
+
+**Settings > Report a problem** sends a report without an account, a name or a contact field. A crash screen has a **Report this problem** button that fills in the error. Before anything leaves the device, the sheet shows exactly what will be sent, and you can switch off the technical details (app version, screen, browser and system, window size, theme). Reports hold nothing from your tasks. Error messages are the one exception you should check: one can occasionally quote a few words of a task.
+
+A report becomes a public issue on GitHub, so do not write personal information in it. Cloudflare runs the report service and its human check. The check loads when you open the sheet, and the report goes to the service when you press **Send report**, so Cloudflare sees your connection's address at both moments, as any web server does. The address is not saved in the report. Nothing is sent in the background: a report you did not send stays on your device as a draft.
+
+Without a report service, the sheet still works: it offers **Copy report** and a link to a new GitHub issue (not anonymous, it needs a GitHub account). To run your own report service, follow [`worker/README.md`](worker/README.md), then set `VITE_BUG_REPORT_URL` and `VITE_TURNSTILE_SITE_KEY` in `.env.local` or in your host's build environment. Both values are public. Success looks like a new issue labelled `bug-report` in your repository after you press **Send report**.
+
 ## Limitations
 
 - Data lives in each browser or installed copy. It moves between devices only through the optional sync.
@@ -220,7 +229,7 @@ Unit tests sit next to the code as `*.test.ts` (and are included from `src/**`).
 
 ### Tech stack
 
-React 19, TypeScript, Vite, Tailwind CSS 3, Zustand (state), date-fns, Lucide icons, dnd-kit (drag and drop), react-markdown (notes) and the Supabase client (optional sync). Exact versions are in [package.json](package.json).
+React 19, TypeScript, Vite, Tailwind CSS 3, Zustand (state), date-fns, Lucide icons, dnd-kit (drag and drop), react-markdown (notes) and the Supabase client (optional sync). The optional bug report service is a Cloudflare Worker with Turnstile as its bot check. Exact versions are in [package.json](package.json).
 
 ### Project layout
 
@@ -235,6 +244,7 @@ src/
   types/        Shared TypeScript types
 public/         Icons, web app manifest and the service worker (sw.js)
 supabase/       schema.sql for optional sync
+worker/         The optional bug report Worker (Cloudflare), with its own tests and setup guide
 scripts/        generate-icons.mjs
 ```
 

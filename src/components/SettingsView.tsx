@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useBugReportStore } from '../stores/bugReportStore.ts';
 import { AboutSection } from './AboutSection.tsx';
 import { AccountSection } from './AccountSection.tsx';
 import { ReminderSettings } from './ReminderSettings.tsx';
@@ -480,6 +481,10 @@ export function SettingsView() {
             <NoticeBox notice={removeNotice} />
           </div>
         </div>
+      </Section>
+
+      <Section id="settings-report" title="Report a problem" description="Found a bug? Tell us. It is sent anonymously: no account, no name. You see exactly what is sent before it goes.">
+        <Button variant="secondary" onClick={() => useBugReportStore.getState().openReport()}>Report a problem…</Button>
       </Section>
 
       <Section id="settings-about" title="About">
