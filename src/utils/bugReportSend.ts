@@ -25,7 +25,8 @@ export type SendOutcome = 'sent' | 'rejected' | 'bot-check' | 'busy' | 'offline'
  *
  * Robustness / pitfalls guarded against:
  * - A lost answer or a time-out after the Worker did its work: the outcome is `unknown`, never `sent` and never a plain
- *   failure. The report keeps its `id`, so sending it again can't make a second issue (the Worker remembers ids).
+ *   failure. The report keeps its `id`, so sending it again normally can't make a second issue (the Worker remembers ids, but
+ *   its store can take about a minute to show a new id in another location, so a quick retry can still duplicate).
  * - An answer that is not the Worker's (a hotel's sign-in page, a proxy's error page with status 200): only a 2xx answer
  *   whose JSON says `ok: true` counts as `sent`.
  * - Anonymity: no cookies, no referrer, no stored response (`credentials: 'omit'`, `referrerPolicy: 'no-referrer'`,
@@ -106,6 +107,6 @@ export function outcomeMessage(outcome: Exclude<SendOutcome, 'sent'>): string {
     case 'unavailable':
       return 'The report service is not answering right now. Your report is still here: try again later.';
     case 'unknown':
-      return 'We could not tell whether the report arrived. It is still here. You can send it again: if it did arrive, it will not be counted twice.';
+      return 'We could not tell whether the report arrived. It is still here. You can send it again: if it did arrive, it should not be counted twice.';
   }
 }

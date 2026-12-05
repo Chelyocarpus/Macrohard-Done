@@ -69,7 +69,7 @@ function BugReportDialog() {
     if (!canSend || bot.state.status !== 'ready' || sendingRef.current || BUG_REPORT_URL === null) return;
     sendingRef.current = true;
     const token = bot.state.token;
-    // Saved as "tried" BEFORE the request: if the page closes mid-send, the next try still uses this id, so it can't make a second issue
+    // Saved as "tried" BEFORE the request: if the page closes mid-send, the next try still uses this id, so it normally can't make a second issue
     const attempted = markAttempted(draft);
     saveDraft(browserStorage(), attempted);
     setDraft(attempted);

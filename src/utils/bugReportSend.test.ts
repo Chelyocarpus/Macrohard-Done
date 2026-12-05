@@ -155,7 +155,7 @@ describe('outcomeMessage', () => {
     for (const outcome of ['offline', 'unavailable', 'unknown'] as const) expect(outcomeMessage(outcome)).toMatch(/still here/);
   });
 
-  it('says a report that may have arrived is not counted twice', () => {
+  it('says a report that may have arrived should not be counted twice, and does not promise more', () => {
     expect(outcomeMessage('unknown')).toMatch(/not be counted twice/);
   });
 });

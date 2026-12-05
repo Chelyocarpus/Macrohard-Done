@@ -233,20 +233,47 @@ export function buildReport(input: ReportInput, turnstileToken: string): BugRepo
 /** Browsers and servers refuse very long addresses; a GitHub "new issue" address stays well under this */
 const MAX_ISSUE_ADDRESS = 7_000;
 
+/** A code fence longer than any run of backticks in `text` (and at least three), so `text` can't end the fence */
+function fenceFor(text: string): string {
+  let longest = 0;
+  for (const run of text.match(/`+/g) ?? []) longest = Math.max(longest, run.length);
+  return '`'.repeat(Math.max(3, longest + 1));
+}
+
+/** `text` in a code fence, where GitHub makes no mention, link or cross-reference */
+function fenced(text: string): string {
+  const fence = fenceFor(text);
+  return `${fence}text\n${text}\n${fence}`;
+}
+
+/**
+ * The title of a report on GitHub, the same as the Worker makes it: the first line, cut at 80 characters, in a code span.
+ * GitHub turns `@name`, `#12` and commit ids in a title into mentions and cross-references, but not inside a code span.
+ * Backticks in the text become `'`, so they can't end the span.
+ */
+export function issueTitle(text: string): string {
+  const firstLine = text.split('\n').find((line) => line.trim() !== '') ?? '';
+  const snippet = truncate(oneLine(firstLine), 80).replace(/`/g, "'");
+  return `Bug report: \` ${snippet} \``;
+}
+
 /**
  * The "new issue" page of the repository with the report filled in, for people who would rather report on GitHub.
  * That is NOT anonymous (it needs a GitHub account), and the sheet says so. The text is shortened until the address fits.
+ *
+ * Robustness / pitfalls guarded against:
+ * - Text that pings someone or links an issue (`@name`, `#12`) once the person submits the prefilled page: the title is a code
+ *   span (see `issueTitle`) and the body is in a code fence longer than any backtick run in it, as in the Worker's issues.
+ * - An address too long for browsers and servers: the text is shortened, in rounds, before it is fenced, so the closing
+ *   fence is never cut off. The round limit is a safety net; each round keeps four fifths, so the loop ends quickly.
  */
 export function githubIssueUrl(repoUrl: string, content: ReportContent): string {
-  const firstLine = content.text.split('\n').find((line) => line.trim() !== '') ?? '';
-  const title = `Bug report: ${truncate(oneLine(firstLine), 80)}`;
-  const start = `${repoUrl}/issues/new?labels=bug-report&title=${encodeURIComponent(title)}&body=`;
-  let body = describeReport(content);
-  // Each round keeps four fifths of the text, so this ends quickly; the round limit is only a safety net
-  for (let round = 0; round < 40 && start.length + encodeURIComponent(body).length > MAX_ISSUE_ADDRESS; round += 1) {
-    body = truncate(body, Math.max(2, Math.floor(Array.from(body).length * 0.8)));
+  const start = `${repoUrl}/issues/new?labels=bug-report&title=${encodeURIComponent(issueTitle(content.text))}&body=`;
+  let plain = describeReport(content);
+  for (let round = 0; round < 40 && start.length + encodeURIComponent(fenced(plain)).length > MAX_ISSUE_ADDRESS; round += 1) {
+    plain = truncate(plain, Math.max(2, Math.floor(Array.from(plain).length * 0.8)));
   }
-  return start + encodeURIComponent(body);
+  return start + encodeURIComponent(fenced(plain));
 }
 
 /** Everything the report says, as the person reads it in the sheet (the bot check token is not part of what a report says) */

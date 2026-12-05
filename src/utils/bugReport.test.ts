@@ -10,11 +10,12 @@ import {
   describeBrowser,
   describeReport,
   githubIssueUrl,
+  issueTitle,
   scrubError,
   type ReportEnvironment,
 } from './bugReport.ts';
 // The Worker's own reader and limits: the app's reports must pass through it unchanged
-import { DETAIL_KEYS, LIMITS, cleanLine as workerCleanLine, cleanText as workerCleanText, parseReport } from '../../worker/src/report.ts';
+import { DETAIL_KEYS, LIMITS, cleanLine as workerCleanLine, cleanText as workerCleanText, makeTitle as workerMakeTitle, parseReport } from '../../worker/src/report.ts';
 
 const ID = '3f2b8c1e-9d4a-4e6b-8a7c-1d2e3f4a5b6c';
 const CHROME_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -258,27 +259,53 @@ describe('githubIssueUrl', () => {
   it('fills in the title and the body of a new issue, and the label', () => {
     const url = new URL(githubIssueUrl(repo, buildContent({ id: ID, text: 'The Add button\nsecond line', includeDetails: false, environment })));
     expect(url.origin + url.pathname).toBe('https://github.com/owner/repo/issues/new');
-    expect(url.searchParams.get('title')).toBe('Bug report: The Add button');
-    expect(url.searchParams.get('body')).toBe('The Add button\nsecond line');
+    expect(url.searchParams.get('title')).toBe('Bug report: ` The Add button `');
+    expect(url.searchParams.get('body')).toBe('```text\nThe Add button\nsecond line\n```');
     expect(url.searchParams.get('labels')).toBe('bug-report');
   });
 
   it('keeps special characters from breaking the address', () => {
     const url = new URL(githubIssueUrl(repo, buildContent({ id: ID, text: 'a&b=c#d?e %20 ✓', includeDetails: false, environment })));
-    expect(url.searchParams.get('body')).toBe('a&b=c#d?e %20 ✓');
+    expect(url.searchParams.get('body')).toBe('```text\na&b=c#d?e %20 ✓\n```');
     expect(url.hash).toBe('');
   });
 
-  it('shortens a very long report until the address fits', () => {
+  it('puts text that would ping someone or link an issue in a code span and a code fence', () => {
+    const url = new URL(githubIssueUrl(repo, buildContent({ id: ID, text: '@name it still crashes #12', includeDetails: false, environment })));
+    expect(url.searchParams.get('title')).toBe('Bug report: ` @name it still crashes #12 `');
+    expect(url.searchParams.get('body')).toBe('```text\n@name it still crashes #12\n```');
+  });
+
+  it('cannot be ended early by backticks in the text', () => {
+    const text = '` ```` @name\n```\n@other';
+    const url = new URL(githubIssueUrl(repo, buildContent({ id: ID, text, includeDetails: false, environment })));
+    expect(url.searchParams.get('title')).toBe("Bug report: ` ' '''' @name `");
+    expect(url.searchParams.get('body')).toBe(`\`\`\`\`\`text\n${text}\n\`\`\`\`\``);
+  });
+
+  it('shortens a very long report until the address fits, and still closes the fence', () => {
     const text = 'x'.repeat(REPORT_LIMITS.text);
     const address = githubIssueUrl(repo, buildContent({ id: ID, text, includeDetails: true, environment, error: { message: 'm', stack: 's'.repeat(5_000) } }));
     expect(address.length).toBeLessThanOrEqual(7_000);
-    expect(new URL(address).searchParams.get('body')?.endsWith('…')).toBe(true);
+    const body = new URL(address).searchParams.get('body') ?? '';
+    expect(body).toContain('…');
+    expect(body.startsWith('```text\n')).toBe(true);
+    expect(body.endsWith('\n```')).toBe(true);
   });
 
   it('does not shorten a report that fits', () => {
     const address = githubIssueUrl(repo, buildContent({ id: ID, text: 'short', includeDetails: true, environment }));
     expect(new URL(address).searchParams.get('body')).not.toContain('…');
+  });
+});
+
+describe('issueTitle', () => {
+  it('makes the same title as the Worker, for plain, hostile, long and multi-line text', () => {
+    const samples = ['The Add button', '\n\n  second line first\nthird', '@octocat see #12 and owner/repo#3', '` ``` @x', 'x'.repeat(500), '😀'.repeat(200)];
+    for (const text of samples) {
+      const asReport = { id: ID, text, details: [], turnstileToken: 't' } as unknown as Parameters<typeof workerMakeTitle>[0];
+      expect(issueTitle(text)).toBe(workerMakeTitle(asReport));
+    }
   });
 });
 

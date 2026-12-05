@@ -78,7 +78,7 @@ The Worker checks, in this order, and stops at the first failure:
 
 1. The request comes from an allowed origin, as JSON, under 24 KB.
 2. The report has the right shape and every field is under its limit.
-3. The report id has not already become an issue (a retry then gets "ok" and no second issue).
+3. The report id has not already become an issue (a retry then normally gets "ok" and no second issue; see the known limits).
 4. The visitor is under the rate limit (5 reports a minute per location). The key is a hash of the address. The Worker does not store or log it. A plain hash can be reversed for an IPv4 address by trying every address, so treat it as the address.
 5. Turnstile confirms the person passed the bot check. The visitor's address is not sent to Cloudflare for this.
 6. GitHub accepts the issue. Only then does the Worker remember the report id.
@@ -88,6 +88,7 @@ The report's text goes into the issue inside a code fence, and the first line in
 ## Known limits
 
 - Two requests with the same report id at the same moment can both open an issue. Workers KV is eventually consistent, and GitHub has no idempotency key. Both issues carry the report id, so you can spot and close the second one.
+- The same holds for a retry shortly after a send whose answer was lost: KV can take about a minute to show a new id in other Cloudflare locations. A retry that lands in another location within that time can open a second issue. A retry from the same place, or after a minute, finds the id.
 - A GitHub call that times out, drops or answers with a server error (5xx) can leave an issue behind. The Worker then answers 504, and the app says it cannot tell whether the report arrived. A resend can open a second issue, which carries the same report id, so you can find and close it.
 - The rate limit is approximate and counts per Cloudflare location.
 - When the GitHub token expires or loses access, the Worker answers 502 and no reports arrive. People then see "The report service is not answering right now."

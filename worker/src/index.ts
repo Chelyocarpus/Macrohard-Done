@@ -121,8 +121,10 @@ async function checkTurnstile(token: string, secret: string, fetchImpl: typeof f
  *
  * Robustness / pitfalls guarded against:
  * - A report that is sent twice (a lost answer, a retry from the app's outbox): the report id is looked up in KV before
- *   anything else is spent, and written after the issue exists, so a retry after success is answered "ok" without a
- *   second issue. The id is also in the issue itself, so the rare duplicate can be recognised and closed.
+ *   anything else is spent, and written after the issue exists, so a retry after success is normally answered "ok" without
+ *   a second issue. KV is eventually consistent: a write can take about a minute to reach other Cloudflare locations, so a
+ *   retry within that time that lands elsewhere can still open a second issue. The id is also in the issue itself, so the
+ *   rare duplicate can be recognised and closed.
  * - The id is written only AFTER GitHub accepted the issue. If it were written first, a failed GitHub call would make
  *   every retry look like success and the report would be lost. A duplicate issue is cheap, a lost report is not.
  * - Two requests with the same id at the same moment can still both pass the KV check (KV is eventually consistent, and

@@ -1,7 +1,7 @@
 /**
  * The report being written, kept on this device so closing the sheet, a failed send or a reload loses nothing.
- * It is also what makes sending safe to repeat: the draft's `id` goes into the report, and the Worker never makes two
- * issues for one id.
+ * It is also what makes sending safe to repeat: the draft's `id` goes into the report, and the Worker normally makes only one
+ * issue for one id.
  *
  * Plain functions over a tiny storage interface, so they can be tested with a fake. Nothing here sends anything: a report
  * leaves this device only when the person presses Send, never in the background.
@@ -12,7 +12,7 @@ import { REPORT_LIMITS } from './bugReport.ts';
 export const BUG_REPORT_DRAFT_KEY = 'todo-clone-bug-report-draft';
 
 export interface Draft {
-  /** Goes into the report. Sending the same id again can never make a second issue. */
+  /** Goes into the report. Sending the same id again normally makes no second issue. */
   id: string;
   text: string;
   includeDetails: boolean;
