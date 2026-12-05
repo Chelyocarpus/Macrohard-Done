@@ -81,13 +81,20 @@ npx wrangler tail
 | Log line | What it means | What to do |
 | --- | --- | --- |
 | `Turnstile refused the TURNSTILE_SECRET` | The secret key is missing, or it is not the widget's secret key (the site key, an old key, or a copy with a stray space). | Copy the secret key from the widget in the Cloudflare dashboard and run `npx wrangler secret put TURNSTILE_SECRET`. |
-| `Turnstile answered HTTP 5xx`, `request failed or timed out` | Cloudflare's check did not answer. | Wait and try again. |
+| `Turnstile answered HTTP 5xx` | Cloudflare's check is down. | Wait and try again. |
+| `Turnstile request failed or timed out` | The call to Cloudflare did not finish, or its answer could not be read to the end. | Wait and try again. If it repeats, check [Cloudflare's status page](https://www.cloudflarestatus.com/). |
+| `Turnstile answered HTTP 4xx` with a code other than the secret codes (for example `bad-request`) | Cloudflare did not accept the check request. The Worker sends only the secret and the token. | Look the code up in the [Turnstile docs](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/). |
+| `Turnstile answered HTTP 200 with something that is not JSON` | Something between the Worker and Cloudflare changed the answer. | Wait and try again. If it repeats, check Cloudflare's status page. |
+| `Turnstile reported an internal error (HTTP 200: internal-error)` | Cloudflare's check had a fault of its own. | Wait and try again. |
+| `Turnstile gave no clear answer (HTTP 200, no error code)` | Cloudflare said neither yes nor why not. The Worker refuses the report (the app says the human check did not go through). | Try again. If it repeats, check Cloudflare's status page. |
 | `GitHub answered 401` or `403` | The token is wrong, expired or has no Issues permission. | Create a new token and run `npx wrangler secret put GITHUB_TOKEN`. |
 | `GitHub answered 404` | The token cannot see the repository, or `REPO` in `wrangler.toml` is wrong. | Check the token's repository access and `REPO`. |
 | `GitHub answered 422` | GitHub refused the issue. | Check that the repository has issues turned on. |
 | `REPO is not set to owner/name` | `REPO` in `wrangler.toml` has the wrong shape. | Fix it and deploy again. |
 
-The log shows status codes and Turnstile's short error codes. It never shows a token, a secret, the report text or the sender's address. A secret change takes effect without a new deploy; a change to `wrangler.toml` or the code needs `npm run deploy`.
+A person whose bot check was refused or had run out (Turnstile's `invalid-input-response` or `timeout-or-duplicate`) gets "The human check did not go through". That is routine, so the Worker does not log it.
+
+The log shows status codes and Turnstile's short error codes (the first five). It never shows a token, a secret, the report text or the sender's address. A secret change takes effect without a new deploy; a change to `wrangler.toml` or the code needs `npm run deploy`.
 
 ## What a report contains, and what the Worker does with it
 

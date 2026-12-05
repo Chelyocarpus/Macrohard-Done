@@ -399,12 +399,33 @@ describe('handleRequest', () => {
       it.each([
         ['a server that is down', () => new Response('down', { status: 503 }), /Turnstile answered HTTP 503/],
         ['a network failure', () => { throw new TypeError('network'); }, /Turnstile request failed or timed out/],
-        ['an answer that is not JSON', () => new Response('<html>oops</html>', { status: 200 }), /not JSON/],
-        ['an internal error in a normal answer', () => Response.json({ success: false, 'error-codes': ['internal-error'] }), /internal error/],
+        ['an answer that is not JSON', () => new Response('<html>oops</html>', { status: 200 }), /HTTP 200 with something that is not JSON/],
+        ['an internal error in a normal answer, with its status and code', () => Response.json({ success: false, 'error-codes': ['internal-error'] }), /internal error \(HTTP 200: internal-error\)/],
+        ['an answer whose body can not be read as a failed request, not as bad JSON', () => ({ ok: true, status: 200, text: () => Promise.reject(new TypeError('stream broke')) }) as unknown as Response, /request failed or timed out/],
       ])('logs %s', async (_name, turnstile, expected) => {
         const fakes = setup({ turnstile });
         expect((await send(fakes, post(body()))).status).toBe(502);
         expect(logged()).toMatch(expected);
+      });
+
+      it('does not call an unreadable body "not JSON"', async () => {
+        const fakes = setup({ turnstile: () => ({ ok: true, status: 200, text: () => Promise.reject(new TypeError('stream broke')) }) as unknown as Response });
+        await send(fakes, post(body()));
+        expect(logged()).not.toMatch(/not JSON/);
+      });
+
+      it('says so when a 200 answer is neither a yes nor a refusal with a reason, and still refuses (403)', async () => {
+        const fakes = setup({ turnstile: () => Response.json({}) });
+        expect((await send(fakes, post(body()))).status).toBe(403);
+        expect(logged()).toMatch(/Turnstile gave no clear answer \(HTTP 200, no error code\)/);
+        expect(fakes.githubCalls()).toHaveLength(0);
+      });
+
+      it('finds a secret error even after more codes than are logged', async () => {
+        const codes = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'invalid-input-secret'];
+        const fakes = setup({ turnstile: () => Response.json({ success: false, 'error-codes': codes }, { status: 400 }) });
+        expect((await send(fakes, post(body()))).status).toBe(502);
+        expect(logged()).toMatch(/Turnstile refused the TURNSTILE_SECRET \(HTTP 400: a, b, c, d, e\)/);
       });
 
       it('logs only short lowercase error codes, so an odd answer can not put anything else in the log', async () => {
