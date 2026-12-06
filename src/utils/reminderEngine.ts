@@ -31,6 +31,8 @@ export interface ReminderMessage {
   taskId?: string;
   /** A summary's tasks, so its buttons can snooze all of them */
   taskIds?: string[];
+  /** The reminder time (ms) this message is for, per task: a snooze is only applied while the task still has it */
+  times?: Record<string, number>;
 }
 
 export interface EngineDeps {
@@ -82,6 +84,7 @@ export function messageFor(item: DueReminder, now: number): ReminderMessage {
     title: item.title.trim() || 'Untitled task',
     body: `${late ? 'Missed reminder' : 'Reminder'} · ${when}`,
     taskId: item.taskId,
+    times: { [item.taskId]: item.time },
   };
 }
 
@@ -94,6 +97,7 @@ export function summaryMessage(items: readonly DueReminder[]): ReminderMessage {
     title: `${items.length} reminders`,
     body: `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
     taskIds: items.map((item) => item.taskId),
+    times: Object.fromEntries(items.map((item) => [item.taskId, item.time])),
   };
 }
 

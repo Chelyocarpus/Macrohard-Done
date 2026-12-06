@@ -8,7 +8,7 @@ import { currentPermission, showSystemNotification } from '../utils/reminderNoti
 import { nextDelay } from '../utils/reminders.ts';
 import { toReminderTasks } from '../utils/reminderTime.ts';
 import { openTaskFromReminder } from '../utils/openTask.ts';
-import { REQUEST_PARAMS, applyReminderAction, isReminderAction, parseReminderRequest, reminderButtons, type ReminderRequest } from '../utils/reminderActions.ts';
+import { REQUEST_PARAMS, applyAddressRequest, applyReminderAction, isReminderAction, parseReminderRequest, reminderButtons, type ReminderRequest } from '../utils/reminderActions.ts';
 
 /** What the address asked for when the page was opened (undefined = not looked at yet, null = nothing) */
 let pendingRequest: ReminderRequest | null | undefined;
@@ -76,7 +76,7 @@ export function useReminders(): void {
             if (used) return; // one answer per reminder: a quick second tap must not snooze it and then complete it
             used = true;
             if (toastId) useToastStore.getState().removeToast(toastId); // it has done its job
-            applyReminderAction(action, ids, Date.now());
+            applyReminderAction(action, ids, Date.now(), message.times);
           }),
         });
         toastId = useToastStore.getState().toasts.at(-1)?.id ?? null;
@@ -119,26 +119,34 @@ export function useReminders(): void {
     window.addEventListener('online', onWake);
     window.addEventListener('pageshow', onWake);
 
-    // A click on a notification (or one of its buttons) while the app is open
+    // A click on a notification (or one of its buttons) while the app is open. A button press is answered on the port
+    // the service worker sent, so it knows the app took it (otherwise it opens the app with the press in the address).
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: unknown; taskId?: unknown; action?: unknown; at?: unknown } | null;
+      const data = event.data as { type?: unknown; taskId?: unknown; action?: unknown; at?: unknown; time?: unknown } | null;
       if (!data || typeof data.taskId !== 'string') return;
       if (data.type === 'open-task') openTaskFromReminder(data.taskId);
-      else if (data.type === 'reminder-action' && isReminderAction(data.action)) applyReminderAction(data.action, [data.taskId], data.at);
+      else if (data.type === 'reminder-action' && isReminderAction(data.action)) {
+        applyReminderAction(data.action, [data.taskId], data.at, typeof data.time === 'number' ? { [data.taskId]: data.time } : undefined);
+        event.ports[0]?.postMessage('applied');
+      }
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
 
     // A click on a notification (or one of its buttons) while the app was closed. The request waits in `pendingRequest`
     // until it has really been carried out, so an effect that runs twice (React in development) or is cancelled can't
-    // lose it after the address is cleaned, and taking it out before acting means it runs once.
+    // lose it after the address is cleaned, and taking it out before acting means it runs once. Only Open waits (for the
+    // first view to be drawn); a snooze or the Done question runs at once, so a reload right after start can't lose it.
     if (pendingRequest === undefined) pendingRequest = takeRequestFromAddress();
     let opening = 0;
-    if (pendingRequest) {
-      opening = window.setTimeout(() => {
-        const request = pendingRequest;
+    const request = pendingRequest;
+    if (request) {
+      const run = () => {
+        if (pendingRequest !== request) return;
         pendingRequest = null;
-        if (request) applyReminderAction(request.action, [request.taskId], request.at);
-      }, 600);
+        applyAddressRequest(request);
+      };
+      if (request.action === 'open') opening = window.setTimeout(run, 600);
+      else run();
     }
 
     return () => {

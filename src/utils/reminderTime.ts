@@ -129,19 +129,29 @@ export function settleSnooze<T extends SnoozeFields>(before: SnoozeFields, after
  * The tasks as the delivery code wants them: each one's `reminder` is the worked-out time (a snooze, while one is set,
  * stands in for it) and `due` is the due moment, for the "due 15:00" line.
  */
+/**
+ * The time a task's reminder alerts: its snooze while one counts, otherwise its own reminder time. A snooze only counts
+ * for a reminder that still exists and is not later than the snooze, so one left behind by a path that did not drop it
+ * can never hold back a new reminder or bring back one that was removed.
+ */
+export function alertTime(task: Pick<Task, 'snoozedUntil' | 'reminder' | 'dueDate' | 'dueTime' | 'remindBefore'>): { time: Date | undefined; snoozed: boolean } {
+  const own = effectiveReminder(task);
+  const snooze = snoozeTime(task);
+  return snooze && own && own.getTime() <= snooze.getTime() ? { time: snooze, snoozed: true } : { time: own, snoozed: false };
+}
+
 export function toReminderTasks(tasks: readonly Task[]): ReminderTask[] {
   return tasks.map((task) => {
-    const own = effectiveReminder(task);
-    const snooze = snoozeTime(task);
+    const { time, snoozed } = alertTime(task);
     return {
       id: task.id,
       title: task.title,
       completed: task.completed,
-      // A snooze only counts for a reminder that still exists and is not later than the snooze. One left behind by a
-      // path that did not drop it can then never hold back a new reminder or bring back one that was removed.
-      reminder: snooze && own && own.getTime() <= snooze.getTime() ? snooze : own,
+      reminder: time,
       due: dueMoment(task)?.getTime(),
-      updatedAt: task.updatedAt,
+      // "Changed after its time, so no alert" is for a reminder SET in the past. A snooze is always set in the future, so
+      // an unrelated edit made after its time (while the app was in the background) must not swallow it.
+      updatedAt: snoozed ? undefined : task.updatedAt,
     };
   });
 }

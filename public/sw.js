@@ -53,6 +53,26 @@ async function putInCache(request, response) {
 
 /* The buttons a reminder notification can have (see notificationButtons in src/utils/reminderNotify.ts) */
 const REMINDER_BUTTONS = ['snooze-10', 'done'];
+/* How long an open window has to confirm it took a button press */
+const ACTION_REPLY_MS = 3000;
+
+/* Sends a button press to a window and resolves true once the app confirms it, false when it does not answer in time */
+function sendAction(target, message) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(false), ACTION_REPLY_MS);
+    channel.port1.onmessage = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    try {
+      target.postMessage(message, [channel.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(false);
+    }
+  });
+}
 
 /*
  * A click on a reminder notification: bring the app to the front and tell it which task to open. If the app is not
@@ -67,13 +87,18 @@ const REMINDER_BUTTONS = ['snooze-10', 'done'];
  * - A window that can't be focused or a message that can't be sent falls back to opening a new window.
  * - A notification without a task (the "N reminders" summary) just brings the app forward.
  * - An unknown button name is treated as a plain click (open the task), never passed on as an action.
- * - The click time travels with the action, so the app gives the same snooze end however late the message arrives.
+ * - The click time travels with the action, so the app gives the same snooze end however late the message arrives,
+ *   and so does the reminder time it was for, so a press on a reminder changed meanwhile is not applied.
+ * - A window that is still loading (or a page that does not answer) would drop the message: the app answers on a
+ *   port, and without an answer within ACTION_REPLY_MS the app is opened with the press in the address instead. A
+ *   press that arrives both ways gives the same result (the same snooze end; Done finds the task already done).
  */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data;
   const taskId = data && typeof data.taskId === 'string' ? data.taskId : null;
   const action = taskId && REMINDER_BUTTONS.includes(event.action) ? event.action : null;
+  const time = data && typeof data.time === 'number' && Number.isFinite(data.time) ? data.time : null;
   const at = Date.now();
 
   event.waitUntil((async () => {
@@ -82,8 +107,8 @@ self.addEventListener('notificationclick', (event) => {
       const target = windows.find((client) => 'focus' in client);
       if (target) {
         if (action) {
-          target.postMessage({ type: 'reminder-action', action, taskId, at });
-          return;
+          if (await sendAction(target, { type: 'reminder-action', action, taskId, at, time })) return;
+          throw new Error('The app did not take the button press'); // open it with the press in the address below
         }
         await target.focus();
         if (taskId) target.postMessage({ type: 'open-task', taskId });
@@ -96,7 +121,8 @@ self.addEventListener('notificationclick', (event) => {
       await self.clients.openWindow('./');
       return;
     }
-    const query = '?task=' + encodeURIComponent(taskId) + (action ? '&do=' + action + '&at=' + at : '');
+    const query = '?task=' + encodeURIComponent(taskId)
+      + (action ? '&do=' + action + '&at=' + at + (time !== null ? '&for=' + Math.trunc(time) : '') : '');
     await self.clients.openWindow('./' + query);
   })());
 });

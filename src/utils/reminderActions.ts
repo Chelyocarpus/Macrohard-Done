@@ -82,29 +82,74 @@ export interface ReminderRequest {
   action: ReminderAction;
   /** When the button was pressed (ms), when the address says so */
   at?: number;
+  /** The reminder time (ms) the notification was for, when the address says so */
+  time?: number;
 }
 
-/** The address parts a clicked notification uses (public/sw.js writes them): the task, the button, the click time */
-export const REQUEST_PARAMS = ['task', 'do', 'at'] as const;
+/**
+ * The address parts a clicked notification uses (public/sw.js writes them): the task, the button, the click time and
+ * the reminder time it was for
+ */
+export const REQUEST_PARAMS = ['task', 'do', 'at', 'for'] as const;
+
+const digits = (value: string | null): number | undefined => (value !== null && /^\d{1,16}$/.test(value) ? Number(value) : undefined);
 
 /**
  * Reads a clicked notification's request from an address, or null when it names no task. The address can come from
  * anywhere (a link someone sends, a bookmark), so every part is checked:
  * - The task id is cut to 200 characters; an id that matches no task is reported by the action as gone.
  * - An unknown or missing `do` means "open the task", the one thing a notification click always meant.
- * - `at` counts only as plain digits; anything else is ignored, and clickTime() still refuses one in the future or
- *   more than a few minutes old, so a crafted time can't push a snooze far away.
+ * - `at` and `for` count only as plain digits; anything else is ignored. clickTime() still refuses an `at` in the
+ *   future or more than a few minutes old, so a crafted time can't push a snooze far away.
+ * - Done from an address is never carried out on its own: see applyAddressRequest.
  */
 export function parseReminderRequest(params: URLSearchParams): ReminderRequest | null {
   const taskId = params.get('task');
   if (!taskId) return null;
   const action = params.get('do');
-  const at = params.get('at');
+  const at = digits(params.get('at'));
+  const time = digits(params.get('for'));
   return {
     taskId: taskId.slice(0, 200),
     action: isReminderAction(action) ? action : 'open',
-    ...(at !== null && /^\d{1,16}$/.test(at) ? { at: Number(at) } : {}),
+    ...(at !== undefined ? { at } : {}),
+    ...(time !== undefined ? { time } : {}),
   };
+}
+
+/**
+ * Carries out a request that arrived in the address (a notification button pressed while the app was closed).
+ *
+ * Robustness / pitfalls guarded against:
+ * - A link anyone can type or send: Done is not carried out from the address, it is asked first ("Mark as done?" with
+ *   a Done button), so opening a crafted link can't complete a task. Snooze only delays an alert the person already
+ *   got, and Open only shows the task, so those run straight away.
+ * - The task is gone: the usual "not here any more" message, from applyReminderAction.
+ */
+export function applyAddressRequest(request: ReminderRequest): ActionOutcome {
+  const times = request.time !== undefined ? { [request.taskId]: request.time } : undefined;
+  if (request.action !== 'done') return applyReminderAction(request.action, [request.taskId], request.at, times);
+
+  const task = useTaskStore.getState().tasks.find((item) => item.id === request.taskId);
+  if (!task || task.completed) return applyReminderAction('done', [request.taskId]); // says it is gone or already done
+  const toasts = useToastStore.getState();
+  let toastId: string | null = null;
+  toasts.addToast({
+    title: 'Mark as done?',
+    description: `"${task.title.trim() || 'Untitled task'}"`,
+    variant: 'info',
+    icon: 'alarm',
+    duration: 0,
+    action: {
+      label: 'Done',
+      onClick: () => {
+        if (toastId) useToastStore.getState().removeToast(toastId);
+        applyReminderAction('done', [request.taskId]);
+      },
+    },
+  });
+  toastId = useToastStore.getState().toasts.at(-1)?.id ?? null;
+  return { kind: 'asked' };
 }
 
 export type ActionOutcome =
@@ -112,6 +157,7 @@ export type ActionOutcome =
   | { kind: 'done' }
   | { kind: 'already-done' }
   | { kind: 'opened' }
+  | { kind: 'asked' }
   | { kind: 'missing' }
   | { kind: 'nothing' };
 
@@ -130,8 +176,10 @@ const plural = (count: number) => `${count} reminder${count === 1 ? '' : 's'}`;
  * - Done and Open act on one task only; a summary passes several ids and only its snooze buttons are offered, so a
  *   stray Done can't complete a whole group.
  * - A snooze that could not be set (a time not in the future) is reported, not claimed.
+ * - `times` (the reminder time each message was for) makes a late tap on a reminder that was changed meanwhile, even
+ *   to another past time, report "Reminder changed" instead of snoozing the new one.
  */
-export function applyReminderAction(action: ReminderAction, taskIds: readonly string[], at?: unknown): ActionOutcome {
+export function applyReminderAction(action: ReminderAction, taskIds: readonly string[], at?: unknown, times?: Readonly<Record<string, unknown>>): ActionOutcome {
   const ids = Array.from(new Set(taskIds.filter((id) => typeof id === 'string' && id !== '')));
   const toasts = useToastStore.getState();
   if (ids.length === 0) return { kind: 'nothing' };
@@ -139,7 +187,7 @@ export function applyReminderAction(action: ReminderAction, taskIds: readonly st
   if (isSnoozeAction(action)) {
     const now = Date.now();
     const until = snoozeEnd(action, new Date(clickTime(at, now)));
-    const result = useTaskStore.getState().snoozeTasks(ids, until);
+    const result = useTaskStore.getState().snoozeTasks(ids, until, times);
     const when = untilWords(until, new Date(now));
     if (result.snoozed > 0) {
       const skipped = result.alreadyDone + result.missing + result.changed;

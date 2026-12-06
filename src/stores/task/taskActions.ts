@@ -3,14 +3,15 @@ import { formatShortDate } from '../../utils/dateUtils.ts';
 import type { Task } from '../../types/index.ts';
 import { generateId } from '../../utils/storage.ts';
 import { describeAddedTask } from '../../utils/addedTask.ts';
-import { effectiveReminder, normalizeDueTime, normalizeRemindBefore, settleSnooze } from '../../utils/reminderTime.ts';
+import { alertTime, effectiveReminder, normalizeDueTime, normalizeRemindBefore, settleSnooze } from '../../utils/reminderTime.ts';
+import { MAX_TASKS } from '../../utils/backup.ts';
 import { useToastStore } from '../toastStore.ts';
 import { computeNextDueDate, normalizeInterval } from '../../utils/repeat.ts';
 import { buildNextOccurrence, deduplicateCategoryIds, normalizeRepeat, toDayKey, rollOverMyDay } from './helpers.ts';
 import type { NewTaskOptions, StoreContext, TaskStore } from './types.ts';
 
 /** Task actions: adding, changing, completing, pinning and ordering tasks and their steps, and the daily My Day and repeat passes. */
-export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addTask' | 'updateTask' | 'deleteTask' | 'toggleTask' | 'toggleImportant' | 'toggleMyDay' | 'togglePin' | 'toggleGlobalPin' | 'addSubTask' | 'toggleSubTask' | 'deleteSubTask' | 'moveSubTask' | 'processRepeatingTasks' | 'rolloverMyDay' | 'reorderTasks' | 'snoozeTasks'> => ({
+export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreContext): Pick<TaskStore, 'addTask' | 'updateTask' | 'deleteTask' | 'toggleTask' | 'toggleImportant' | 'toggleMyDay' | 'togglePin' | 'toggleGlobalPin' | 'addSubTask' | 'toggleSubTask' | 'deleteSubTask' | 'moveSubTask' | 'processRepeatingTasks' | 'rolloverMyDay' | 'reorderTasks' | 'snoozeTasks'> => ({
   /**
    * Adds a task. Returns true when it was created.
    *
@@ -530,13 +531,17 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
    *   the caller can say why it was not snoozed.
    * - A reminder removed, or moved to a later time, since it came (a late tap on a message still on screen): left
    *   alone and counted as `changed`. Snoozing it would bring back a reminder the person took away, or hold back the
-   *   new one until the snooze ends.
-   * - Duplicate ids count once, and the list is capped at MAX_SNOOZE_IDS so a damaged message can't stall the app.
+   *   new one until the snooze ends. With `expected` (the reminder time each message was for), any other change, also
+   *   to another time that has passed, counts as `changed` too: only the reminder the person saw is snoozed.
+   * - Saved at once, not after the usual short wait: the reminder is already marked as delivered, so a snooze lost to a
+   *   crashed tab would mean no alert at all.
+   * - Duplicate ids count once. The list is capped at MAX_SNOOZE_IDS, the most tasks the app holds, so a damaged
+   *   message can't stall it and a real "snooze all" is never cut short.
    * - All tasks change in one `set`, so a save can't leave half of a "snooze all" done.
    * - The snoozed time stays after "last changed" (it is later than now), so the reminder rule that hides reminders
    *   older than the last edit can't swallow it.
    */
-  snoozeTasks: (ids: readonly string[], until: Date) => {
+  snoozeTasks: (ids: readonly string[], until: Date, expected?: Readonly<Record<string, unknown>>) => {
     const result = { snoozed: 0, alreadyDone: 0, missing: 0, changed: 0 };
     const time = until instanceof Date ? until.getTime() : NaN;
     const now = new Date();
@@ -550,6 +555,7 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
       if (!task) result.missing++;
       else if (task.completed) result.alreadyDone++;
       else if ((effectiveReminder(task)?.getTime() ?? Infinity) > now.getTime()) result.changed++; // no reminder, or not come yet
+      else if (typeof expected?.[id] === 'number' && alertTime(task).time?.getTime() !== expected[id]) result.changed++; // not the one shown
       else {
         result.snoozed++;
         if (task.snoozedUntil?.getTime() !== time) write.add(id);
@@ -561,9 +567,10 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
       tasks: state.tasks.map((task) => (write.has(task.id) ? { ...task, snoozedUntil: new Date(time), updatedAt: now } : task)),
     }));
     saveState();
+    flushWrites();
     return result;
   },
 });
 
-/** The most tasks one snooze can change (a "snooze all" covers what came due together, never thousands) */
-export const MAX_SNOOZE_IDS = 500;
+/** The most tasks one snooze can change: as many as the app can hold, so "snooze all" is never cut short */
+export const MAX_SNOOZE_IDS = MAX_TASKS;

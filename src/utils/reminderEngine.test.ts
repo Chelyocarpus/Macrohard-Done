@@ -294,6 +294,11 @@ describe('the time in a reminder message', () => {
     const items = ['a', 'b', 'c', 'd'].map((id, index) => ({ taskId: id, title: id, time: at + index }));
     expect(summaryMessage(items).taskIds).toEqual(['a', 'b', 'c', 'd']);
     expect(summaryMessage(items).taskId).toBeUndefined();
+    expect(summaryMessage(items).times).toEqual({ a: at, b: at + 1, c: at + 2, d: at + 3 });
+  });
+
+  it('a single message carries the reminder time it is for, so a late snooze can tell it changed', () => {
+    expect(messageFor(item, at).times).toEqual({ a: at });
   });
 });
 

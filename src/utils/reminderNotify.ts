@@ -73,7 +73,8 @@ export async function showSystemNotification(message: ReminderMessage): Promise<
     icon: iconUrl(),
     badge: iconUrl(),
     lang: 'en',
-    data: { taskId: message.taskId ?? null },
+    // The reminder time travels with a button press, so a late press on a reminder changed meanwhile is not applied
+    data: { taskId: message.taskId ?? null, time: message.taskId ? (message.times?.[message.taskId] ?? null) : null },
   };
 
   if ('serviceWorker' in navigator) {

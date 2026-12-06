@@ -124,6 +124,41 @@ describe('snoozing reminders', () => {
       expect(current.reminder).toEqual(snooze);
     });
 
+    it('with the reminder time a message was for, leaves a reminder changed to another past time alone', async () => {
+      const { s, add, get } = await setup();
+      const shown = add({ reminder: day(0, 9) });
+      s().updateTask(shown.id, { reminder: day(0, 8) }); // edited to another time that has also passed
+      const until = new Date(NOW.getTime() + 10 * MIN);
+      expect(s().snoozeTasks([shown.id], until, { [shown.id]: day(0, 9).getTime() })).toMatchObject({ snoozed: 0, changed: 1 });
+      expect(get(shown.id)!.snoozedUntil).toBeUndefined();
+      // The one shown is still there: snoozed as usual
+      const same = add({ reminder: day(0, 9) }, 'Same');
+      expect(s().snoozeTasks([same.id], until, { [same.id]: day(0, 9).getTime() })).toMatchObject({ snoozed: 1 });
+      // A snoozed reminder shown again (at its snooze time) can be snoozed again
+      vi.setSystemTime(until.getTime() + MIN);
+      const again = new Date(until.getTime() + 11 * MIN);
+      expect(s().snoozeTasks([same.id], again, { [same.id]: until.getTime() })).toMatchObject({ snoozed: 1 });
+      expect(get(same.id)!.snoozedUntil).toEqual(again);
+    });
+
+    it('is saved at once, without waiting for the usual delayed save', async () => {
+      const { s, add } = await setup();
+      const t = add({ reminder: day(0, 9) });
+      await vi.advanceTimersByTimeAsync(5000); // the add is saved
+      const until = new Date(NOW.getTime() + 5000 + 10 * MIN);
+      s().snoozeTasks([t.id], until); // no timers advanced after this: only an immediate write can have saved it
+      const { STORAGE_KEY } = await import('../../utils/storage.ts');
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as { tasks?: { id: string; snoozedUntil?: string }[] };
+      expect(saved.tasks?.find((task) => task.id === t.id)?.snoozedUntil).toBe(until.toISOString());
+    });
+
+    it('can cover as many tasks as the app holds', async () => {
+      await setup();
+      const { MAX_SNOOZE_IDS } = await import('./taskActions.ts');
+      const { MAX_TASKS } = await import('../../utils/backup.ts');
+      expect(MAX_SNOOZE_IDS).toBe(MAX_TASKS);
+    });
+
     it('leaves completed and deleted tasks alone and counts them', async () => {
       const { s, add, get } = await setup();
       const done = add({ reminder: day(0, 9) }, 'Done one');
@@ -209,6 +244,20 @@ describe('snoozing reminders', () => {
       const next = s().tasks.find((task) => task.id !== t.id)!;
       expect(next).toBeDefined();
       expect(next.snoozedUntil).toBeUndefined();
+    });
+  });
+
+  describe('a snooze whose time passed while the app was in the background', () => {
+    it('still alerts after an unrelated edit made after its time', async () => {
+      const { s, add } = await setup();
+      const t = add({ reminder: new Date(NOW.getTime() - MIN) });
+      const until = new Date(NOW.getTime() + 10 * MIN);
+      s().snoozeTasks([t.id], until);
+      const ledger = { [t.id]: NOW.getTime() - MIN }; // the original was delivered
+      vi.setSystemTime(until.getTime() + 5 * MIN); // the snooze came due while nothing could show it
+      s().updateTask(t.id, { title: 'Renamed later' });
+      const due = dueReminders(toReminderTasks(s().tasks), ledger, until.getTime() + 6 * MIN, 0);
+      expect(due.map((item) => item.time)).toEqual([until.getTime()]);
     });
   });
 
@@ -347,12 +396,19 @@ describe('snoozing reminders', () => {
       expect(actions.snoozeEnd('snooze-tomorrow', new Date(2026, 10, 25, 23, 59))).toEqual(new Date(2026, 10, 26, 9, 0));
     });
 
-    it('tomorrow 9:00 stays 9:00 local time across a change of the clocks', async () => {
+    it('tomorrow 9:00 stays 9:00 local time across a change of the clocks (Europe/Berlin)', async () => {
       const { actions } = await setup();
-      for (const from of [new Date(2026, 2, 28, 20, 0), new Date(2026, 9, 24, 20, 0), new Date(2026, 2, 7, 20, 0), new Date(2026, 9, 31, 20, 0)]) {
-        const end = actions.snoozeEnd('snooze-tomorrow', from);
-        expect(end).toEqual(new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1, 9, 0));
-        expect([end.getHours(), end.getMinutes()]).toEqual([9, 0]);
+      vi.stubEnv('TZ', 'Europe/Berlin'); // a zone with clock changes, so the test means the same on any machine
+      try {
+        // The nights the clocks go forward (29 March 2026) and back (25 October 2026), from the evening before
+        for (const [from, hoursAhead] of [[new Date(2026, 2, 28, 20, 0), 12], [new Date(2026, 9, 24, 20, 0), 14]] as const) {
+          expect(from.getTimezoneOffset()).not.toBe(new Date(from.getTime() + 24 * 60 * MIN).getTimezoneOffset()); // the zone really switched
+          const end = actions.snoozeEnd('snooze-tomorrow', from);
+          expect([end.getDate(), end.getHours(), end.getMinutes()]).toEqual([from.getDate() + 1, 9, 0]);
+          expect((end.getTime() - from.getTime()) / (60 * MIN)).toBe(hoursAhead); // 13 hours by the clock, 12 or 14 in real time
+        }
+      } finally {
+        vi.unstubAllEnvs();
       }
     });
 
@@ -412,6 +468,32 @@ describe('snoozing reminders', () => {
       }
     });
 
+    it('reads the reminder time the notification was for', async () => {
+      expect(await parse('task=abc&do=snooze-10&at=5&for=1796514900000')).toEqual({ taskId: 'abc', action: 'snooze-10', at: 5, time: 1796514900000 });
+      expect(await parse('task=abc&do=snooze-10&for=soon')).toEqual({ taskId: 'abc', action: 'snooze-10' });
+    });
+
+    it('never completes a task from a link: Done is asked first', async () => {
+      const { add, actions, get, lastToast } = await setup();
+      const t = add({ reminder: day(0, 9) });
+      expect(actions.applyAddressRequest({ taskId: t.id, action: 'done' })).toEqual({ kind: 'asked' });
+      expect(get(t.id)!.completed).toBe(false);
+      const question = lastToast()!;
+      expect(question).toMatchObject({ title: 'Mark as done?', description: '"Ship invoice"' });
+      question.action!.onClick();
+      expect(get(t.id)!.completed).toBe(true);
+    });
+
+    it('runs a snooze from the address, and leaves a reminder changed since the notification alone', async () => {
+      const { s, add, actions, get } = await setup();
+      const t = add({ reminder: day(0, 9) });
+      expect(actions.applyAddressRequest({ taskId: t.id, action: 'snooze-10', at: NOW.getTime(), time: day(0, 9).getTime() })).toMatchObject({ snoozed: 1 });
+      expect(get(t.id)!.snoozedUntil).toEqual(new Date(NOW.getTime() + 10 * MIN));
+      const u = add({ reminder: day(0, 9) }, 'Other');
+      s().updateTask(u.id, { reminder: day(0, 8) });
+      expect(actions.applyAddressRequest({ taskId: u.id, action: 'snooze-10', time: day(0, 9).getTime() })).toMatchObject({ snoozed: 0, changed: 1 });
+    });
+
     it('needs a task, and cuts a very long id', async () => {
       expect(await parse('do=done')).toBeNull();
       expect(await parse('task=&do=done')).toBeNull();
@@ -457,7 +539,9 @@ describe('snoozing reminders', () => {
       vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ showNotification: async (_title: string, options: NotificationOptions) => { viaWorker.push(options); } }) } });
       await showSystemNotification(message);
       expect(viaWorker[0].actions).toEqual([{ action: 'snooze-10', title: '10 min' }, { action: 'done', title: 'Done' }]);
-      expect(viaWorker[0].data).toEqual({ taskId: 'a' });
+      expect(viaWorker[0].data).toEqual({ taskId: 'a', time: null });
+      await showSystemNotification({ ...message, times: { a: 1796514900000 } });
+      expect(viaWorker[1].data).toEqual({ taskId: 'a', time: 1796514900000 });
     });
   });
 });
