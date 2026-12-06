@@ -237,6 +237,7 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
    * Robustness / pitfalls guarded against:
    * - Undo after the task was changed by hand (reopened, deleted): undo does nothing instead of
    *   flipping it back again.
+   * - Completing drops a snooze; Undo puts it back (unless the reminder moved meanwhile), like the bulk Undo does.
    * - Undo of a repeating task removes the occurrence that completing it created, but only while that
    *   one is still open, so a task you already finished is not thrown away.
    * - The next occurrence starts with all steps open, no My Day, and a reminder moved by the same
@@ -286,7 +287,8 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
       set((state) => ({
         tasks: state.tasks
           .filter((t) => !(spawnedId && t.id === spawnedId && !t.completed))
-          .map((t) => (t.id === id ? { ...t, completed: false, repeatSpawnedId: undefined, updatedAt: new Date() } : t)),
+          // A snooze it had comes back with it, as long as its reminder has not moved meanwhile (see settleSnooze)
+          .map((t) => (t.id === id ? settleSnooze(task, { ...t, completed: false, repeatSpawnedId: undefined, snoozedUntil: task.snoozedUntil, updatedAt: new Date() }) : t)),
       }));
       saveState();
     });
@@ -526,13 +528,16 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
    *   that time is counted but not written again, so the result is the same and its "last changed" stays put.
    * - A task completed or deleted since the reminder came: left alone and counted as `alreadyDone` or `missing`, so
    *   the caller can say why it was not snoozed.
+   * - A reminder removed, or moved to a later time, since it came (a late tap on a message still on screen): left
+   *   alone and counted as `changed`. Snoozing it would bring back a reminder the person took away, or hold back the
+   *   new one until the snooze ends.
    * - Duplicate ids count once, and the list is capped at MAX_SNOOZE_IDS so a damaged message can't stall the app.
    * - All tasks change in one `set`, so a save can't leave half of a "snooze all" done.
    * - The snoozed time stays after "last changed" (it is later than now), so the reminder rule that hides reminders
    *   older than the last edit can't swallow it.
    */
   snoozeTasks: (ids: readonly string[], until: Date) => {
-    const result = { snoozed: 0, alreadyDone: 0, missing: 0 };
+    const result = { snoozed: 0, alreadyDone: 0, missing: 0, changed: 0 };
     const time = until instanceof Date ? until.getTime() : NaN;
     const now = new Date();
     if (!Number.isFinite(time) || time <= now.getTime()) return result;
@@ -544,6 +549,7 @@ export const createTaskActions = ({ set, get, saveState }: StoreContext): Pick<T
       const task = byId.get(id);
       if (!task) result.missing++;
       else if (task.completed) result.alreadyDone++;
+      else if ((effectiveReminder(task)?.getTime() ?? Infinity) > now.getTime()) result.changed++; // no reminder, or not come yet
       else {
         result.snoozed++;
         if (task.snoozedUntil?.getTime() !== time) write.add(id);

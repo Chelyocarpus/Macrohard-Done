@@ -8,40 +8,23 @@ import { currentPermission, showSystemNotification } from '../utils/reminderNoti
 import { nextDelay } from '../utils/reminders.ts';
 import { toReminderTasks } from '../utils/reminderTime.ts';
 import { openTaskFromReminder } from '../utils/openTask.ts';
-import { applyReminderAction, isReminderAction, reminderButtons, type ReminderAction } from '../utils/reminderActions.ts';
-
-/**
- * The page opened by a clicked notification names its task like this, and a pressed notification button adds what it
- * asked for and when (`&do=snooze-10&at=...`). The address is cleaned straight away.
- */
-const TASK_PARAM = 'task';
-const ACTION_PARAM = 'do';
-const AT_PARAM = 'at';
-
-interface AddressRequest {
-  taskId: string;
-  action: ReminderAction;
-  at?: number;
-}
+import { REQUEST_PARAMS, applyReminderAction, isReminderAction, parseReminderRequest, reminderButtons, type ReminderRequest } from '../utils/reminderActions.ts';
 
 /** What the address asked for when the page was opened (undefined = not looked at yet, null = nothing) */
-let pendingRequest: AddressRequest | null | undefined;
+let pendingRequest: ReminderRequest | null | undefined;
 
 /**
- * Reads `?task=` (and `do`, `at`) from the address once and removes them, so a reload or a bookmark doesn't repeat it.
- * An unknown `do` falls back to opening the task, the one thing a notification click always meant.
+ * Reads what a clicked notification put in the address (`?task=`, and for one of its buttons `&do=...&at=...`) once,
+ * and removes it straight away, so a reload or a bookmark doesn't repeat it. See parseReminderRequest for the checks.
  */
-function takeRequestFromAddress(): AddressRequest | null {
+function takeRequestFromAddress(): ReminderRequest | null {
   try {
     const url = new URL(window.location.href);
-    const taskId = url.searchParams.get(TASK_PARAM);
-    const action = url.searchParams.get(ACTION_PARAM);
-    const at = Number(url.searchParams.get(AT_PARAM));
-    if (!taskId && !action) return null;
-    for (const name of [TASK_PARAM, ACTION_PARAM, AT_PARAM]) url.searchParams.delete(name);
+    if (!REQUEST_PARAMS.some((name) => url.searchParams.has(name))) return null;
+    const request = parseReminderRequest(url.searchParams);
+    for (const name of REQUEST_PARAMS) url.searchParams.delete(name);
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    if (!taskId) return null;
-    return { taskId: taskId.slice(0, 200), action: isReminderAction(action) ? action : 'open', at: Number.isFinite(at) ? at : undefined };
+    return request;
   } catch {
     return null; // an address we can't read: nothing to do
   }

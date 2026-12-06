@@ -130,14 +130,20 @@ export function settleSnooze<T extends SnoozeFields>(before: SnoozeFields, after
  * stands in for it) and `due` is the due moment, for the "due 15:00" line.
  */
 export function toReminderTasks(tasks: readonly Task[]): ReminderTask[] {
-  return tasks.map((task) => ({
-    id: task.id,
-    title: task.title,
-    completed: task.completed,
-    reminder: snoozeTime(task) ?? effectiveReminder(task),
-    due: dueMoment(task)?.getTime(),
-    updatedAt: task.updatedAt,
-  }));
+  return tasks.map((task) => {
+    const own = effectiveReminder(task);
+    const snooze = snoozeTime(task);
+    return {
+      id: task.id,
+      title: task.title,
+      completed: task.completed,
+      // A snooze only counts for a reminder that still exists and is not later than the snooze. One left behind by a
+      // path that did not drop it can then never hold back a new reminder or bring back one that was removed.
+      reminder: snooze && own && own.getTime() <= snooze.getTime() ? snooze : own,
+      due: dueMoment(task)?.getTime(),
+      updatedAt: task.updatedAt,
+    };
+  });
 }
 
 /**

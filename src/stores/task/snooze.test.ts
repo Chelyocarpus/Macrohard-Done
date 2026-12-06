@@ -52,7 +52,7 @@ describe('snoozing reminders', () => {
       const { s, add, get } = await setup();
       const t = add({ reminder: new Date(NOW.getTime() - MIN) });
       const until = new Date(NOW.getTime() + 10 * MIN);
-      expect(s().snoozeTasks([t.id], until)).toEqual({ snoozed: 1, alreadyDone: 0, missing: 0 });
+      expect(s().snoozeTasks([t.id], until)).toEqual({ snoozed: 1, alreadyDone: 0, missing: 0, changed: 0 });
       expect(get(t.id)!.snoozedUntil).toEqual(until);
       expect(get(t.id)!.reminder).toEqual(t.reminder);
       expect(toReminderTasks(s().tasks)[0].reminder).toEqual(until);
@@ -93,8 +93,35 @@ describe('snoozing reminders', () => {
       s().snoozeTasks([t.id], until);
       const first = get(t.id)!;
       vi.setSystemTime(NOW.getTime() + 2000);
-      expect(s().snoozeTasks([t.id, t.id], until)).toEqual({ snoozed: 1, alreadyDone: 0, missing: 0 });
+      expect(s().snoozeTasks([t.id, t.id], until)).toEqual({ snoozed: 1, alreadyDone: 0, missing: 0, changed: 0 });
       expect(get(t.id)).toBe(first); // the same object: not written again, "last changed" kept
+    });
+
+    it('leaves a task alone whose reminder was removed or moved later since it came (a late tap)', async () => {
+      const { s, add, get } = await setup();
+      const removed = add({ reminder: day(0, 9) }, 'Removed');
+      const moved = add({ reminder: day(0, 9) }, 'Moved');
+      const kept = add({ reminder: day(0, 9) }, 'Kept');
+      s().updateTask(removed.id, { reminder: undefined });
+      s().updateTask(moved.id, { reminder: day(0, 18) });
+      const until = new Date(NOW.getTime() + 10 * MIN);
+      expect(s().snoozeTasks([removed.id, moved.id, kept.id], until)).toEqual({ snoozed: 1, alreadyDone: 0, missing: 0, changed: 2 });
+      expect(get(removed.id)!.snoozedUntil).toBeUndefined();
+      expect(get(moved.id)!.snoozedUntil).toBeUndefined();
+      // The moved one still alerts at its new time, not held back by a snooze
+      expect(toReminderTasks(s().tasks).find((t) => t.id === moved.id)!.reminder).toEqual(day(0, 18));
+    });
+
+    it('a snooze left behind never holds back a later reminder or brings back a removed one', async () => {
+      const { add } = await setup();
+      const t = add({ reminder: day(0, 9) });
+      const snooze = new Date(NOW.getTime() + 10 * MIN);
+      const [later] = toReminderTasks([{ ...t, reminder: day(0, 18), snoozedUntil: snooze }]);
+      expect(later.reminder).toEqual(day(0, 18));
+      const [removed] = toReminderTasks([{ ...t, reminder: undefined, snoozedUntil: snooze }]);
+      expect(removed.reminder).toBeUndefined();
+      const [current] = toReminderTasks([{ ...t, snoozedUntil: snooze }]);
+      expect(current.reminder).toEqual(snooze);
     });
 
     it('leaves completed and deleted tasks alone and counts them', async () => {
@@ -103,7 +130,7 @@ describe('snoozing reminders', () => {
       const open = add({ reminder: day(0, 9) }, 'Open one');
       s().toggleTask(done.id);
       const result = s().snoozeTasks([done.id, open.id, 'gone'], new Date(NOW.getTime() + 10 * MIN));
-      expect(result).toEqual({ snoozed: 1, alreadyDone: 1, missing: 1 });
+      expect(result).toEqual({ snoozed: 1, alreadyDone: 1, missing: 1, changed: 0 });
       expect(get(done.id)!.snoozedUntil).toBeUndefined();
       expect(get(done.id)!.completed).toBe(true);
     });
@@ -159,6 +186,17 @@ describe('snoozing reminders', () => {
       expect(get(t.id)!.snoozedUntil).toBeUndefined();
     });
 
+    it('comes back with Undo after completing, and alerts at its time', async () => {
+      const { s, t, get } = await snoozed({ reminder: new Date(NOW.getTime() - MIN) });
+      const { useToastStore } = await import('../toastStore.ts');
+      s().toggleTask(t.id);
+      expect(get(t.id)!.snoozedUntil).toBeUndefined();
+      expect(useToastStore.getState().undoLatest()).toBe(true);
+      expect(get(t.id)).toMatchObject({ completed: false, snoozedUntil: new Date(NOW.getTime() + 10 * MIN) });
+      const later = NOW.getTime() + 10 * MIN;
+      expect(dueReminders(toReminderTasks(s().tasks), { [t.id]: NOW.getTime() - MIN }, later, 0).map((d) => d.time)).toEqual([later]);
+    });
+
     it('goes when many tasks are completed at once', async () => {
       const { s, t, get } = await snoozed({ reminder: day(0, 9) });
       s().completeManyTasks([t.id], true);
@@ -209,6 +247,15 @@ describe('snoozing reminders', () => {
   });
 
   describe('applyReminderAction', () => {
+    it('a late tap on a reminder that was removed meanwhile changes nothing and says so', async () => {
+      const { s, add, actions, get, lastToast } = await setup();
+      const t = add({ reminder: day(0, 9) });
+      s().updateTask(t.id, { reminder: undefined });
+      expect(actions.applyReminderAction('snooze-10', [t.id])).toMatchObject({ snoozed: 0, changed: 1 });
+      expect(get(t.id)!.snoozedUntil).toBeUndefined();
+      expect(lastToast()).toMatchObject({ title: 'Reminder changed' });
+    });
+
     it('snoozes from the click time, so the same click applied twice (two tabs) gives one snooze', async () => {
       const { s, add, actions, get } = await setup();
       const t = add({ reminder: day(0, 9) });
@@ -269,7 +316,7 @@ describe('snoozing reminders', () => {
       actions.applyReminderAction('snooze-10', [a.id, b.id, c.id, 'gone'], NOW.getTime());
       expect(get(a.id)!.snoozedUntil).toEqual(new Date(NOW.getTime() + 10 * MIN));
       expect(get(b.id)!.snoozedUntil).toEqual(new Date(NOW.getTime() + 10 * MIN));
-      expect(lastToast()).toMatchObject({ title: `2 reminders snoozed until ${clock(10, 10)}`, description: '2 were already done or deleted.' });
+      expect(lastToast()).toMatchObject({ title: `2 reminders snoozed until ${clock(10, 10)}`, description: '2 were already done, deleted or changed.' });
     });
 
     it('Done with several ids (never offered for a summary) completes only the first', async () => {
@@ -343,6 +390,32 @@ describe('snoozing reminders', () => {
       expect(run).toHaveBeenLastCalledWith('snooze-60', ['a', 'b', 'c', 'd']);
 
       expect(actions.reminderButtons({ tag: 'x', title: 'Test', body: '' }, run)).toEqual([]);
+    });
+  });
+
+  describe('a request in the address (a notification clicked while the app was closed)', () => {
+    const parse = async (query: string) => (await setup()).actions.parseReminderRequest(new URLSearchParams(query));
+
+    it('reads the task, the button and the click time', async () => {
+      expect(await parse('task=abc&do=snooze-10&at=1796515242989')).toEqual({ taskId: 'abc', action: 'snooze-10', at: 1796515242989 });
+      expect(await parse('task=abc&do=done')).toEqual({ taskId: 'abc', action: 'done' });
+    });
+
+    it('opens the task for a plain click or an unknown button', async () => {
+      expect(await parse('task=abc')).toEqual({ taskId: 'abc', action: 'open' });
+      expect(await parse('task=abc&do=delete-all')).toEqual({ taskId: 'abc', action: 'open' });
+    });
+
+    it('ignores a click time that is not plain digits', async () => {
+      for (const at of ['', '-5', '1e20', '12.5', 'abc', '99999999999999999999']) {
+        expect(await parse(`task=abc&do=snooze-10&at=${encodeURIComponent(at)}`)).toEqual({ taskId: 'abc', action: 'snooze-10' });
+      }
+    });
+
+    it('needs a task, and cuts a very long id', async () => {
+      expect(await parse('do=done')).toBeNull();
+      expect(await parse('task=&do=done')).toBeNull();
+      expect((await parse(`task=${'x'.repeat(1000)}`))!.taskId).toHaveLength(200);
     });
   });
 

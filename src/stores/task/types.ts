@@ -56,8 +56,8 @@ export interface TaskStore extends AppState {
   rolloverMyDay: () => void;
   deleteTask: (id: string) => void;
   toggleTask: (id: string) => void;
-  /** Makes these tasks' reminders alert again at `until`. Says how many were snoozed, already done, or gone. */
-  snoozeTasks: (ids: readonly string[], until: Date) => { snoozed: number; alreadyDone: number; missing: number };
+  /** Makes these tasks' reminders alert again at `until`. Says how many were snoozed, already done, gone, or had their reminder changed. */
+  snoozeTasks: (ids: readonly string[], until: Date) => { snoozed: number; alreadyDone: number; missing: number; changed: number };
   toggleImportant: (id: string) => void;
   toggleMyDay: (id: string) => void;
   togglePin: (id: string) => void;

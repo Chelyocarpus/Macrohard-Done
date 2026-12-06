@@ -76,8 +76,39 @@ export function clickTime(at: unknown, now: number): number {
   return typeof at === 'number' && Number.isFinite(at) && at <= now && now - at <= MAX_CLICK_AGE_MS ? at : now;
 }
 
+/** What a clicked notification asks the app to do, read from the address it opened */
+export interface ReminderRequest {
+  taskId: string;
+  action: ReminderAction;
+  /** When the button was pressed (ms), when the address says so */
+  at?: number;
+}
+
+/** The address parts a clicked notification uses (public/sw.js writes them): the task, the button, the click time */
+export const REQUEST_PARAMS = ['task', 'do', 'at'] as const;
+
+/**
+ * Reads a clicked notification's request from an address, or null when it names no task. The address can come from
+ * anywhere (a link someone sends, a bookmark), so every part is checked:
+ * - The task id is cut to 200 characters; an id that matches no task is reported by the action as gone.
+ * - An unknown or missing `do` means "open the task", the one thing a notification click always meant.
+ * - `at` counts only as plain digits; anything else is ignored, and clickTime() still refuses one in the future or
+ *   more than a few minutes old, so a crafted time can't push a snooze far away.
+ */
+export function parseReminderRequest(params: URLSearchParams): ReminderRequest | null {
+  const taskId = params.get('task');
+  if (!taskId) return null;
+  const action = params.get('do');
+  const at = params.get('at');
+  return {
+    taskId: taskId.slice(0, 200),
+    action: isReminderAction(action) ? action : 'open',
+    ...(at !== null && /^\d{1,16}$/.test(at) ? { at: Number(at) } : {}),
+  };
+}
+
 export type ActionOutcome =
-  | { kind: 'snoozed'; until: Date; snoozed: number; alreadyDone: number; missing: number }
+  | { kind: 'snoozed'; until: Date; snoozed: number; alreadyDone: number; missing: number; changed: number }
   | { kind: 'done' }
   | { kind: 'already-done' }
   | { kind: 'opened' }
@@ -93,6 +124,7 @@ const plural = (count: number) => `${count} reminder${count === 1 ? '' : 's'}`;
  * - The task was completed since the reminder came: Done does nothing (it must never reopen it, so the task is
  *   completed, not toggled) and a snooze is not set; the message says it is already done.
  * - The task was deleted (or belongs to another profile): nothing changes and the message says it is gone.
+ * - The reminder was removed or moved since it came: it is not snoozed, and the message says so.
  * - The same click applied twice (two tabs, a repeated message): a snooze counts from the click time, so both give the
  *   same end and the store writes it once; Done finds the task already completed the second time.
  * - Done and Open act on one task only; a summary passes several ids and only its snooze buttons are offered, so a
@@ -110,18 +142,20 @@ export function applyReminderAction(action: ReminderAction, taskIds: readonly st
     const result = useTaskStore.getState().snoozeTasks(ids, until);
     const when = untilWords(until, new Date(now));
     if (result.snoozed > 0) {
-      const skipped = result.alreadyDone + result.missing;
+      const skipped = result.alreadyDone + result.missing + result.changed;
       if (ids.length === 1) {
         const title = useTaskStore.getState().tasks.find((task) => task.id === ids[0])?.title.trim() || 'Untitled task';
         toasts.showSuccess(`Snoozed until ${when}`, `"${title}" will remind you again then.`);
       } else {
         toasts.showSuccess(
           `${plural(result.snoozed)} snoozed until ${when}`,
-          skipped > 0 ? `${skipped} ${skipped === 1 ? 'was' : 'were'} already done or deleted.` : undefined,
+          skipped > 0 ? `${skipped} ${skipped === 1 ? 'was' : 'were'} already done, deleted or changed.` : undefined,
         );
       }
     } else if (result.alreadyDone > 0) {
       toasts.showInfo('Already done', ids.length === 1 ? 'This task is completed, so there is nothing to snooze.' : 'These tasks are completed or deleted, so there is nothing to snooze.');
+    } else if (result.changed > 0) {
+      toasts.showInfo('Reminder changed', ids.length === 1 ? 'Its reminder was changed or removed, so there is nothing to snooze.' : 'Their reminders were changed or removed, so there is nothing to snooze.');
     } else if (result.missing > 0) {
       toasts.showInfo('That task is not here any more', 'It may have been deleted or belong to another profile.');
     } else {
