@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - You can snooze a reminder. Its message now has **10 min**, **1 hour** and **Tomorrow 9:00**, plus **Done** and **Open**. A snooze leaves the reminder you set as it is. If you change the reminder or due time, or complete the task, the snooze goes away.
 - When several reminders arrive together, their shared message lets you snooze them all at once.
 - System notifications get **10 min** and **Done** buttons in browsers that show buttons, such as Chrome and Edge. Other browsers show the notification as before.
+- You can run your own copy without building it. Each release now comes with a zip of the finished app and a Docker image (`docker run -p 8080:80 ghcr.io/chelyocarpus/macrohard-done`). The README has Netlify and Vercel deploy buttons, and the README says how to set up Cloudflare Pages by hand.
+- In a copy that has no sync server set up, **Settings > Account** now asks for your Supabase project address and public key. It checks them, keeps them on this device only, and refuses a secret key. You no longer need to rebuild the app to use sync. **Use a different server** switches to another one after you sign out.
+- The sync database can also be set up with `supabase db push`.
 
 ### Changed
 - The app now limits which sites it can load code from and send data to (images from other websites in notes no longer load), and a new security page explains how to report a problem privately.

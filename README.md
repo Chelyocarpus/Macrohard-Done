@@ -76,7 +76,7 @@ Open Settings from the bottom of the sidebar:
 - **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and task rows (compact, comfortable, minimal).
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
-- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until then it says sync is not set up.
+- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, signs you straight in).
 - **Report a problem**: write what went wrong and send it anonymously (see [Bug reports](#bug-reports-optional)).
 - **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the newest entry of [CHANGELOG.md](CHANGELOG.md), with a link to the full list. The same window opens once by itself after an update. It does not open on the very first start, and it waits if another window is open.
 
@@ -124,7 +124,7 @@ Open the address `preview` prints (usually <http://localhost:4173>). After the f
 
 Success looks like the app opening in its own window, or from its own icon, without browser bars. Once it runs that way, the install section disappears from Settings.
 
-To publish it, upload the `dist` folder to any static host. Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. The message also has a **What's new** link, which lists the entries the new version adds, read from a `changelog.md` file that each build writes next to `version.json` (a copy of `CHANGELOG.md`). Serve both files without long-lived caching, or the message arrives late and the notes can be out of date. If `changelog.md` cannot be loaded, the window says so and links to the changelog on GitHub.
+To publish it, upload the `dist` folder to any static host (or use a ready-made build, see [Host it yourself](#host-it-yourself)). Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. The message also has a **What's new** link, which lists the entries the new version adds, read from a `changelog.md` file that each build writes next to `version.json` (a copy of `CHANGELOG.md`). Serve both files without long-lived caching, or the message arrives late and the notes can be out of date. If `changelog.md` cannot be loaded, the window says so and links to the changelog on GitHub.
 
 > [!IMPORTANT]
 > On GitHub Pages, publish the built `dist` folder, not the repository files. The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml) does this on every push to `main`. Turn it on once under **Settings > Pages > Build and deployment > Source** by choosing **GitHub Actions**. If Source is still "Deploy from a branch", the site serves `index.html` from the repository and the browser reports that it blocked `/src/main.tsx` because of its MIME type. To use cloud sync there, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as **Variables** under **Settings > Secrets and variables > Actions**.
@@ -133,6 +133,30 @@ To publish it, upload the `dist` folder to any static host. Each build includes 
 > The build uses relative paths and hash routes, so the same `dist` folder works at a domain root and in a subfolder (such as a GitHub Pages project site at `user.github.io/Macrohard-Done/`). Serve it over HTTP or HTTPS: browsers block the app's scripts when `dist/index.html` is opened straight from disk.
 >
 > Browser storage is per origin, not per folder. Two copies of the app on the same origin (for example at `/` and `/done/`) share the same tasks.
+
+## Host it yourself
+
+You don't need Node.js to run your own copy. Every release (a `v` tag) publishes a ready-made build with no server of its own. Sync is optional: to use it, enter your Supabase project under **Settings > Account** (see [Cloud sync](#cloud-sync-optional)).
+
+**Docker.** One line, then open <http://localhost:8080>:
+
+```powershell
+docker run -p 8080:80 ghcr.io/chelyocarpus/macrohard-done
+```
+
+The image is nginx serving the built app, for amd64 and arm64. Put it behind HTTPS: installing the app and offline use need it (`localhost` is exempt). To build it yourself, run `docker build -t macrohard-done .` in this folder.
+
+**Release zip.** Download `macrohard-done-<version>.zip` from the [Releases page](https://github.com/Chelyocarpus/Macrohard-Done/releases), unzip it and upload the contents to any static host. Serve `index.html`, `sw.js`, `version.json` and `changelog.md` without long-lived caching (see [Install and offline use](#install-and-offline-use)). Success looks like the app opening at your address with the Welcome card.
+
+**Deploy buttons.** These build the repository for you; no server is needed up front.
+
+[![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/Chelyocarpus/Macrohard-Done)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Chelyocarpus/Macrohard-Done)
+
+[`netlify.toml`](netlify.toml) and [`vercel.json`](vercel.json) hold the build settings. For Cloudflare Pages there is no deploy button (Cloudflare's button supports Workers only): connect the repository under **Workers & Pages > Create > Pages**, with build command `npm run build` and output folder `dist`.
+
+> [!NOTE]
+> Releases are cut by pushing a tag that matches the `version` in `package.json`, such as `v0.2.10`. [`.github/workflows/release.yml`](.github/workflows/release.yml) then builds the zip and the image.
 
 ## Use it from other apps
 
@@ -172,14 +196,19 @@ Any web page, message or QR code that knows the address of your app can open an 
 
 Sync is a proof of concept: one snapshot of each profile's data per account, stored in [Supabase](https://supabase.com) (the free tier is enough). Without it the app is fully local and nothing is sent anywhere.
 
-1. Create a Supabase project. In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql) once. It is safe to run again, and it upgrades older versions of the table in place.
+1. Create a Supabase project. Set up its database with either of these (both are safe to run again, and both upgrade older versions of the table in place):
+   - In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql).
+   - Or, with the [Supabase CLI](https://supabase.com/docs/guides/cli), run `supabase link --project-ref <your-ref>` and then `supabase db push`. This applies [`supabase/migrations`](supabase/migrations), which holds the same SQL (a test keeps the two identical).
 2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first.
-3. Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (**Project Settings > API**).
-4. Run `npm run dev`. The two values are read at build time, so when deploying set them in your host's build environment.
-5. Open **Settings > Account**, create an account and sign in. Success looks like "Up to date. Last synced ...", and a row for you in the `user_snapshots` table. Sign in on a second browser to see your data arrive.
+3. Tell the app which project to use. Either:
+   - **Enter it in the app.** Open **Settings > Account**, type the project address and the public anon key (**Project Settings > API**) and press **Connect**. The app checks them first, saves them on this device only and reloads. This works in any build that has no server built in, which includes the release zip, the Docker image and the default build.
+   - **Or build it in.** Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. A server built in always wins, it can't be changed in the app, and the page's network policy then allows only that server. When deploying, set both in your host's build environment.
+4. Open **Settings > Account**, create an account and sign in. Success looks like "Up to date. Last synced ...", and a row for you in the `user_snapshots` table. Sign in on a second browser to see your data arrive.
+
+To switch to another server, sign out and press **Use a different server** under the sign-in form. It only appears for a server entered in the app.
 
 > [!CAUTION]
-> Use the public `anon` key, never the `service_role` key. Values prefixed `VITE_` are built into the app, so anyone who loads it can read them.
+> Use the public `anon` key, never the `service_role` key. The app refuses a `service_role` or `sb_secret_` key typed into Settings. Values prefixed `VITE_` are built into the app, so anyone who loads it can read them.
 
 How it behaves:
 
@@ -202,7 +231,7 @@ Without a report service, the sheet still works: it offers **Copy report** and a
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what the app does and does not protect. In short: data stays on your device unless you turn on sync, and synced snapshots are not encrypted on the server. The production page sets a Content-Security-Policy that limits scripts to the app and Cloudflare Turnstile, and limits network calls to the app, your Supabase project and your report Worker.
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what the app does and does not protect. In short: data stays on your device unless you turn on sync, and synced snapshots are not encrypted on the server. The production page sets a Content-Security-Policy that limits scripts to the app and Cloudflare Turnstile, and limits network calls to the app, your Supabase project and your report Worker. A build with no server built in (the release zip, the Docker image) allows https addresses and localhost for network calls instead, so you can enter any server; scripts stay locked.
 
 ## Limitations
 
@@ -247,7 +276,8 @@ src/
   utils/        Pure helpers: dates, quick-add parsing, repeats, search, routes, hotkeys, backups, storage
   types/        Shared TypeScript types
 public/         Icons, web app manifest and the service worker (sw.js)
-supabase/       schema.sql for optional sync
+supabase/       schema.sql for optional sync (migrations/ holds the same SQL for `supabase db push`)
+docker/         nginx settings for the Docker image (see the Dockerfile in the root)
 worker/         The optional bug report Worker (Cloudflare), with its own tests and setup guide
 scripts/        generate-icons.mjs
 ```

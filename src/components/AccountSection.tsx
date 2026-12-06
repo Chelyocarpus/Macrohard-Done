@@ -4,6 +4,7 @@ import { formatDateTime } from '../utils/dateUtils.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { Button } from './ui/Button.tsx';
 import { Input } from './ui/Input.tsx';
+import { canChooseSyncServer, syncServerSource, syncServerUrl } from '../sync/supabaseRemote.ts';
 
 const MIN_PASSWORD = 8;
 
@@ -29,6 +30,7 @@ export function AccountSection() {
   const [formError, setFormError] = useState<string | null>(null);
 
   if (phase === 'off') {
+    if (canChooseSyncServer) return <ServerForm />;
     return (
       <p className="text-sm text-muted">
         Syncing between devices is not available in this app. Your tasks are saved on this device only.
@@ -72,6 +74,7 @@ export function AccountSection() {
           </button>
         </div>
         <p className="text-xs text-muted">Signing in uploads your tasks to your account, one profile at a time. Without an account everything stays on this device.</p>
+        {syncServerSource === 'device' && <ServerNote />}
       </form>
     );
   }
@@ -110,6 +113,46 @@ export function AccountSection() {
         <Button size="sm" variant="ghost" onClick={() => { void store.signOut(); }}>Sign out</Button>
       </div>
       <p className="text-xs text-muted">Signing out keeps the data on this device.</p>
+    </div>
+  );
+}
+
+/** Settings > Account when no sync server is set up yet: enter your own Supabase project (see README, "Cloud sync"). */
+function ServerForm() {
+  const authBusy = useSyncStore((s) => s.authBusy);
+  const [url, setUrl] = useState('');
+  const [key, setKey] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (authBusy) return;
+    setError(await useSyncStore.getState().chooseServer(url, key)); // on success the page reloads
+  };
+  return (
+    <form onSubmit={(event) => { void submit(event); }} className="max-w-sm space-y-3">
+      <p className="text-sm text-muted">
+        Your tasks are saved on this device only. To sync them between devices, enter your own Supabase project. Setup steps are in the README under &quot;Cloud sync&quot;.
+      </p>
+      <Input label="Project address" type="url" placeholder="https://abc.supabase.co" autoComplete="off" required value={url} onChange={(e) => setUrl(e.target.value)} />
+      <Input label="Public anon key" type="text" autoComplete="off" spellCheck={false} required value={key} onChange={(e) => setKey(e.target.value)} />
+      {error && <p role="alert" className="text-sm text-overdue">{error}</p>}
+      <Button type="submit" disabled={authBusy}>{authBusy ? 'Checking…' : 'Connect'}</Button>
+      <p className="text-xs text-muted">Use the public &quot;anon&quot; key, never the secret &quot;service_role&quot; key. Both values stay on this device.</p>
+    </form>
+  );
+}
+
+/** Which server a device-chosen setup uses, with a way to remove it (only offered while signed out) */
+function ServerNote() {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-1 text-xs text-muted">
+      <p>Server: {syncServerUrl}</p>
+      <button type="button" className="text-accent underline" onClick={() => { void useSyncStore.getState().forgetServer().then(setError); }}>
+        Use a different server
+      </button>
+      {error && <p role="alert" className="text-overdue">{error}</p>}
     </div>
   );
 }

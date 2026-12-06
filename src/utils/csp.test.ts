@@ -18,11 +18,16 @@ describe('safeOrigin', () => {
 });
 
 describe('buildCsp', () => {
-  it('allows only itself and Turnstile when nothing is configured', () => {
+  it('lets a build with no built-in server reach any https address, but keeps everything else locked', () => {
     const csp = buildCsp({});
     expect(csp).toContain("default-src 'none'");
-    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https: http://localhost:* http://127.0.0.1:*");
+    expect(csp).toContain("img-src 'self' data: blob:");
     expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+  });
+  it('keeps connect-src narrow when a server is built in, and when the built-in value is a typo', () => {
+    expect(buildCsp({ supabaseUrl: 'https://abc.supabase.co' })).not.toMatch(/connect-src[^;]*(https: |http:\/\/localhost)/);
+    expect(buildCsp({ supabaseUrl: 'htp://typo' })).not.toContain('https: ');
   });
   it('adds the configured Supabase and report origins to connect-src', () => {
     const csp = buildCsp({ supabaseUrl: 'https://abc.supabase.co', reportUrl: 'https://r.example.workers.dev/path' });

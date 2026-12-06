@@ -1,0 +1,19 @@
+# Keep local secrets and heavy folders out of the build: a stray .env.local would otherwise be baked into the image
+.git
+.github
+.claude
+.env*
+node_modules
+dist
+worker/node_modules
+tests
+test-results
+playwright-report
+.playwright-mcp
+.serena
+.remember
+.impeccable
+.vscode
+docs
+design
+*.log

@@ -10,6 +10,9 @@
  * - Only the origin (scheme, host, port) of an address is used, never its path or query, and a value containing `;`, a
  *   quote or whitespace can't add a directive: the origin comes from `new URL(...).origin`, not from the raw text.
  * - The policy is HTML-escaped before it goes into the meta tag, so an address that carries entity text (`&semi;`) can't add a directive.
+ * - A build WITHOUT a built-in Supabase address (release zip, Docker image, deploy buttons) allows `https:` and localhost in
+ *   connect-src, so a self-hoster can type their own server into Settings. A typo'd (non-empty but invalid) build value
+ *   does NOT widen the policy. Page scripts stay locked to the app, so this does not let injected code run.
  * - Nothing is allowed that the app does not use (images from other sites are blocked on purpose: a note can't call out to a tracking address): no `unsafe-eval`, no inline scripts, no other script hosts.
  *   `style-src` keeps `'unsafe-inline'` because React sets `style` attributes (colours, sizes); scripts stay locked.
  */
@@ -33,10 +36,16 @@ export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 export function buildCsp(options: { supabaseUrl?: string; reportUrl?: string }): string {
   // Turnstile is listed here as well: Cloudflare's setup guide asks for it in script-src, frame-src and connect-src
   const connect = ["'self'", TURNSTILE_ORIGIN];
-  for (const value of [options.supabaseUrl, options.reportUrl]) {
-    const origin = safeOrigin(value);
+  if (safeOrigin(options.supabaseUrl)) {
+    const origin = safeOrigin(options.supabaseUrl);
     if (origin && !connect.includes(origin)) connect.push(origin);
+  } else if (!options.supabaseUrl?.trim()) {
+    // No server built in: the person enters their own under Settings > Account, which can be any https address (or a
+    // local one), so the page must be allowed to reach it. Scripts, images and frames stay as locked as before.
+    connect.push('https:', 'http://localhost:*', 'http://127.0.0.1:*');
   }
+  const report = safeOrigin(options.reportUrl);
+  if (report && !connect.includes(report)) connect.push(report);
   const directives: Record<string, string[]> = {
     'default-src': ["'none'"],
     'script-src': ["'self'", TURNSTILE_ORIGIN],
