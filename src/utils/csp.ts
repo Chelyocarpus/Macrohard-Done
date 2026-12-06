@@ -10,9 +10,9 @@
  * - Only the origin (scheme, host, port) of an address is used, never its path or query, and a value containing `;`, a
  *   quote or whitespace can't add a directive: the origin comes from `new URL(...).origin`, not from the raw text.
  * - The policy is HTML-escaped before it goes into the meta tag, so an address that carries entity text (`&semi;`) can't add a directive.
- * - A build WITHOUT a built-in Supabase address (release zip, Docker image, deploy buttons) allows `https:` and localhost in
- *   connect-src, so a self-hoster can type their own server into Settings. A typo'd (non-empty but invalid) build value
- *   does NOT widen the policy. Page scripts stay locked to the app, so this does not let injected code run.
+ * - A build WITHOUT a built-in Supabase address AND key (release zip, Docker image, deploy buttons, or only one of the two
+ *   set) allows `https:` and localhost in connect-src, so a self-hoster can type their own server into Settings. A build
+ *   with both set stays narrow, even when the address is a typo. Page scripts stay locked to the app, so this does not let injected code run.
  * - Nothing is allowed that the app does not use (images from other sites are blocked on purpose: a note can't call out to a tracking address): no `unsafe-eval`, no inline scripts, no other script hosts.
  *   `style-src` keeps `'unsafe-inline'` because React sets `style` attributes (colours, sizes); scripts stay locked.
  */
@@ -33,17 +33,15 @@ export function safeOrigin(value: string | undefined): string | null {
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
 /** The policy text for a build. `supabaseUrl` and `reportUrl` are the optional VITE_ values. */
-export function buildCsp(options: { supabaseUrl?: string; reportUrl?: string }): string {
+export function buildCsp(options: { supabaseUrl?: string; supabaseKey?: string; reportUrl?: string }): string {
   // Turnstile is listed here as well: Cloudflare's setup guide asks for it in script-src, frame-src and connect-src
   const connect = ["'self'", TURNSTILE_ORIGIN];
-  if (safeOrigin(options.supabaseUrl)) {
-    const origin = safeOrigin(options.supabaseUrl);
-    if (origin && !connect.includes(origin)) connect.push(origin);
-  } else if (!options.supabaseUrl?.trim()) {
-    // No server built in: the person enters their own under Settings > Account, which can be any https address (or a
-    // local one), so the page must be allowed to reach it. Scripts, images and frames stay as locked as before.
-    connect.push('https:', 'http://localhost:*', 'http://127.0.0.1:*');
-  }
+  const builtInOrigin = safeOrigin(options.supabaseUrl);
+  if (builtInOrigin) connect.push(builtInOrigin);
+  // The same test as the app's (`canChooseSyncServer`): with the address AND the key built in, the server is fixed.
+  // Anything less lets the person enter their own under Settings > Account, which can be any https address (or a
+  // local one), so the page must be allowed to reach it. Scripts, images and frames stay as locked as before.
+  if (!(options.supabaseUrl?.trim() && options.supabaseKey?.trim())) connect.push('https:', 'http://localhost:*', 'http://127.0.0.1:*');
   const report = safeOrigin(options.reportUrl);
   if (report && !connect.includes(report)) connect.push(report);
   const directives: Record<string, string[]> = {
@@ -69,7 +67,7 @@ function escapeAttribute(text: string): string {
 }
 
 /** The meta tags to put into <head>: the policy, and a referrer policy that keeps addresses (task ids) out of other sites' logs */
-export function cspMetaTags(options: { supabaseUrl?: string; reportUrl?: string }): string {
+export function cspMetaTags(options: { supabaseUrl?: string; supabaseKey?: string; reportUrl?: string }): string {
   const policy = escapeAttribute(buildCsp(options));
   return `<meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="no-referrer" />`;
 }

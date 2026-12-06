@@ -138,8 +138,8 @@ export type ServerCheck = 'ok' | 'bad-key' | 'not-supabase' | 'unreachable';
  * Robustness / pitfalls guarded against:
  * - A hung server: the request is aborted after `timeoutMs`; the answer is `unreachable`, which means "could not tell",
  *   never "wrong".
- * - A wrong address that answers with something else (a web page, an error): reported as `not-supabase` unless it returns
- *   the JSON object Supabase's auth service returns.
+ * - A wrong address that answers with something else (a web page, an error, other JSON): reported as `not-supabase`
+ *   unless it returns the settings shape of Supabase's auth service (a JSON object with an `external` object).
  * - Only one request is made and nothing is retried.
  */
 export async function checkServer(config: ServerConfig, fetchFn: typeof fetch = fetch, timeoutMs = CHECK_TIMEOUT_MS): Promise<ServerCheck> {
@@ -153,8 +153,10 @@ export async function checkServer(config: ServerConfig, fetchFn: typeof fetch = 
     });
     if (response.status === 401 || response.status === 403) return 'bad-key';
     if (!response.ok) return 'not-supabase';
+    // Supabase's auth settings always list the sign-in providers under `external`; other JSON does not
     const body: unknown = await response.json();
-    return body && typeof body === 'object' && !Array.isArray(body) ? 'ok' : 'not-supabase';
+    const external = body && typeof body === 'object' ? (body as { external?: unknown }).external : undefined;
+    return external && typeof external === 'object' && !Array.isArray(external) ? 'ok' : 'not-supabase';
   } catch (error) {
     // Unparseable body means the address answered, but not like Supabase
     if (error instanceof SyntaxError) return 'not-supabase';

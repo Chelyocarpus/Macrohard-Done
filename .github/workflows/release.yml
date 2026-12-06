@@ -62,6 +62,8 @@ jobs:
           fi
 
   docker:
+    # Only after the zip job passed (tag matches package.json, tests pass), so a rejected tag never reaches the registry
+    needs: zip
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

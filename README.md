@@ -153,7 +153,10 @@ The image is nginx serving the built app, for amd64 and arm64. Put it behind HTT
 [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/Chelyocarpus/Macrohard-Done)
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Chelyocarpus/Macrohard-Done)
 
-[`netlify.toml`](netlify.toml) and [`vercel.json`](vercel.json) hold the build settings. For Cloudflare Pages there is no deploy button (Cloudflare's button supports Workers only): connect the repository under **Workers & Pages > Create > Pages**, with build command `npm run build` and output folder `dist`.
+[`netlify.toml`](netlify.toml) and [`vercel.json`](vercel.json) hold the build settings. For Cloudflare Pages there is no deploy button (Cloudflare's button supports Workers only): connect the repository under **Workers & Pages > Create > Pages**, with build command `npm run build` and output folder `dist`. The build includes a [`_headers`](public/_headers) file, which Cloudflare Pages and Netlify read to forbid framing the app.
+
+> [!NOTE]
+> GitHub makes a package private the first time it is pushed. After the first release, open the package under your profile's **Packages**, then **Package settings > Change visibility**, and make it public, or `docker run` will ask for a login.
 
 > [!NOTE]
 > Releases are cut by pushing a tag that matches the `version` in `package.json`, such as `v0.2.10`. [`.github/workflows/release.yml`](.github/workflows/release.yml) then builds the zip and the image.

@@ -77,8 +77,8 @@ describe('resolveServer', () => {
     expect(resolveServer('https://built.example', 'key', storage)).toEqual({ config: { url: 'https://built.example', anonKey: 'key' }, source: 'build' });
   });
   it('uses the saved server when the build has none, or only half of one', () => {
-    expect(resolveServer(undefined, undefined, storage)?.source).toBe('device');
-    expect(resolveServer('https://built.example', '', storage)?.source).toBe('device');
+    expect(resolveServer(undefined, undefined, storage)).toEqual({ config: GOOD, source: 'device' });
+    expect(resolveServer('https://built.example', '', storage)).toEqual({ config: GOOD, source: 'device' });
   });
   it('is null when nothing is set', () => {
     expect(resolveServer('', '', fakeStorage())).toBeNull();
@@ -89,15 +89,23 @@ describe('checkServer', () => {
   const answer = (status: number, body: BodyInit | null = '{}') => (async () => new Response(body, { status })) as unknown as typeof fetch;
   it('accepts the JSON object Supabase auth returns, asking only its settings endpoint', async () => {
     let requested = '';
-    const fetchFn = (async (input: RequestInfo | URL) => { requested = String(input); return new Response('{"external":{}}', { status: 200 }); }) as typeof fetch;
+    let apikey: string | undefined;
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requested = String(input);
+      apikey = (init?.headers as Record<string, string> | undefined)?.apikey;
+      return new Response('{"external":{}}', { status: 200 });
+    }) as typeof fetch;
     expect(await checkServer(GOOD, fetchFn)).toBe('ok');
     expect(requested).toBe('https://abc.supabase.co/auth/v1/settings');
+    expect(apikey).toBe(GOOD.anonKey);
   });
   it('tells a rejected key from a wrong address', async () => {
     expect(await checkServer(GOOD, answer(401))).toBe('bad-key');
     expect(await checkServer(GOOD, answer(404))).toBe('not-supabase');
     expect(await checkServer(GOOD, answer(200, '<html>'))).toBe('not-supabase');
     expect(await checkServer(GOOD, answer(200, '[]'))).toBe('not-supabase');
+    expect(await checkServer(GOOD, answer(200, '{"name":"some other api"}'))).toBe('not-supabase');
+    expect(await checkServer(GOOD, answer(200, '{"external":"x"}'))).toBe('not-supabase');
   });
   it('reports unreachable on network failure and on timeout, never "wrong"', async () => {
     expect(await checkServer(GOOD, (async () => { throw new TypeError('network'); }) as typeof fetch)).toBe('unreachable');

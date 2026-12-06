@@ -11,7 +11,7 @@ import { getActiveProfile, setProfileHooks, useProfileStore } from './profileSto
 import { useToastStore } from './toastStore.ts';
 import { planLabelSync } from '../utils/profiles.ts';
 import { isAdopting } from '../utils/windowSync.ts';
-import { checkServer, clearServerConfig, saveServerConfig, validateServerInput } from '../sync/serverConfig.ts';
+import { SERVER_CONFIG_KEY, checkServer, clearServerConfig, saveServerConfig, validateServerInput } from '../sync/serverConfig.ts';
 
 /** Wait this long after the last edit before uploading, so typing a title is one upload, not many */
 const UPLOAD_DELAY_MS = 3_000;
@@ -258,6 +258,10 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     authBusy: false,
 
     init: () => {
+      // Another tab saved or removed the server: this tab still holds the old one, so start over with the new one
+      window.addEventListener('storage', (event) => {
+        if (event.key === SERVER_CONFIG_KEY || (event.key === null && event.storageArea === localStorage)) window.location.reload();
+      });
       if (!isSyncConfigured || started) return;
       started = true;
       setProfileHooks({
