@@ -38,6 +38,12 @@ alter table public.user_snapshots add primary key (user_id, profile_id);
 
 alter table public.user_snapshots enable row level security;
 
+-- Let signed-in users reach the table at all. Newer Supabase projects no longer grant this automatically, and
+-- without it every request fails with "permission denied for table user_snapshots" before the policies below
+-- are even checked. Signed-out visitors (anon) get nothing; the policies still limit each user to their own rows.
+revoke all on public.user_snapshots from anon;
+grant select, insert, update, delete on public.user_snapshots to authenticated;
+
 -- Everyone can only touch their own rows.
 drop policy if exists "read own snapshot"   on public.user_snapshots;
 drop policy if exists "insert own snapshot" on public.user_snapshots;
