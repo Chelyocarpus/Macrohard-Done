@@ -27,7 +27,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --audit-level=high
+      - run: npm ci
+        working-directory: worker
+      - run: npm audit --audit-level=high
+        working-directory: worker
       - run: npm run lint
       - run: npm test
       - run: npm run build

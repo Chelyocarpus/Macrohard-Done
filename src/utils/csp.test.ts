@@ -26,7 +26,7 @@ describe('buildCsp', () => {
   });
   it('adds the configured Supabase and report origins to connect-src', () => {
     const csp = buildCsp({ supabaseUrl: 'https://abc.supabase.co', reportUrl: 'https://r.example.workers.dev/path' });
-    expect(csp).toContain("connect-src 'self' https://abc.supabase.co https://r.example.workers.dev;");
+    expect(csp).toContain("connect-src 'self' https://challenges.cloudflare.com https://abc.supabase.co https://r.example.workers.dev;");
   });
   it('cannot be widened by a hostile value', () => {
     const csp = buildCsp({ supabaseUrl: "https://x.example; script-src *", reportUrl: 'ftp://evil.example' });
@@ -44,5 +44,16 @@ describe('cspMetaTags', () => {
     const tags = cspMetaTags({});
     expect(tags).toContain('http-equiv="Content-Security-Policy"');
     expect(tags).toContain('name="referrer" content="no-referrer"');
+  });
+});
+
+describe('cspMetaTags escaping', () => {
+  it('keeps entity text in an address from turning into a directive', () => {
+    const tags = cspMetaTags({ supabaseUrl: 'https://a&semi;b.example' });
+    expect(tags).not.toMatch(/&semi;/);
+    expect(tags).toContain('&amp;');
+  });
+  it('allows Turnstile in connect-src', () => {
+    expect(buildCsp({})).toContain("connect-src 'self' https://challenges.cloudflare.com");
   });
 });

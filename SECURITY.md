@@ -12,11 +12,11 @@ Only the latest release gets fixes. The hosted app updates itself; a copy you ho
 
 ## What the app protects, and what it does not
 
-- Tasks live in your browser's storage on your device. Nothing is sent anywhere unless you turn on sync or send a bug report.
+- Tasks live in your browser's storage on your device. Nothing about your tasks is sent anywhere unless you turn on sync. Opening the bug report sheet (when your copy has reports set up) loads Cloudflare Turnstile, so Cloudflare receives a request even if you send nothing.
 - Sync (optional) stores each profile as one snapshot in your own Supabase project. Row-level security limits every account to its own rows. The snapshot is **not** encrypted on the server, so whoever runs that Supabase project can read it.
 - Bug reports are anonymous and never contain your tasks. They go through a Cloudflare Worker that holds the GitHub token, so the token is never in the app.
 - Data in browser storage is not encrypted. Anyone with access to your unlocked device and browser profile can read it.
-- The production page sets a Content-Security-Policy that allows scripts only from the app itself and Cloudflare Turnstile (the bug report bot check).
+- The production page sets a Content-Security-Policy that allows scripts only from the app itself and Cloudflare Turnstile (the bug report bot check). Images from other websites do not load. It can't forbid other sites from framing the app (`frame-ancestors` needs a real response header, which GitHub Pages can't send).
 
 ## Keys and secrets
 

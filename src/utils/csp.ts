@@ -9,7 +9,8 @@
  *   (http is allowed only for localhost, matching src/utils/bugReportConfig.ts).
  * - Only the origin (scheme, host, port) of an address is used, never its path or query, and a value containing `;`, a
  *   quote or whitespace can't add a directive: the origin comes from `new URL(...).origin`, not from the raw text.
- * - Nothing is allowed that the app does not use: no `unsafe-eval`, no inline scripts, no other script hosts.
+ * - The policy is HTML-escaped before it goes into the meta tag, so an address that carries entity text (`&semi;`) can't add a directive.
+ * - Nothing is allowed that the app does not use (images from other sites are blocked on purpose: a note can't call out to a tracking address): no `unsafe-eval`, no inline scripts, no other script hosts.
  *   `style-src` keeps `'unsafe-inline'` because React sets `style` attributes (colours, sizes); scripts stay locked.
  */
 
@@ -30,7 +31,8 @@ export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
 /** The policy text for a build. `supabaseUrl` and `reportUrl` are the optional VITE_ values. */
 export function buildCsp(options: { supabaseUrl?: string; reportUrl?: string }): string {
-  const connect = ["'self'"];
+  // Turnstile is listed here as well: Cloudflare's setup guide asks for it in script-src, frame-src and connect-src
+  const connect = ["'self'", TURNSTILE_ORIGIN];
   for (const value of [options.supabaseUrl, options.reportUrl]) {
     const origin = safeOrigin(value);
     if (origin && !connect.includes(origin)) connect.push(origin);
@@ -52,8 +54,13 @@ export function buildCsp(options: { supabaseUrl?: string; reportUrl?: string }):
   return Object.entries(directives).map(([name, sources]) => `${name} ${sources.join(' ')}`).join('; ');
 }
 
+/** Text made safe for a double-quoted HTML attribute. `&` goes first, so an entity typed into an address (`&semi;`) stays text and can't turn into a `;` that starts a directive. */
+function escapeAttribute(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 /** The meta tags to put into <head>: the policy, and a referrer policy that keeps addresses (task ids) out of other sites' logs */
 export function cspMetaTags(options: { supabaseUrl?: string; reportUrl?: string }): string {
-  const policy = buildCsp(options).replace(/"/g, '&quot;');
+  const policy = escapeAttribute(buildCsp(options));
   return `<meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="no-referrer" />`;
 }
