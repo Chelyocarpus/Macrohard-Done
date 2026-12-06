@@ -35,3 +35,4 @@ dist-ssr
 # Bug report Worker: local secrets and tooling files
 /worker/.dev.vars
 /worker/.wrangler
+!/.github/dependabot.yml

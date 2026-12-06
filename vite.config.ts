@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import packageJson from './package.json'
+import { cspMetaTags } from './src/utils/csp.ts'
 
 // One id per build. The app is given it (as __BUILD_ID__) and the build writes it to version.json, so a tab that is
 // still open can ask the server which build is current and offer a reload when the two differ (src/utils/updateWatch.ts).
@@ -34,13 +35,30 @@ const versionFile = (): Plugin => ({
   },
 })
 
+// The production page gets a Content-Security-Policy (src/utils/csp.ts). Only in the build: the dev server needs inline
+// scripts for hot reload, which the policy forbids. It is read from the same VITE_ values the app itself uses.
+const securityPolicy = (): Plugin => {
+  let env: Record<string, string | undefined> = {}
+  return {
+    name: 'security-policy',
+    apply: 'build',
+    configResolved(config) {
+      env = config.env
+    },
+    transformIndexHtml(html) {
+      const tags = cspMetaTags({ supabaseUrl: env.VITE_SUPABASE_URL, reportUrl: env.VITE_BUG_REPORT_URL })
+      return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    ${tags}`)
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   // Relative asset paths, so one build runs at a domain root and in a subfolder (GitHub Pages project sites). That is
   // safe because the app uses hash routes. The service worker and version.json lookups use BASE_URL. It must still be
   // served over HTTP(S): browsers block the module script when index.html is opened straight from disk (file://).
   base: './',
-  plugins: [react(), versionFile()],
+  plugins: [react(), versionFile(), securityPolicy()],
   define: {
     __BUILD_ID__: JSON.stringify(BUILD_ID),
     __APP_VERSION__: JSON.stringify(APP_VERSION),

@@ -13,7 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - System notifications get **10 min** and **Done** buttons in browsers that show buttons, such as Chrome and Edge. Other browsers show the notification as before.
 
 ### Changed
+- The app now limits which sites it can load code from and send data to, and a new security page explains how to report a problem privately.
 - A reminder for a task with a due time now shows that time, for example "Reminder · due 15:00".
+
+### Fixed
+- Setting up sync on a new Supabase project no longer ends in "permission denied for table user_snapshots". If you already ran the old setup file, run the updated `supabase/schema.sql` again.
 
 ## [0.2.9] - 2026-12-05
 

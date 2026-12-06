@@ -200,15 +200,19 @@ A report becomes a public issue on GitHub, so do not write personal information 
 
 Without a report service, the sheet still works: it offers **Copy report** and a link to a new GitHub issue (not anonymous, it needs a GitHub account). To run your own report service, follow [`worker/README.md`](worker/README.md), then set `VITE_BUG_REPORT_URL` and `VITE_TURNSTILE_SITE_KEY` in `.env.local` or in your host's build environment. Both values are public. Success looks like a new issue labelled `bug-report` in your repository after you press **Send report**.
 
+## Security
+
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what the app does and does not protect. In short: data stays on your device unless you turn on sync, and synced snapshots are not encrypted on the server. The production page sets a Content-Security-Policy that limits scripts to the app and Cloudflare Turnstile, and limits network calls to the app, your Supabase project and your report Worker.
+
 ## Limitations
 
 - Data lives in each browser or installed copy. It moves between devices only through the optional sync.
 - Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in only.
 - There are no shared lists and no other users. Sign-in exists only for sync.
 - Dates and labels are English only, and so are the day words you can type in the add bar. Typed times (`15:00`) and `~` reminders are not. The order, separators and 12/24-hour clock can be changed in Settings, but the browser's own date and time fields inside the date picker follow the device's language and clock.
-- Reminders alert only while the app is running (open, in a background tab, or an installed app that is still running). There is no server to wake a closed browser or phone, only the current profile alerts, and there is no snooze.
+- Reminders alert only while the app is running (open, in a background tab, or an installed app that is still running). There is no server to wake a closed browser or phone, and only the current profile alerts.
 
-Not built yet: reminders that reach a closed app (needs push notifications from a server), snooze, sync that merges and updates live, file attachments, saved filters, sharing and collaboration.
+Not built yet: reminders that reach a closed app (needs push notifications from a server), sync that merges and updates live, file attachments, saved filters, sharing and collaboration.
 
 ## Development
 
@@ -252,9 +256,8 @@ Most logic is kept in plain functions under `src/utils` and `src/sync` with no D
 
 ### Contributing
 
-Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
+Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. The same checks (plus a dependency audit) run on every pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
 
 ## License
 
-> [!IMPORTANT]
-> This repository does not include a license file yet, so no license is granted by default. Ask the owner before reusing the code.
+Licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified copy as a service for other people, the AGPL requires you to offer them its source code.
