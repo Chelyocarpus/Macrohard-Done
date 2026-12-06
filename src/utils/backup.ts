@@ -279,6 +279,7 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       dueTime: dueDate ? normalizeDueTime(item.dueTime) : undefined, // a time needs a day
       reminder: remindBefore === undefined ? toDate(item.reminder) : undefined, // a task has one kind of reminder
       remindBefore,
+      snoozedUntil: item.completed === true ? undefined : toDate(item.snoozedUntil), // a finished task has nothing to snooze
       repeat,
       repeatDays: repeatDays && repeatDays.length > 0 ? repeatDays : undefined,
       repeatInterval: repeat !== 'none' && item.repeatInterval !== undefined ? normalizeInterval(item.repeatInterval) : undefined,

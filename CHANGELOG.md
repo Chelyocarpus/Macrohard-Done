@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.10] - 2026-12-06
+
+### Added
+- You can snooze a reminder. Its message now has **10 min**, **1 hour** and **Tomorrow 9:00**, plus **Done** and **Open**. A snooze leaves the reminder you set as it is. If you change the reminder or due time, or complete the task, the snooze goes away.
+- When several reminders arrive together, their shared message lets you snooze them all at once.
+- System notifications get **10 min** and **Done** buttons in browsers that show buttons, such as Chrome and Edge. Other browsers show the notification as before.
+
+### Changed
+- A reminder for a task with a due time now shows that time, for example "Reminder · due 15:00".
+
 ## [0.2.9] - 2026-12-05
 
 ### Added

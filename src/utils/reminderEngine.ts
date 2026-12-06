@@ -29,6 +29,8 @@ export interface ReminderMessage {
   body: string;
   /** The task to open when the message is clicked; absent for a summary */
   taskId?: string;
+  /** A summary's tasks, so its buttons can snooze all of them */
+  taskIds?: string[];
 }
 
 export interface EngineDeps {
@@ -73,10 +75,12 @@ function whenLabel(time: number, now: number): string {
 /** The message for one reminder */
 export function messageFor(item: DueReminder, now: number): ReminderMessage {
   const late = now - item.time > LATE_AFTER_MS;
+  // The due time says more than the reminder's own time ("due 15:00"); without one, the reminder time as before
+  const when = item.due !== undefined ? `due ${whenLabel(item.due, now)}` : whenLabel(item.time, now);
   return {
     tag: `reminder:${idOf(item)}`,
     title: item.title.trim() || 'Untitled task',
-    body: `${late ? 'Missed reminder' : 'Reminder'} · ${whenLabel(item.time, now)}`,
+    body: `${late ? 'Missed reminder' : 'Reminder'} · ${when}`,
     taskId: item.taskId,
   };
 }
@@ -89,6 +93,7 @@ export function summaryMessage(items: readonly DueReminder[]): ReminderMessage {
     tag: `reminder-summary:${items[items.length - 1].time}:${items.length}`,
     title: `${items.length} reminders`,
     body: `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+    taskIds: items.map((item) => item.taskId),
   };
 }
 

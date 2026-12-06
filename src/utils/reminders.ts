@@ -15,6 +15,8 @@ export interface ReminderTask {
   title: string;
   completed: boolean;
   reminder?: Date;
+  /** When the task is due (ms), when it has a due date and time; shown in the message instead of the reminder time */
+  due?: number;
   /** When the task was last changed. A reminder set (or a task edited) after the reminder's time is not alerted. */
   updatedAt?: Date;
 }
@@ -25,6 +27,8 @@ export interface DueReminder {
   title: string;
   /** When it was set for (ms since 1970) */
   time: number;
+  /** When the task is due (ms), when it has a due time */
+  due?: number;
 }
 
 /** What has been delivered: task id -> the reminder time (ms) that was delivered for it */
@@ -88,7 +92,7 @@ export function dueReminders(tasks: readonly ReminderTask[], ledger: Ledger, now
     if (time === null || time < since || time > now || now - time > CATCH_UP_WINDOW_MS) continue;
     if (ledger[task.id] === time) continue;
     if (task.updatedAt instanceof Date && task.updatedAt.getTime() > time) continue;
-    due.push({ taskId: task.id, title: task.title, time });
+    due.push({ taskId: task.id, title: task.title, time, ...(isFiniteTime(task.due) ? { due: task.due } : {}) });
   }
   return due.sort((a, b) => a.time - b.time || a.taskId.localeCompare(b.taskId));
 }

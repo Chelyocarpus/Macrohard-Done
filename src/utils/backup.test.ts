@@ -515,3 +515,26 @@ describe('backup of a due time and a "remind before"', () => {
     expect(t.reminder).toBeUndefined();
   });
 });
+
+describe('snoozed reminders in a backup (also how sync reads them)', () => {
+  it('keeps a snooze of an open task and drops one of a completed task or a damaged date', () => {
+    const until = new Date('2026-11-23T12:10:00.000Z');
+    const result = parseOk(createBackup(source({
+      tasks: [
+        task({ id: 'open', snoozedUntil: until }),
+        task({ id: 'done', completed: true, snoozedUntil: until }),
+      ],
+    }), NOW));
+    expect(result.data.tasks[0].snoozedUntil).toEqual(until);
+    expect(result.data.tasks[1].snoozedUntil).toBeUndefined();
+
+    const damaged = parseOk(file(okData({ tasks: [{ id: 'x', title: 'X', snoozedUntil: 'not a date' }] })));
+    expect(damaged.data.tasks[0].snoozedUntil).toBeUndefined();
+  });
+
+  it('reads a backup made before snoozing existed', () => {
+    const result = parseOk(file(okData({ tasks: [{ id: 'x', title: 'X' }] })));
+    expect(result.data.tasks[0].snoozedUntil).toBeUndefined();
+  });
+});
+

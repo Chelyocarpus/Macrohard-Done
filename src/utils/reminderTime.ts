@@ -99,13 +99,43 @@ export function hasReminder(task: Pick<Task, 'reminder' | 'remindBefore'>): bool
   return normalizeRemindBefore(task.remindBefore) !== undefined || !!task.reminder;
 }
 
-/** The tasks as the delivery code wants them: each one's `reminder` is the worked-out time */
+/** The time a snoozed reminder alerts again, or undefined when the task is not snoozed (or holds a damaged date) */
+export function snoozeTime(task: Pick<Task, 'snoozedUntil'>): Date | undefined {
+  if (!task.snoozedUntil) return undefined;
+  const time = new Date(task.snoozedUntil);
+  return Number.isNaN(time.getTime()) ? undefined : time;
+}
+
+type SnoozeFields = Pick<Task, 'completed' | 'snoozedUntil' | 'reminder' | 'dueDate' | 'dueTime' | 'remindBefore'>;
+
+/**
+ * `after` (a changed copy of `before`), with its snooze dropped when the change makes it meaningless: the task was
+ * completed, or its reminder time moved (a new reminder, due date or due time). Every path that changes a task passes
+ * through this, so a snooze can't outlive the reminder it was for.
+ *
+ * Robustness / pitfalls guarded against:
+ * - The details panel sends the reminder, due date and due time with every autosave, even when they did not change: the
+ *   worked-out reminder TIME is compared, not the fields sent, so editing the title keeps the snooze.
+ * - Completing a task drops the snooze, so reopening it later can't bring back an old alert.
+ * - Nothing to drop: the same object comes back, so callers can still tell "nothing changed".
+ */
+export function settleSnooze<T extends SnoozeFields>(before: SnoozeFields, after: T): T {
+  if (after.snoozedUntil === undefined) return after;
+  const moved = effectiveReminder(before)?.getTime() !== effectiveReminder(after)?.getTime();
+  return after.completed || moved ? { ...after, snoozedUntil: undefined } : after;
+}
+
+/**
+ * The tasks as the delivery code wants them: each one's `reminder` is the worked-out time (a snooze, while one is set,
+ * stands in for it) and `due` is the due moment, for the "due 15:00" line.
+ */
 export function toReminderTasks(tasks: readonly Task[]): ReminderTask[] {
   return tasks.map((task) => ({
     id: task.id,
     title: task.title,
     completed: task.completed,
-    reminder: effectiveReminder(task),
+    reminder: snoozeTime(task) ?? effectiveReminder(task),
+    due: dueMoment(task)?.getTime(),
     updatedAt: task.updatedAt,
   }));
 }

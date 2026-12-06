@@ -12,6 +12,7 @@ export interface Task {
   dueTime?: number; // Time of day the task is due, in minutes after midnight (0-1439, local time). Only meaningful with a due date.
   reminder?: Date; // A fixed reminder time. A task has this or `remindBefore`, not both.
   remindBefore?: number; // Remind this many minutes before the due date and time (0 = at that time). Counts back from `dueDate` + `dueTime`.
+  snoozedUntil?: Date; // A snoozed reminder alerts again at this time instead. Cleared when the task is completed or its reminder time changes.
   repeat?: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
   repeatDays?: number[]; // 0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday
   repeatInterval?: number; // Every N days/weeks/months/years (1 when missing)
@@ -100,6 +101,23 @@ export type ThemePreference = 'system' | 'light' | 'dark';
  */
 export type RowDensity = 'compact' | 'comfortable' | 'minimal';
 
+export interface ToastButton {
+  label: string;
+  /** A longer name for screen readers when the label alone is too short ("10 min" -> "Snooze 10 minutes") */
+  ariaLabel?: string;
+  /** The main answer of its group, drawn as a filled button */
+  primary?: boolean;
+  onClick: () => void;
+}
+
+export interface ToastButtonGroup {
+  /** Read out by screen readers for the group, e.g. "Snooze" */
+  label: string;
+  /** `choice`: one choice among several (a segmented control, e.g. snooze lengths); `actions` (default): separate buttons */
+  style?: 'choice' | 'actions';
+  buttons: ToastButton[];
+}
+
 export interface Toast {
   id: string;
   title: string;
@@ -108,6 +126,8 @@ export interface Toast {
   duration?: number; // Auto-dismiss time in milliseconds, undefined means no auto-dismiss
   action?: { label: string; onClick: () => void }; // Optional button, e.g. "Undo"
   secondaryAction?: { label: string; onClick: () => void }; // Optional second button beside it, e.g. "What's new"
+  buttonGroups?: ToastButtonGroup[]; // Rows of buttons under the text, e.g. a reminder's snooze choices, then Done and Open
+  icon?: 'alarm'; // Replaces the variant's icon, e.g. an alarm clock for a reminder
   createdAt: Date;
 }
 

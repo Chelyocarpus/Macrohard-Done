@@ -1,0 +1,173 @@
+/**
+ * The buttons on a reminder: snooze it (10 minutes, 1 hour, tomorrow morning), mark the task done, or open it.
+ * The same actions come from the in-app message and from a system notification's buttons (through the service worker,
+ * see public/sw.js), so both end up here.
+ */
+import { addDays, isSameDay, startOfDay } from 'date-fns';
+import { useTaskStore } from '../stores/taskStore.ts';
+import { useToastStore } from '../stores/toastStore.ts';
+import { formatClock, formatTime } from './dateUtils.ts';
+import { toggleTaskWithHold } from './completeTask.ts';
+import { openTaskFromReminder } from './openTask.ts';
+import type { ReminderMessage } from './reminderEngine.ts';
+import type { ToastButtonGroup } from '../types/index.ts';
+
+/** What a reminder's button asks for. These exact words also travel in service worker messages and in the address. */
+export type ReminderAction = 'snooze-10' | 'snooze-60' | 'snooze-tomorrow' | 'done' | 'open';
+export type SnoozeAction = Extract<ReminderAction, `snooze-${string}`>;
+
+export const REMINDER_ACTIONS: readonly ReminderAction[] = ['snooze-10', 'snooze-60', 'snooze-tomorrow', 'done', 'open'];
+export const SNOOZE_ACTIONS: readonly SnoozeAction[] = ['snooze-10', 'snooze-60', 'snooze-tomorrow'];
+
+/** "Tomorrow" means this hour of the next day */
+export const TOMORROW_HOUR = 9;
+
+/** A click older than this (a notification answered much later, a page that was slow to open) counts from now instead */
+const MAX_CLICK_AGE_MS = 5 * 60 * 1000;
+
+export function isReminderAction(value: unknown): value is ReminderAction {
+  return typeof value === 'string' && (REMINDER_ACTIONS as readonly string[]).includes(value);
+}
+
+export function isSnoozeAction(value: ReminderAction): value is SnoozeAction {
+  return (SNOOZE_ACTIONS as readonly string[]).includes(value);
+}
+
+/**
+ * When a snooze ends, counted from `from` (the moment the button was pressed). "Tomorrow" is the next calendar day at
+ * TOMORROW_HOUR local time, also across a change of the clocks and also just after midnight (then it is the day after).
+ */
+export function snoozeEnd(action: SnoozeAction, from: Date): Date {
+  switch (action) {
+    case 'snooze-10': return new Date(from.getTime() + 10 * 60_000);
+    case 'snooze-60': return new Date(from.getTime() + 60 * 60_000);
+    case 'snooze-tomorrow': {
+      const day = addDays(startOfDay(from), 1);
+      return new Date(day.getFullYear(), day.getMonth(), day.getDate(), TOMORROW_HOUR, 0);
+    }
+  }
+}
+
+/** The button text and the name a screen reader says for it */
+export function snoozeLabel(action: SnoozeAction, all = false): { label: string; ariaLabel: string } {
+  const what = all ? 'Snooze all' : 'Snooze';
+  switch (action) {
+    case 'snooze-10': return { label: '10 min', ariaLabel: `${what} 10 minutes` };
+    case 'snooze-60': return { label: '1 hour', ariaLabel: `${what} 1 hour` };
+    case 'snooze-tomorrow': {
+      const time = formatClock(TOMORROW_HOUR, 0);
+      return { label: `Tomorrow ${time}`, ariaLabel: `${what} until tomorrow ${time}` };
+    }
+  }
+}
+
+/** "15:10", or "tomorrow 09:00" when it is not today */
+export function untilWords(until: Date, now: Date): string {
+  if (isSameDay(until, now)) return formatTime(until);
+  if (isSameDay(until, addDays(now, 1))) return `tomorrow ${formatTime(until)}`;
+  return formatTime(until);
+}
+
+/**
+ * The moment a button counts from: the time it was pressed when that is known and recent (a click that reaches the app
+ * a moment later still gives the same time, so the same click applied twice gives the same snooze), otherwise now.
+ */
+export function clickTime(at: unknown, now: number): number {
+  return typeof at === 'number' && Number.isFinite(at) && at <= now && now - at <= MAX_CLICK_AGE_MS ? at : now;
+}
+
+export type ActionOutcome =
+  | { kind: 'snoozed'; until: Date; snoozed: number; alreadyDone: number; missing: number }
+  | { kind: 'done' }
+  | { kind: 'already-done' }
+  | { kind: 'opened' }
+  | { kind: 'missing' }
+  | { kind: 'nothing' };
+
+const plural = (count: number) => `${count} reminder${count === 1 ? '' : 's'}`;
+
+/**
+ * Carries out one reminder button for these tasks and tells the person what happened.
+ *
+ * Robustness / pitfalls guarded against:
+ * - The task was completed since the reminder came: Done does nothing (it must never reopen it, so the task is
+ *   completed, not toggled) and a snooze is not set; the message says it is already done.
+ * - The task was deleted (or belongs to another profile): nothing changes and the message says it is gone.
+ * - The same click applied twice (two tabs, a repeated message): a snooze counts from the click time, so both give the
+ *   same end and the store writes it once; Done finds the task already completed the second time.
+ * - Done and Open act on one task only; a summary passes several ids and only its snooze buttons are offered, so a
+ *   stray Done can't complete a whole group.
+ * - A snooze that could not be set (a time not in the future) is reported, not claimed.
+ */
+export function applyReminderAction(action: ReminderAction, taskIds: readonly string[], at?: unknown): ActionOutcome {
+  const ids = Array.from(new Set(taskIds.filter((id) => typeof id === 'string' && id !== '')));
+  const toasts = useToastStore.getState();
+  if (ids.length === 0) return { kind: 'nothing' };
+
+  if (isSnoozeAction(action)) {
+    const now = Date.now();
+    const until = snoozeEnd(action, new Date(clickTime(at, now)));
+    const result = useTaskStore.getState().snoozeTasks(ids, until);
+    const when = untilWords(until, new Date(now));
+    if (result.snoozed > 0) {
+      const skipped = result.alreadyDone + result.missing;
+      if (ids.length === 1) {
+        const title = useTaskStore.getState().tasks.find((task) => task.id === ids[0])?.title.trim() || 'Untitled task';
+        toasts.showSuccess(`Snoozed until ${when}`, `"${title}" will remind you again then.`);
+      } else {
+        toasts.showSuccess(
+          `${plural(result.snoozed)} snoozed until ${when}`,
+          skipped > 0 ? `${skipped} ${skipped === 1 ? 'was' : 'were'} already done or deleted.` : undefined,
+        );
+      }
+    } else if (result.alreadyDone > 0) {
+      toasts.showInfo('Already done', ids.length === 1 ? 'This task is completed, so there is nothing to snooze.' : 'These tasks are completed or deleted, so there is nothing to snooze.');
+    } else if (result.missing > 0) {
+      toasts.showInfo('That task is not here any more', 'It may have been deleted or belong to another profile.');
+    } else {
+      toasts.showError('Could not snooze', 'Please try again.');
+    }
+    return { kind: 'snoozed', until, ...result };
+  }
+
+  const taskId = ids[0];
+  if (action === 'open') return openTaskFromReminder(taskId) ? { kind: 'opened' } : { kind: 'missing' };
+
+  // Done
+  const task = useTaskStore.getState().tasks.find((item) => item.id === taskId);
+  if (!task) {
+    toasts.showInfo('That task is not here any more', 'It may have been deleted or belong to another profile.');
+    return { kind: 'missing' };
+  }
+  if (task.completed) {
+    toasts.showInfo('Already done', `"${task.title.trim() || 'Untitled task'}" is already completed.`);
+    return { kind: 'already-done' };
+  }
+  toggleTaskWithHold(taskId); // completes it (with Undo), and a repeating task gets its next date, as a tick in the list does
+  return { kind: 'done' };
+}
+
+/**
+ * The buttons of a reminder's in-app message: the snooze choices, then Done and Open. A summary of several reminders
+ * only gets the snooze choices, for all of them.
+ */
+export function reminderButtons(message: ReminderMessage, run: (action: ReminderAction, taskIds: string[]) => void): ToastButtonGroup[] {
+  const ids = message.taskId ? [message.taskId] : (message.taskIds ?? []);
+  if (ids.length === 0) return [];
+  const all = !message.taskId;
+  const groups: ToastButtonGroup[] = [{
+    label: all ? 'Snooze all' : 'Snooze',
+    style: 'choice',
+    buttons: SNOOZE_ACTIONS.map((action) => ({ ...snoozeLabel(action, all), onClick: () => run(action, ids) })),
+  }];
+  if (!all) {
+    groups.push({
+      label: 'Task',
+      buttons: [
+        { label: 'Done', ariaLabel: 'Mark as done', primary: true, onClick: () => run('done', ids) },
+        { label: 'Open', ariaLabel: 'Open task', onClick: () => run('open', ids) },
+      ],
+    });
+  }
+  return groups;
+}

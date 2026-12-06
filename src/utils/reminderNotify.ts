@@ -38,6 +38,21 @@ export async function askPermission(): Promise<Permission> {
 
 const iconUrl = () => `${import.meta.env.BASE_URL}icon-192.png`;
 
+/** A notification's button: the browser's own type for it is missing from TypeScript's DOM types */
+interface NotificationButton {
+  action: string;
+  title: string;
+}
+
+/**
+ * The buttons a reminder's system notification gets: 10 min and Done. Browsers show at most two (Chrome) or none
+ * (Safari, Firefox), so the other choices stay in the in-app message. A summary of several reminders gets none.
+ * The action names must match the ones public/sw.js passes on.
+ */
+export function notificationButtons(message: ReminderMessage): NotificationButton[] {
+  return message.taskId ? [{ action: 'snooze-10', title: '10 min' }, { action: 'done', title: 'Done' }] : [];
+}
+
 /**
  * Shows one system notification. Rejects when it could not be shown, so the caller can try again.
  *
@@ -47,6 +62,8 @@ const iconUrl = () => `${import.meta.env.BASE_URL}icon-192.png`;
  * - A service worker that exists but is not active yet, or a browser that only allows one of the two ways: the other
  *   way is tried before giving up.
  * - The same tag replaces an earlier message instead of stacking, so a repeated delivery is not a second alert.
+ * - Buttons are only given to the service worker's notification: `new Notification()` throws when it gets any, so the
+ *   direct way is shown without them (clicking it still opens the task).
  */
 export async function showSystemNotification(message: ReminderMessage): Promise<void> {
   if (currentPermission() !== 'granted') throw new Error('Notifications are not allowed.');
@@ -63,7 +80,8 @@ export async function showSystemNotification(message: ReminderMessage): Promise<
     try {
       const registration = await navigator.serviceWorker.getRegistration();
       if (registration) {
-        await registration.showNotification(message.title, options);
+        const buttons = notificationButtons(message);
+        await registration.showNotification(message.title, buttons.length > 0 ? { ...options, actions: buttons } as NotificationOptions : options);
         return;
       }
     } catch {

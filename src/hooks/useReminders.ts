@@ -8,24 +8,42 @@ import { currentPermission, showSystemNotification } from '../utils/reminderNoti
 import { nextDelay } from '../utils/reminders.ts';
 import { toReminderTasks } from '../utils/reminderTime.ts';
 import { openTaskFromReminder } from '../utils/openTask.ts';
+import { applyReminderAction, isReminderAction, reminderButtons, type ReminderAction } from '../utils/reminderActions.ts';
 
-/** The page opened by a clicked notification names its task like this (and the address is cleaned straight away) */
+/**
+ * The page opened by a clicked notification names its task like this, and a pressed notification button adds what it
+ * asked for and when (`&do=snooze-10&at=...`). The address is cleaned straight away.
+ */
 const TASK_PARAM = 'task';
+const ACTION_PARAM = 'do';
+const AT_PARAM = 'at';
 
-/** The task named in the address when the page was opened (undefined = not looked at yet, null = none) */
-let pendingTaskId: string | null | undefined;
+interface AddressRequest {
+  taskId: string;
+  action: ReminderAction;
+  at?: number;
+}
 
-/** Reads `?task=` from the address once and removes it, so a reload or a bookmark doesn't open it again. */
-function takeTaskFromAddress(): string | null {
+/** What the address asked for when the page was opened (undefined = not looked at yet, null = nothing) */
+let pendingRequest: AddressRequest | null | undefined;
+
+/**
+ * Reads `?task=` (and `do`, `at`) from the address once and removes them, so a reload or a bookmark doesn't repeat it.
+ * An unknown `do` falls back to opening the task, the one thing a notification click always meant.
+ */
+function takeRequestFromAddress(): AddressRequest | null {
   try {
     const url = new URL(window.location.href);
     const taskId = url.searchParams.get(TASK_PARAM);
-    if (!taskId) return null;
-    url.searchParams.delete(TASK_PARAM);
+    const action = url.searchParams.get(ACTION_PARAM);
+    const at = Number(url.searchParams.get(AT_PARAM));
+    if (!taskId && !action) return null;
+    for (const name of [TASK_PARAM, ACTION_PARAM, AT_PARAM]) url.searchParams.delete(name);
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    return taskId.slice(0, 200);
+    if (!taskId) return null;
+    return { taskId: taskId.slice(0, 200), action: isReminderAction(action) ? action : 'open', at: Number.isFinite(at) ? at : undefined };
   } catch {
-    return null; // an address we can't read: nothing to open
+    return null; // an address we can't read: nothing to do
   }
 }
 
@@ -45,6 +63,10 @@ function takeTaskFromAddress(): string | null {
  * - Closing the app, or React running the effect twice in development: timers and listeners are removed again.
  * - A clicked notification opens its task, whether the app was open (a message from the service worker) or was closed
  *   (the address carries `?task=`), and a task that is gone says so instead of doing nothing.
+ * - A notification button (snooze, done) arrives the same two ways. Its name is checked against the known actions
+ *   (anything else in the address just opens the task), and it is taken out of the address before it runs, so a
+ *   reload can't repeat it.
+ * - An in-app reminder answers one button only: a quick second tap can't snooze it and then also complete it.
  */
 export function useReminders(): void {
   useEffect(() => {
@@ -58,23 +80,21 @@ export function useReminders(): void {
       systemAlertsOn: () => useReminderStore.getState().enabled && currentPermission() === 'granted',
       showSystem: showSystemNotification,
       showInApp: (message) => {
-        const taskId = message.taskId;
         const toasts = useToastStore.getState();
         let toastId: string | null = null;
+        let used = false;
         toasts.addToast({
           title: message.title,
           description: message.body,
           variant: 'info',
+          icon: 'alarm',
           duration: 0, // stays until it is closed: a reminder must not vanish while you look away
-          action: taskId
-            ? {
-                label: 'Open',
-                onClick: () => {
-                  if (toastId) useToastStore.getState().removeToast(toastId); // it has done its job
-                  openTaskFromReminder(taskId);
-                },
-              }
-            : undefined,
+          buttonGroups: reminderButtons(message, (action, ids) => {
+            if (used) return; // one answer per reminder: a quick second tap must not snooze it and then complete it
+            used = true;
+            if (toastId) useToastStore.getState().removeToast(toastId); // it has done its job
+            applyReminderAction(action, ids, Date.now());
+          }),
         });
         toastId = useToastStore.getState().toasts.at(-1)?.id ?? null;
       },
@@ -116,22 +136,25 @@ export function useReminders(): void {
     window.addEventListener('online', onWake);
     window.addEventListener('pageshow', onWake);
 
-    // A click on a notification while the app is open
+    // A click on a notification (or one of its buttons) while the app is open
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: unknown; taskId?: unknown } | null;
-      if (data && data.type === 'open-task' && typeof data.taskId === 'string') openTaskFromReminder(data.taskId);
+      const data = event.data as { type?: unknown; taskId?: unknown; action?: unknown; at?: unknown } | null;
+      if (!data || typeof data.taskId !== 'string') return;
+      if (data.type === 'open-task') openTaskFromReminder(data.taskId);
+      else if (data.type === 'reminder-action' && isReminderAction(data.action)) applyReminderAction(data.action, [data.taskId], data.at);
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
 
-    // A click on a notification while the app was closed. The task waits in `pendingTaskId` until it has really been
-    // opened, so an effect that runs twice (React in development) or is cancelled can't lose it after the address is cleaned.
-    if (pendingTaskId === undefined) pendingTaskId = takeTaskFromAddress();
+    // A click on a notification (or one of its buttons) while the app was closed. The request waits in `pendingRequest`
+    // until it has really been carried out, so an effect that runs twice (React in development) or is cancelled can't
+    // lose it after the address is cleaned, and taking it out before acting means it runs once.
+    if (pendingRequest === undefined) pendingRequest = takeRequestFromAddress();
     let opening = 0;
-    if (pendingTaskId) {
+    if (pendingRequest) {
       opening = window.setTimeout(() => {
-        const taskId = pendingTaskId;
-        pendingTaskId = null;
-        if (taskId) openTaskFromReminder(taskId);
+        const request = pendingRequest;
+        pendingRequest = null;
+        if (request) applyReminderAction(request.action, [request.taskId], request.at);
       }, 600);
     }
 
