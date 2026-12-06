@@ -99,15 +99,61 @@ export function hasReminder(task: Pick<Task, 'reminder' | 'remindBefore'>): bool
   return normalizeRemindBefore(task.remindBefore) !== undefined || !!task.reminder;
 }
 
-/** The tasks as the delivery code wants them: each one's `reminder` is the worked-out time */
+/** The time a snoozed reminder alerts again, or undefined when the task is not snoozed (or holds a damaged date) */
+export function snoozeTime(task: Pick<Task, 'snoozedUntil'>): Date | undefined {
+  if (!task.snoozedUntil) return undefined;
+  const time = new Date(task.snoozedUntil);
+  return Number.isNaN(time.getTime()) ? undefined : time;
+}
+
+type SnoozeFields = Pick<Task, 'completed' | 'snoozedUntil' | 'reminder' | 'dueDate' | 'dueTime' | 'remindBefore'>;
+
+/**
+ * `after` (a changed copy of `before`), with its snooze dropped when the change makes it meaningless: the task was
+ * completed, or its reminder time moved (a new reminder, due date or due time). Every path that changes a task passes
+ * through this, so a snooze can't outlive the reminder it was for.
+ *
+ * Robustness / pitfalls guarded against:
+ * - The details panel sends the reminder, due date and due time with every autosave, even when they did not change: the
+ *   worked-out reminder TIME is compared, not the fields sent, so editing the title keeps the snooze.
+ * - Completing a task drops the snooze, so reopening it later can't bring back an old alert.
+ * - Nothing to drop: the same object comes back, so callers can still tell "nothing changed".
+ */
+export function settleSnooze<T extends SnoozeFields>(before: SnoozeFields, after: T): T {
+  if (after.snoozedUntil === undefined) return after;
+  const moved = effectiveReminder(before)?.getTime() !== effectiveReminder(after)?.getTime();
+  return after.completed || moved ? { ...after, snoozedUntil: undefined } : after;
+}
+
+/**
+ * The tasks as the delivery code wants them: each one's `reminder` is the worked-out time (a snooze, while one is set,
+ * stands in for it) and `due` is the due moment, for the "due 15:00" line.
+ */
+/**
+ * The time a task's reminder alerts: its snooze while one counts, otherwise its own reminder time. A snooze only counts
+ * for a reminder that still exists and is not later than the snooze, so one left behind by a path that did not drop it
+ * can never hold back a new reminder or bring back one that was removed.
+ */
+export function alertTime(task: Pick<Task, 'snoozedUntil' | 'reminder' | 'dueDate' | 'dueTime' | 'remindBefore'>): { time: Date | undefined; snoozed: boolean } {
+  const own = effectiveReminder(task);
+  const snooze = snoozeTime(task);
+  return snooze && own && own.getTime() <= snooze.getTime() ? { time: snooze, snoozed: true } : { time: own, snoozed: false };
+}
+
 export function toReminderTasks(tasks: readonly Task[]): ReminderTask[] {
-  return tasks.map((task) => ({
-    id: task.id,
-    title: task.title,
-    completed: task.completed,
-    reminder: effectiveReminder(task),
-    updatedAt: task.updatedAt,
-  }));
+  return tasks.map((task) => {
+    const { time, snoozed } = alertTime(task);
+    return {
+      id: task.id,
+      title: task.title,
+      completed: task.completed,
+      reminder: time,
+      due: dueMoment(task)?.getTime(),
+      // "Changed after its time, so no alert" is for a reminder SET in the past. A snooze is always set in the future, so
+      // an unrelated edit made after its time (while the app was in the background) must not swallow it.
+      updatedAt: snoozed ? undefined : task.updatedAt,
+    };
+  });
 }
 
 /**

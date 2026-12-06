@@ -274,3 +274,31 @@ describe('messages', () => {
     expect(message.body).toBe('T0, T1, T2 and 2 more');
   });
 });
+
+describe('the time in a reminder message', () => {
+  const at = new Date('2026-11-25T15:30:00').getTime();
+  const item = { taskId: 'a', title: 'Ship invoice', time: at };
+
+  it('shows the due time when the task has one', () => {
+    const message = messageFor({ ...item, due: new Date('2026-11-25T16:00:00').getTime() }, at);
+    expect(message.body).toMatch(/^Reminder · due \S+/);
+    expect(message.body).not.toContain(messageFor(item, at).body.split(' · ')[1]);
+  });
+
+  it('keeps the reminder time without a due time, and "Missed" when late', () => {
+    expect(messageFor(item, at).body).toMatch(/^Reminder · /);
+    expect(messageFor({ ...item, due: at }, at + 60 * MIN).body).toMatch(/^Missed reminder · due /);
+  });
+
+  it('a summary carries the ids of all its tasks, so "Snooze all" can reach them', () => {
+    const items = ['a', 'b', 'c', 'd'].map((id, index) => ({ taskId: id, title: id, time: at + index }));
+    expect(summaryMessage(items).taskIds).toEqual(['a', 'b', 'c', 'd']);
+    expect(summaryMessage(items).taskId).toBeUndefined();
+    expect(summaryMessage(items).times).toEqual({ a: at, b: at + 1, c: at + 2, d: at + 3 });
+  });
+
+  it('a single message carries the reminder time it is for, so a late snooze can tell it changed', () => {
+    expect(messageFor(item, at).times).toEqual({ a: at });
+  });
+});
+

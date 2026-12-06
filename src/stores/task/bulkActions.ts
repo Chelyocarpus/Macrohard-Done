@@ -2,6 +2,7 @@ import { startOfDay } from 'date-fns';
 import type { Task } from '../../types/index.ts';
 import { useToastStore } from '../toastStore.ts';
 import { buildNextOccurrence, deduplicateCategoryIds, toDayKey } from './helpers.ts';
+import { settleSnooze } from '../../utils/reminderTime.ts';
 import type { BulkChange, StoreContext, TaskStore } from './types.ts';
 
 /** More than this in one go is a mistake (or a script), and one message could not describe it */
@@ -33,7 +34,8 @@ export function applyBulkChange(task: Task, change: BulkChange, now: Date, order
     const tags = deduplicateCategoryIds([...task.categoryIds, ...(change.addTagIds ?? [])]).filter((id) => !removed.has(id));
     if (tags.length !== task.categoryIds.length || tags.some((id, index) => id !== task.categoryIds[index])) set({ categoryIds: tags });
   }
-  return next === task ? task : { ...next, updatedAt: now };
+  // A new due date can move a "remind before": its snooze goes with it (see settleSnooze)
+  return next === task ? task : settleSnooze(task, { ...next, updatedAt: now });
 }
 
 /** A short sentence for the Undo message, e.g. "Moved 3 tasks to Work" */
@@ -161,7 +163,7 @@ export const createBulkActions = ({ set, get, saveState }: StoreContext): Pick<T
         const next = completed ? buildNextOccurrence(before, now) : undefined;
         return {
           before,
-          after: { ...before, completed, repeatSpawnedId: next?.id, updatedAt: now },
+          after: settleSnooze(before, { ...before, completed, repeatSpawnedId: next?.id, updatedAt: now }),
           added: next,
         };
       });

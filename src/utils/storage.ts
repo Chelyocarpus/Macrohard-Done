@@ -98,6 +98,7 @@ function reviveAppState(raw: Raw): Partial<AppState> {
     ...task,
     dueDate: toDate(task.dueDate),
     reminder: toDate(task.reminder),
+    snoozedUntil: toDate(task.snoozedUntil),
     createdAt: toRequiredDate(task.createdAt),
     updatedAt: toRequiredDate(task.updatedAt),
     steps: mapArray(task.steps, (step) => ({ ...step, createdAt: toRequiredDate(step.createdAt) })),
