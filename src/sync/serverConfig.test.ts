@@ -102,6 +102,7 @@ describe('checkServer', () => {
   it('tells a rejected key from a wrong address', async () => {
     expect(await checkServer(GOOD, answer(401))).toBe('bad-key');
     expect(await checkServer(GOOD, answer(404))).toBe('not-supabase');
+    for (const status of [408, 429, 500, 502, 503]) expect(await checkServer(GOOD, answer(status))).toBe('unreachable');
     expect(await checkServer(GOOD, answer(200, '<html>'))).toBe('not-supabase');
     expect(await checkServer(GOOD, answer(200, '[]'))).toBe('not-supabase');
     expect(await checkServer(GOOD, answer(200, '{"name":"some other api"}'))).toBe('not-supabase');

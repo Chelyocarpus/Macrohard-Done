@@ -152,6 +152,8 @@ export async function checkServer(config: ServerConfig, fetchFn: typeof fetch = 
       cache: 'no-store',
     });
     if (response.status === 401 || response.status === 403) return 'bad-key';
+    // A busy or failing server (rate limit, outage, gateway error) says nothing about the address: could not tell
+    if (response.status === 408 || response.status === 429 || response.status >= 500) return 'unreachable';
     if (!response.ok) return 'not-supabase';
     // Supabase's auth settings always list the sign-in providers under `external`; other JSON does not
     const body: unknown = await response.json();
