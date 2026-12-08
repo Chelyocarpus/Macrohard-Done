@@ -33,7 +33,7 @@ const DATE_OPTIONS: { value: DateFilter; label: string }[] = [
   { value: 'none', label: 'No due date' },
 ];
 
-const SELECT_CLASSES = 'h-9 max-w-full rounded-md border border-line bg-canvas px-2 text-sm text-ink';
+const SELECT_CLASSES = 'h-9 max-w-full rounded-md border border-field bg-canvas px-2 text-sm text-ink';
 
 /** Text with the search words marked */
 function Marked({ text, terms }: { text: string; terms: readonly string[] }) {
@@ -194,7 +194,7 @@ export function SearchView() {
             aria-label="Search tasks"
             aria-keyshortcuts="f Control+F Meta+F"
             autoComplete="off"
-            className="h-11 w-full rounded-lg border border-line bg-canvas pl-10 pr-10 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-search-cancel-button]:hidden"
+            className="h-11 w-full rounded-lg border border-field bg-canvas pl-10 pr-10 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
             <button

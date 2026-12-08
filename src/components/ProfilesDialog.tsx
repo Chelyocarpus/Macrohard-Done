@@ -3,6 +3,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button } from './ui/Button.tsx';
 import { ProfileAvatar } from './ProfileAvatar.tsx';
 import { cn } from '../utils/cn.ts';
+import { onColor } from '../utils/color.ts';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useProfileStore } from '../stores/profileStore.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
@@ -10,7 +11,7 @@ import { useToastStore } from '../stores/toastStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { keysFor, MAX_PROFILES, MAX_PROFILE_NAME, PROFILE_COLORS, type Profile } from '../utils/profiles.ts';
 
-const FIELD_CLASS = 'h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+const FIELD_CLASS = 'h-10 w-full rounded-md border border-field bg-canvas px-3 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 /** How many tasks another profile holds, read straight from its saved data (null when that can't be read) */
 function countTasks(profileId: string): number | null {
@@ -43,7 +44,7 @@ function ColorChoice({ value, onChange, name }: { value: string; onChange: (colo
             )}
             style={{ backgroundColor: color.value }}
           >
-            {selected && <Check size={16} className="text-white mix-blend-difference" aria-hidden="true" />}
+            {selected && <Check size={16} style={{ color: onColor(color.value) }} aria-hidden="true" />}
           </button>
         );
       })}

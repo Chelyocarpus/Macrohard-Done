@@ -171,7 +171,7 @@ export function CategorySelector({
     <div ref={containerRef} className={cn('relative', className)}>
       <div
         className={cn(
-          'min-h-10 w-full border border-line rounded-lg',
+          'min-h-10 w-full border border-field rounded-lg',
           'bg-canvas px-3 py-2 cursor-text',
           'focus-within:ring-2 focus-within:ring-accent focus-within:border-accent',
           disabled && 'opacity-50 cursor-not-allowed',

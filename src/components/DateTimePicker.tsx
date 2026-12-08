@@ -323,7 +323,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, initialTime, ti
                   onClick={() => handleDatePresetClick(preset)}
                   className={cn(
                     "justify-start h-10 transition-all duration-200",
-                    preset.isWeekend && "border-orange-200 dark:border-orange-800 hover:bg-orange-50 dark:hover:bg-orange-900/20"
+                    preset.isWeekend && "border-important/40 hover:bg-important/10"
                   )}
                 >
                   {preset.label}
@@ -374,7 +374,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, initialTime, ti
                     <select
                       value={customHour}
                       onChange={(e) => setCustomHour(Number(e.target.value))}
-                      className="px-3 py-2 border border-line rounded-lg bg-canvas text-sm"
+                      className="px-3 py-2 border border-field rounded-lg bg-canvas text-sm"
                     >
                       {Array.from({ length: 24 }, (_, i) => (
                         <option key={i} value={i}>
@@ -385,7 +385,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, initialTime, ti
                     <select
                       value={customMinute}
                       onChange={(e) => setCustomMinute(Number(e.target.value))}
-                      className="px-3 py-2 border border-line rounded-lg bg-canvas text-sm"
+                      className="px-3 py-2 border border-field rounded-lg bg-canvas text-sm"
                     >
                       {[0, 15, 30, 45].map((minute) => (
                         <option key={minute} value={minute}>
@@ -485,7 +485,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, initialTime, ti
                 type="date"
                 value={format(selectedDate, 'yyyy-MM-dd')}
                 onChange={handleManualDateChange}
-                className="flex-1 p-3 border border-line rounded-lg bg-canvas focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
+                className="flex-1 p-3 border border-field rounded-lg bg-canvas focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
               />
               {(timeInDate || (mode === 'due' && timeOn)) && (
                 <input
@@ -493,7 +493,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, initialTime, ti
                   aria-label="Time"
                   value={`${selectedTime.hour.toString().padStart(2, '0')}:${selectedTime.minute.toString().padStart(2, '0')}`}
                   onChange={handleManualTimeChange}
-                  className="w-32 p-3 border border-line rounded-lg bg-canvas focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
+                  className="w-32 p-3 border border-field rounded-lg bg-canvas focus:ring-2 focus:ring-accent focus:border-accent transition-colors"
                 />
               )}
             </div>
@@ -531,7 +531,7 @@ export function DateTimePicker({ value, onChange, onClose, mode, initialTime, ti
             <p className="text-muted mb-6">
               Are you sure you want to remove "{deleteConfirmation.preset.label}"? 
               {!deleteConfirmation.preset.isCustom && (
-                <span className="block mt-1 text-sm text-orange-600 dark:text-orange-400">
+                <span className="block mt-1 text-sm text-important">
                   This is a built-in preset that can be restored later.
                 </span>
               )}

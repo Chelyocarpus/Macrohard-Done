@@ -105,13 +105,13 @@ export function RemindBeforeFields({ due, value, onChange }: RemindBeforeFieldsP
             aria-invalid={problem !== ''}
             aria-describedby={problem ? 'remind-before-problem' : undefined}
             placeholder="e.g. 45"
-            className="w-28 rounded-lg border border-line bg-canvas p-3 transition-colors focus:border-accent focus:ring-2 focus:ring-accent"
+            className="w-28 rounded-lg border border-field bg-canvas p-3 transition-colors focus:border-accent focus:ring-2 focus:ring-accent"
           />
           <select
             aria-label="Unit"
             value={unit}
             onChange={(event) => apply(amount, event.target.value as OffsetUnit)}
-            className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+            className="rounded-lg border border-field bg-canvas px-3 py-2 text-sm"
           >
             {OFFSET_UNITS.map((name) => <option key={name} value={name}>{UNIT_LABEL[name]} before</option>)}
           </select>

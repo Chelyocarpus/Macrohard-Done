@@ -134,7 +134,7 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={handleKeyDown}
-              className="text-base border-line focus:border-accent"
+              className="text-base focus:border-accent"
               disabled={isSubmitting}
               aria-describedby="quick-add-hint"
             />

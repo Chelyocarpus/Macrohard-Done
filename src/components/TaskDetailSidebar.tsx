@@ -906,13 +906,13 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     onChange={(e) => handleIntervalChange(e.target.value)}
                     onBlur={() => setIntervalDraft(String(repeatInterval))}
                     aria-label="Repeat every"
-                    className="w-16 h-10 rounded-lg border border-line bg-canvas px-2 text-center text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+                    className="w-16 h-10 rounded-lg border border-field bg-canvas px-2 text-center text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                   <select
                     value={repeat}
                     onChange={(e) => setRepeat(e.target.value)}
                     aria-label="Repeat unit"
-                    className="h-10 flex-1 rounded-lg border border-line bg-canvas px-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+                    className="h-10 flex-1 rounded-lg border border-field bg-canvas px-2 text-base text-ink focus:outline-none focus:ring-2 focus:ring-accent"
                   >
                     <option value="daily">{repeatInterval === 1 ? 'day' : 'days'}</option>
                     <option value="weekly">{repeatInterval === 1 ? 'week' : 'weeks'}</option>

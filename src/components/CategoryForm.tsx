@@ -93,7 +93,7 @@ export function CategoryForm({ category, onSave, onCancel, isSubmitting = false 
           disabled={isSubmitting}
           rows={3}
           className={cn(
-            'w-full px-3 py-2 border border-line rounded-lg',
+            'w-full px-3 py-2 border border-field rounded-lg',
             'bg-canvas text-ink',
             'focus:ring-2 focus:ring-accent focus:border-accent',
             'disabled:opacity-50 disabled:cursor-not-allowed',
