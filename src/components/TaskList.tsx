@@ -280,7 +280,7 @@ export function TaskList() {
               {completedSectionAllowed && completedTasks.length > 0 && (
                 <div className="mt-8">
                   <button 
-                    className={`flex items-center gap-2 text-muted text-sm font-medium mb-2 ${SECTION_LABEL_PADDING} hover:text-accent transition-colors`}
+                    className={`flex items-center gap-2 text-muted text-sm font-medium mb-2 ${SECTION_LABEL_PADDING} hover:text-accent transition-colors [@media(pointer:coarse)]:min-h-11`}
                     onClick={() => setShowCompleted(!showCompleted)}
                   >
                     {showCompleted ? (
@@ -290,7 +290,7 @@ export function TaskList() {
                     )}
                     <span>Completed ({completedTasks.length})</span>
                   </button>
-                  
+
                   {/* Conditionally render completed tasks */}
                   {showCompleted && (
                     <div className="opacity-80">
@@ -325,7 +325,7 @@ export function TaskList() {
           {completedSectionAllowed && completedTasks.length > 0 && (
             <div className="mt-8">
               <button 
-                className={`flex items-center gap-2 text-muted text-sm font-medium mb-2 ${SECTION_LABEL_PADDING} hover:text-accent transition-colors`}
+                className={`flex items-center gap-2 text-muted text-sm font-medium mb-2 ${SECTION_LABEL_PADDING} hover:text-accent transition-colors [@media(pointer:coarse)]:min-h-11`}
                 onClick={() => setShowCompleted(!showCompleted)}
               >
                 {showCompleted ? (

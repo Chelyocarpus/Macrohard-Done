@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The check mark on a profile colour is readable on every colour.
 - The empty part of the password strength bar is easier to see.
 - The warning about different data on this device and in your account now has an icon.
+- Identical messages (like "Added to My Day" after adding several tasks) now show once, and no more than three plain messages show at a time. Messages you still need to answer, such as Undo and reminders, are never hidden.
+- The Notes box in a task now matches the other fields in the dark theme.
+- On a phone, the back arrow and the "Completed" heading are easier to tap.
+- In Settings, the "Signed out" text now uses the full width like the text around it.
 
 ## [0.2.11] - 2026-12-08
 

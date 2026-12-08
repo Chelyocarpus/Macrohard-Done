@@ -17,6 +17,76 @@ describe('durations', () => {
   });
 });
 
+describe('a burst of messages', () => {
+  beforeEach(() => store().clearAllToasts());
+
+  it('shows the same plain message once, however often it is added', () => {
+    store().showSuccess('Added to My Day');
+    store().showSuccess('Added to My Day');
+    store().showSuccess('Added to My Day');
+    expect(store().toasts).toHaveLength(1);
+  });
+
+  it('keeps messages that differ in text, description or kind', () => {
+    store().showSuccess('Saved');
+    store().showSuccess('Saved', 'Due tomorrow');
+    store().showError('Saved');
+    expect(store().toasts).toHaveLength(3);
+  });
+
+  it('keeps at most 3 messages and drops the oldest first', () => {
+    for (const name of ['a', 'b', 'c', 'd', 'e']) store().showInfo(name);
+    expect(store().toasts.map((t) => t.title)).toEqual(['c', 'd', 'e']);
+  });
+
+  it('drops a plain message before one with an Undo button', () => {
+    const undo = vi.fn();
+    store().showUndo('Task deleted', 'one', undo);
+    store().showInfo('a');
+    store().showInfo('b');
+    store().showInfo('c');
+    expect(store().toasts.map((t) => t.title)).toEqual(['Task deleted', 'b', 'c']);
+    expect(store().undoLatest()).toBe(true);
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
+  it('never drops an Undo button: with only Undo messages left, the list grows past 3', () => {
+    const undos = [vi.fn(), vi.fn(), vi.fn()];
+    undos.forEach((fn, i) => store().showUndo(`Deleted ${i + 1}`, 'x', fn));
+    store().showInfo('new');
+    expect(store().toasts.map((t) => t.title)).toEqual(['Deleted 1', 'Deleted 2', 'Deleted 3', 'new']);
+    // the oldest Undo is still reachable, and runs exactly once
+    store().toasts[0].action?.onClick();
+    expect(undos[0]).toHaveBeenCalledTimes(1);
+    expect(store().toasts.map((t) => t.title)).toEqual(['Deleted 2', 'Deleted 3', 'new']);
+  });
+
+  it('never drops or merges a reminder (buttons, stays until closed)', () => {
+    const reminder = { title: 'Call mum', description: 'Due now', variant: 'info' as const, duration: 0, buttonGroups: [{ label: 'Answer', buttons: [{ label: 'Done', onClick: () => {} }] }] };
+    store().addToast(reminder);
+    store().addToast(reminder); // same text: still two, each has its own buttons
+    store().showInfo('a');
+    store().showInfo('b');
+    store().showInfo('c');
+    expect(store().toasts.filter((t) => t.title === 'Call mum')).toHaveLength(2);
+    expect(store().toasts.map((t) => t.title)).toEqual(['Call mum', 'Call mum', 'c']);
+  });
+
+  it('keeps a message that stays until closed, even without buttons', () => {
+    store().showInfo('sticky', undefined, 0);
+    store().showInfo('a');
+    store().showInfo('b');
+    store().showInfo('c');
+    expect(store().toasts.map((t) => t.title)).toEqual(['sticky', 'b', 'c']);
+  });
+
+  it('keeps two identical Undo messages, so each can undo its own task', () => {
+    store().showUndo('Task completed', 'same', () => {});
+    store().showUndo('Task completed', 'same', () => {});
+    expect(store().toasts).toHaveLength(2);
+  });
+});
+
 describe('undoLatest', () => {
   beforeEach(() => store().clearAllToasts());
 
