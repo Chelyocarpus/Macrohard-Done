@@ -5,7 +5,7 @@ import { useUiStore } from './uiStore.ts';
 import { SYNC_META_KEY } from '../utils/storage.ts';
 import { createSyncEngine, type ConflictChoice, type SyncEngine, type SyncMeta, type SyncOutcome } from '../sync/syncCore.ts';
 import { withTimeout } from '../sync/withTimeout.ts';
-import { checkPlan, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
+import { checkPlan, isPlanRefusal, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
 import { createStartGate } from '../sync/startGate.ts';
 import { isLocalEmpty } from '../sync/localState.ts';
 import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isPlanRequired, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
@@ -110,6 +110,17 @@ const githubStarter = createGitHubStarter({
 });
 
 export const useSyncStore = create<SyncStore>()((set, get) => {
+  /** Stops syncing for an account the server says has no plan: no engine, no retries, the data stays on this device */
+  const stopForPlan = () => {
+    engine?.cancel();
+    engine = null;
+    cloudProfiles = null;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    failures = 0;
+    set({ phase: 'needs-plan', message: null, lastSyncedAt: null, cloudUpdatedAt: null });
+  };
+
   const apply = (outcome: SyncOutcome) => {
     const now = new Date().toISOString();
     switch (outcome.kind) {
@@ -127,6 +138,12 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         set({ phase: 'unknown', message: outcome.message });
         break;
       case 'error':
+        // The server refused the write for lack of a plan (the lookup earlier was unknown, or the plan ended meanwhile): say
+        // that, plainly, and stop syncing until a plan is found, instead of showing database text and retrying
+        if (isPlanRefusal(outcome.message) && isPlanRequired && engine) {
+          stopForPlan();
+          break;
+        }
         failures += 1;
         set({ phase: 'error', message: outcome.message });
         break;
@@ -219,7 +236,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       // this finished with no plan asks again: nothing was started, and it is a cheap read)
       if (isPlanRequired) {
         // The client is passed as the small shape checkPlan needs (matching Supabase's full client type to it is too deep for the compiler)
-        plan = await checkPlan({ client: client as unknown as PlanDeps['client'], userId: session.user.id, now: Date.now, online: () => navigator.onLine });
+        plan = await checkPlan({ client: client as unknown as PlanDeps['client'], online: () => navigator.onLine });
         if (!startGate.isCurrent(ticket) || engine) return;
       }
     } finally {

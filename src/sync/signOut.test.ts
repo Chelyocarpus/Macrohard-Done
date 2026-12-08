@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSignOutRunner, GLOBAL_FAILED_MESSAGE, GLOBAL_OFFLINE_MESSAGE, OWN_SIGN_OUT_WINDOW_MS, performSignOut, shouldExplainSignOut, STILL_SIGNED_IN_MESSAGE, type SignOutDeps, type SignOutScope } from './signOut.ts';
+import { createSignOutRunner, GLOBAL_FAILED_MESSAGE, SIGN_OUT_RUNNING_MESSAGE, UNCONFIRMED_MESSAGE, GLOBAL_OFFLINE_MESSAGE, OWN_SIGN_OUT_WINDOW_MS, performSignOut, shouldExplainSignOut, STILL_SIGNED_IN_MESSAGE, type SignOutDeps, type SignOutScope } from './signOut.ts';
 
 /** A client that behaves like the real one: `local` removes the session before the request, `global` only when the server agrees */
 function setup(opts: { serverFails?: boolean; throws?: boolean; keepsSession?: boolean; sessionCheckThrows?: boolean; online?: boolean; clientFails?: boolean } = {}) {
@@ -57,7 +57,7 @@ describe('signing out of this device (local)', () => {
 
   it('a client that cannot load, or a session check that throws, is a message and "not done"', async () => {
     expect(await performSignOut(setup({ clientFails: true }).deps, 'local')).toEqual({ done: false, message: STILL_SIGNED_IN_MESSAGE });
-    expect(await performSignOut(setup({ sessionCheckThrows: true }).deps, 'local')).toEqual({ done: false, message: STILL_SIGNED_IN_MESSAGE });
+    expect(await performSignOut(setup({ sessionCheckThrows: true }).deps, 'local')).toEqual({ done: false, message: UNCONFIRMED_MESSAGE });
   });
 });
 
@@ -165,6 +165,18 @@ describe('the sign-out runner (one at a time, retry after failure)', () => {
     expect(await second).toBe(GLOBAL_FAILED_MESSAGE); // never null (success) for a press that did not sign out
     expect(calls).toEqual(['global']);
     expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('a different kind of sign-out during a running one is refused, not given its answer', async () => {
+    const { runner, mode, calls, ended, finish } = runnerSetup();
+    mode.fails = false;
+    const local = runner.run('local');
+    expect(await runner.run('global')).toBe(SIGN_OUT_RUNNING_MESSAGE); // never null (success) for a global that did not run
+    await finish();
+    expect(await local).toBeNull();
+    expect(calls).toEqual(['local']);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(runner.isRunning()).toBe(false);
   });
 
   it('after a failed sign-out the same runner can sign out again (the guard is released), and then ends the session', async () => {

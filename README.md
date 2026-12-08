@@ -218,7 +218,7 @@ A hosted copy can ask for a monthly plan before it syncs. This is off unless you
 2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
 3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
 
-Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. What is not covered: a plan that ends while the app is open shows up as a sync error at the next save (not as the plan message), and the app is checked only against a real Supabase project (not verified here).
+Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock, and a save the server refuses for lack of a plan also ends on the plan message. Running `schema.sql` again keeps the gate while `sync_plans` exists. What is not verified: the SQL and the app have not been run against a real Supabase project.
 
 ### Sign in with GitHub (optional)
 

@@ -6,57 +6,50 @@ import { withTimeout } from './withTimeout.ts';
  * makes the sync table refuse people with no plan); this check only lets the app say so plainly instead of showing a sync error.
  */
 export type PlanStatus =
-  | { kind: 'active'; until: string }
+  | { kind: 'active' }
   | { kind: 'none' }
   | { kind: 'unknown'; message: string };
 
 interface PlanClient {
-  from(table: string): {
-    select(columns: string): {
-      eq(column: string, value: string): {
-        maybeSingle(): PromiseLike<{ data: { current_period_end?: unknown } | null; error: { message?: string } | null }>;
-      };
-    };
-  };
+  rpc(fn: string): PromiseLike<{ data: unknown; error: { message?: string } | null }>;
 }
 
 export interface PlanDeps {
   client: PlanClient;
-  userId: string;
-  now: () => number;
   online: () => boolean;
   timeoutMs?: number;
 }
 
-export const PLAN_TABLE = 'sync_plans';
+export const PLAN_FUNCTION = 'has_sync_plan';
 export const PLAN_TIMEOUT_MS = 15_000;
 export const PLAN_UNKNOWN_MESSAGE = 'Could not check your sync plan. Syncing will be tried anyway; if you have no plan, it will say so.';
 
 /**
- * Looks up whether this account has a current plan.
+ * Asks the SERVER whether this account has a current plan (`has_sync_plan()`, the same test its row-level security uses), so
+ * the server's clock decides and the app can never disagree with what the server will accept.
  *
  * Robustness / pitfalls guarded against:
- * - A lookup that fails, throws, hangs (`withTimeout`) or returns an odd date is "unknown", never "no plan": a person who
- *   paid is not locked out by a flaky network or a bad row. "Unknown" lets sync start, and the server (the real gate) decides.
- * - "No plan" is reported only for a successful answer that has no row, or a period that has ended: the one case that is certain.
+ * - A lookup that fails, throws, hangs (`withTimeout`) or answers with anything but true/false is "unknown", never "no plan":
+ *   a person who paid is not locked out by a flaky network. "Unknown" lets sync start, and the server (the real gate) decides;
+ *   a write it refuses is then shown as the plan message (`isPlanRefusal`).
+ * - "No plan" is reported only for a successful answer of exactly `false`: the one case that is certain.
  * - Offline is "unknown" before any request (the same answer, without waiting for a timeout).
- * - Read-only: nothing is changed, so a retry is always safe. The period end is compared with this device's clock, which can be
- *   wrong; that can only make the message wrong, never let anyone in or out, because the server checks with its own clock.
+ * - Read-only: nothing is changed, so a retry is always safe. This device's clock is not used at all.
  */
 export async function checkPlan(deps: PlanDeps): Promise<PlanStatus> {
   if (!deps.online()) return { kind: 'unknown', message: PLAN_UNKNOWN_MESSAGE };
   try {
-    const { data, error } = await withTimeout(
-      Promise.resolve(deps.client.from(PLAN_TABLE).select('current_period_end').eq('user_id', deps.userId).maybeSingle()),
-      deps.timeoutMs ?? PLAN_TIMEOUT_MS,
-    );
+    const { data, error } = await withTimeout(Promise.resolve(deps.client.rpc(PLAN_FUNCTION)), deps.timeoutMs ?? PLAN_TIMEOUT_MS);
     if (error) return { kind: 'unknown', message: PLAN_UNKNOWN_MESSAGE };
-    if (!data) return { kind: 'none' };
-    const raw = data.current_period_end;
-    const end = typeof raw === 'string' ? Date.parse(raw) : NaN;
-    if (Number.isNaN(end)) return { kind: 'unknown', message: PLAN_UNKNOWN_MESSAGE };
-    return end > deps.now() ? { kind: 'active', until: new Date(end).toISOString() } : { kind: 'none' };
+    if (data === true) return { kind: 'active' };
+    if (data === false) return { kind: 'none' };
+    return { kind: 'unknown', message: PLAN_UNKNOWN_MESSAGE };
   } catch {
     return { kind: 'unknown', message: PLAN_UNKNOWN_MESSAGE };
   }
+}
+
+/** True when a sync error is the server refusing the write for lack of a plan (row-level security), not a network problem */
+export function isPlanRefusal(message: string | null | undefined): boolean {
+  return typeof message === 'string' && /row-level security|permission denied for (table|relation)/i.test(message);
 }

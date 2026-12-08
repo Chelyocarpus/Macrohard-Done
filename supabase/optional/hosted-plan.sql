@@ -11,7 +11,7 @@
 --
 -- What a missing or ended plan means: the account cannot read, save or change snapshots, so nothing syncs. Nothing is
 -- deleted, and the person can still delete their own rows. The data comes back when a plan is added again.
--- The app only READS its own row (to show "Syncing needs a monthly plan" instead of a sync error); it can never write one.
+-- The app only asks `has_sync_plan()` (to show "Syncing needs a monthly plan" instead of a sync error); it can never write a plan.
 
 create table if not exists public.sync_plans (
   user_id            uuid        primary key references auth.users (id) on delete cascade,
@@ -54,4 +54,10 @@ create policy "update own snapshot" on public.user_snapshots
   for update using (auth.uid() = user_id and public.has_sync_plan())
   with check (auth.uid() = user_id and public.has_sync_plan());
 
--- To go back to free sync for everyone: run supabase/schema.sql again (it recreates the three policies above).
+-- Running supabase/schema.sql again leaves these three policies alone while `sync_plans` exists, so an upgrade keeps the gate.
+-- To go back to free sync for everyone, run this, then supabase/schema.sql (it recreates the plain policies):
+--   drop policy "read own snapshot" on public.user_snapshots;
+--   drop policy "insert own snapshot" on public.user_snapshots;
+--   drop policy "update own snapshot" on public.user_snapshots;
+--   drop function public.has_sync_plan();
+--   drop table public.sync_plans;

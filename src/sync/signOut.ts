@@ -20,7 +20,8 @@ import { withTimeout } from './withTimeout';
  * - A client that cannot be loaded, or a call that throws, is a sentence and "not done", never an exception.
  * - A request that never answers (the browser says online, the network says nothing): each wait is cut off by
  *   `withTimeout`, so the answer is "not done, still signed in" and the person can press again; nothing hangs.
- * - Pressed twice at once: `createSignOutRunner` lets only one run and hands the second press the same answer.
+ * - A local sign-out whose session check then fails is "could not confirm" (the session may already be removed), never the untrue "still signed in".
+ * - Pressed twice at once: `createSignOutRunner` lets only one run; the same kind of press gets the same answer.
  */
 export type SignOutScope = 'local' | 'global';
 
@@ -47,6 +48,9 @@ export type SignOutResult =
 
 export const GLOBAL_OFFLINE_MESSAGE = 'You appear to be offline, so the other devices could not be signed out. You are still signed in. Try again when you are online.';
 export const STILL_SIGNED_IN_MESSAGE = 'Could not sign out. You are still signed in on this device. Please try again.';
+/** A local sign-out whose result could not be read back: the session may already be gone, so "still signed in" would be untrue */
+export const UNCONFIRMED_MESSAGE = 'Could not confirm the sign-out. Press Sign out again to finish it.';
+export const SIGN_OUT_RUNNING_MESSAGE = 'A sign-out is already running. Wait a moment, then try again.';
 export const GLOBAL_FAILED_MESSAGE = 'Could not sign out of all devices. Nothing was changed and you are still signed in. Please try again.';
 
 export async function performSignOut(deps: SignOutDeps, scope: SignOutScope): Promise<SignOutResult> {
@@ -70,7 +74,7 @@ export async function performSignOut(deps: SignOutDeps, scope: SignOutScope): Pr
   try {
     stillSignedIn = !!(await withTimeout(client.auth.getSession(), limit)).data.session;
   } catch {
-    return { done: false, message: scope === 'global' ? GLOBAL_FAILED_MESSAGE : STILL_SIGNED_IN_MESSAGE };
+    return { done: false, message: scope === 'global' ? GLOBAL_FAILED_MESSAGE : UNCONFIRMED_MESSAGE };
   }
   if (stillSignedIn) return { done: false, message: scope === 'global' ? GLOBAL_FAILED_MESSAGE : STILL_SIGNED_IN_MESSAGE };
   return { done: true, serverRevoked: !failed };
@@ -104,8 +108,9 @@ export interface SignOutRunner {
  * Runs one sign-out at a time for the store, and remembers when the person did it themselves.
  *
  * Robustness / pitfalls guarded against:
- * - Pressed twice (or the other button while one runs): the second call shares the first's promise, so there is ONE request
- *   and BOTH callers get the real result. A failed first one is never reported to the second as success.
+ * - Pressed twice: the second call shares the first's promise, so there is ONE request and BOTH callers get the real result.
+ *   A failed first one is never reported to the second as success. The OTHER kind of sign-out while one runs is refused with
+ *   a sentence (never given the first's answer: a finished local sign-out is not a sign-out of all devices).
  * - The running state is cleared in `finally`, also when the request throws or times out, so a failed sign-out can be tried
  *   again without reloading.
  * - A failed sign-out is not "the person's own sign-out" afterwards: `ownSignOutAt` is cleared on failure, so a session that
@@ -113,13 +118,17 @@ export interface SignOutRunner {
  */
 export function createSignOutRunner(deps: SignOutDeps, onSignedOut: () => void, now: () => number = Date.now): SignOutRunner {
   let running: Promise<string | null> | null = null;
+  let runningScope: SignOutScope | null = null;
   let ownAt: number | null = null;
   return {
     isRunning: () => running !== null,
     ownSignOutAt: () => ownAt,
     forgetOwn: () => { ownAt = null; },
     run(scope) {
-      if (running) return running;
+      // The same kind of press shares the running answer; a DIFFERENT kind is not given it (a local sign-out succeeding must
+      // not look like "signed out everywhere")
+      if (running) return runningScope === scope ? running : Promise.resolve(SIGN_OUT_RUNNING_MESSAGE);
+      runningScope = scope;
       ownAt = now();
       const mine = (async () => {
         try {
@@ -133,6 +142,7 @@ export function createSignOutRunner(deps: SignOutDeps, onSignedOut: () => void, 
           return scope === 'global' ? GLOBAL_FAILED_MESSAGE : STILL_SIGNED_IN_MESSAGE;
         } finally {
           running = null;
+          runningScope = null;
         }
       })();
       running = mine;
