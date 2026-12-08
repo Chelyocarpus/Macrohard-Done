@@ -12,6 +12,7 @@ import { findTaskRow, focusTaskRowSoon } from '../utils/taskDom.ts';
 import { checkRangeTo } from '../utils/bulkTasks.ts';
 import { groupIconOverride } from '../utils/emojiUtils.ts';
 import { highlightSegments, sameTerms } from '../utils/search.ts';
+import { MATCH_HIGHLIGHT_CLASS } from '../utils/matchHighlight.ts';
 import { useSwipeRow } from '../hooks/useSwipeRow.ts';
 import { Button } from './ui/Button.tsx';
 import { Tooltip } from './ui/Tooltip.tsx';
@@ -421,7 +422,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               {highlight && highlight.length > 0
                 ? highlightSegments(title, highlight).map((segment, index) => (
                     segment.match
-                      ? <mark key={index} className="rounded bg-accent/20 text-inherit">{segment.text}</mark>
+                      ? <mark key={index} className={MATCH_HIGHLIGHT_CLASS}>{segment.text}</mark>
                       : <Fragment key={index}>{segment.text}</Fragment>
                   ))
                 : title}

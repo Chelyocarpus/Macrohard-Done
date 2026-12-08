@@ -9,6 +9,7 @@ import { focusTaskRowSoon } from '../utils/taskDom.ts';
 import { SEARCH_RESULTS_EVENT } from '../hooks/useKeyboardShortcuts.ts';
 import { useLayoutMode } from '../hooks/useMediaQuery.ts';
 import { isSidebarCollapsed } from '../utils/layout.ts';
+import { MATCH_HIGHLIGHT_CLASS } from '../utils/matchHighlight.ts';
 import {
   NO_FILTERS,
   MAX_QUERY_LENGTH,
@@ -41,7 +42,7 @@ function Marked({ text, terms }: { text: string; terms: readonly string[] }) {
     <>
       {highlightSegments(text, terms).map((segment, index) =>
         segment.match
-          ? <mark key={index} className="rounded bg-accent/20 text-inherit">{segment.text}</mark>
+          ? <mark key={index} className={MATCH_HIGHLIGHT_CLASS}>{segment.text}</mark>
           : <span key={index}>{segment.text}</span>,
       )}
     </>

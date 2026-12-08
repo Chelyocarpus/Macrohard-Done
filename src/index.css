@@ -183,6 +183,11 @@
   .task-item {
     /* Compact density: 40px cards (the spec's comfortable size is 48px, touch is 56px) */
     min-height: 40px;
+    /* Content sits in the middle of the card, so a one-line task in a tall (touch or comfortable) card has equal space
+       above and below instead of an empty band underneath. Cards with more under the title just grow. */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
 
   @media (pointer: coarse) {

@@ -364,7 +364,8 @@ export function SettingsView() {
       <Section id="settings-profiles" title="Profiles" description="Keep different parts of your life apart, for example Personal and Work. Each profile has its own lists, tasks and tags; settings like the theme are shared.">
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-3 py-2.5">
           <ProfileAvatar profile={profile} size={32} />
-          <div className="min-w-0 flex-1">
+          {/* 11rem before the button drops to its own line: without it the text shrinks to a narrow column and wraps word by word */}
+          <div className="min-w-0 flex-[1_1_11rem]">
             <p className="truncate text-sm font-semibold text-ink">{profile.name}</p>
             <p className="text-xs text-muted">The profile you are in{profileCount > 1 ? ` (${profileCount} profiles)` : ''}</p>
           </div>

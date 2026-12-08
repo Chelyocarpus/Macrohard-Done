@@ -689,7 +689,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
             </>
           )}
           <h2 className="relative text-xl font-semibold text-ink tracking-tight">
-            {mode === 'create' ? 'New Task' : 'Task Details'}
+            {mode === 'create' ? 'New task' : 'Task details'}
           </h2>
           <Tooltip label="Close" shortcut="Esc" side="bottom">
             <Button
@@ -798,7 +798,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
 
           {/* Quick Actions */}
           <div className="mb-4 sm:mb-8">
-            <h3 className="text-sm font-medium text-ink mb-2 sm:mb-3 tracking-wide uppercase">Quick Actions</h3>
+            <h3 className="text-sm font-medium text-ink mb-2 sm:mb-3 tracking-wide uppercase">Quick actions</h3>
 
             {/* Two tiles per row: the "when" pair on top (due date, reminder), then repeat and My Day. A tile shows
                 its value under the name once it is set, and has a small X in its corner to clear it. */}
