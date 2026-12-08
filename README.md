@@ -146,7 +146,7 @@ docker run -p 8080:80 ghcr.io/chelyocarpus/macrohard-done
 
 The image is nginx serving the built app, for amd64 and arm64. Put it behind HTTPS: installing the app and offline use need it (`localhost` is exempt). To build it yourself, run `docker build -t macrohard-done .` in this folder.
 
-**Release zip.** Download `macrohard-done-<version>.zip` from the [Releases page](https://github.com/Chelyocarpus/Macrohard-Done/releases), unzip it and upload the contents to any static host. Serve `index.html`, `sw.js`, `version.json` and `changelog.md` without long-lived caching (see [Install and offline use](#install-and-offline-use)). Success looks like the app opening at your address with the Welcome card.
+**Release zip.** Download `macrohard-done-v<version>.zip` from the [Releases page](https://github.com/Chelyocarpus/Macrohard-Done/releases), unzip it and upload the contents to any static host. Serve `index.html`, `sw.js`, `version.json` and `changelog.md` without long-lived caching (see [Install and offline use](#install-and-offline-use)). Success looks like the app opening at your address with the Welcome card.
 
 **Deploy buttons.** These build the repository for you; no server is needed up front.
 
