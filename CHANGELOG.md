@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The account view shows who you are first, with your name, how you signed in and your email, then your sync status, then **Sign out**. The less common choices are set apart below.
 
 ### Changed
+- Copies of the app that charge for syncing can now ask for a monthly plan. Without a plan, your tasks stay on this device and your account window says syncing needs a plan, with a **Check again** button. Your own sync server is never asked for a plan, and nothing is deleted when a plan ends.
 - The sign-in form moved out of Settings into the new window. Settings > Account shows your sync status and a **Manage account** button (or **Sign in** when signed out). **Sync now** and **Sign out** are in the account window.
 
 ### Fixed

@@ -154,7 +154,7 @@ export function SignInDialog() {
   useEffect(() => {
     if (!open) { wasSignedOut.current = false; return; }
     if (!signedIn && phase !== 'off') wasSignedOut.current = true;
-    else if (phase === 'off' || wasSignedOut.current) close();
+    else if (phase === 'off' || (wasSignedOut.current && phase !== 'needs-plan')) close(); // no plan: stay open, the account view says so
   }, [open, phase, signedIn]);
 
   // Every opening starts clean (the typed password is never kept)

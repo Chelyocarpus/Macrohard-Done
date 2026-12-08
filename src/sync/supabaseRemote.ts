@@ -24,6 +24,11 @@ export const isSyncConfigured = server !== null;
  * whether the GitHub provider is really enabled in Supabase; if it is not, the person gets a plain message (see authFlow.ts).
  */
 export const isGitHubLoginEnabled = isSyncConfigured && parseGitHubFlag(import.meta.env.VITE_GITHUB_LOGIN as string | undefined);
+/**
+ * The monthly sync plan is asked for only by a copy of the app built for it (VITE_SYNC_PLAN_REQUIRED=true) AND only on the
+ * server built into it. A server the person entered themselves (their own Supabase) is never asked for a plan.
+ */
+export const isPlanRequired = server?.source === 'build' && parseGitHubFlag(import.meta.env.VITE_SYNC_PLAN_REQUIRED as string | undefined);
 /** Where the server comes from: 'build' (cannot be changed in the app), 'device' (can), or null when none */
 export const syncServerSource = server?.source ?? null;
 /** The server's address, for showing in Settings */

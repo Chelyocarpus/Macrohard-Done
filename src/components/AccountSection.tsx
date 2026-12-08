@@ -42,6 +42,7 @@ function AccountSummary() {
   const needsChoice = phase === 'conflict';
   const status = needsChoice
     ? 'This device and your account have different data. Open your account to choose which copy to keep.'
+    : phase === 'needs-plan' ? 'Syncing needs a monthly plan. Open your account for details.'
     : phase === 'syncing' ? 'Syncing…'
     : phase === 'error' ? 'Not synced. Your data is safe on this device.'
     : phase === 'unknown' ? 'The last upload could not be confirmed.'

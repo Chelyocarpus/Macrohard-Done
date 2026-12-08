@@ -210,6 +210,16 @@ Sync is a proof of concept: one snapshot of each profile's data per account, sto
 
 To switch to another server, sign out and press **Use a different server** under the sign-in form. It only appears for a server entered in the app.
 
+### Sync plan (optional, for a hosted copy)
+
+A hosted copy can ask for a monthly plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
+
+1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted (an account can still delete its own rows), and the data returns when a plan is added.
+2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
+3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
+
+Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. What is not covered: a plan that ends while the app is open shows up as a sync error at the next save (not as the plan message), and the app is checked only against a real Supabase project (not verified here).
+
 ### Sign in with GitHub (optional)
 
 This adds **Continue with GitHub** to the sign-in dialog. It needs the Supabase project from the steps above and about ten minutes of setup. Nothing changes for people who sign in with email.

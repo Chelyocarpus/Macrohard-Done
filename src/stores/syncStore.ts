@@ -4,9 +4,11 @@ import { useTaskStore } from './taskStore.ts';
 import { useUiStore } from './uiStore.ts';
 import { SYNC_META_KEY } from '../utils/storage.ts';
 import { createSyncEngine, type ConflictChoice, type SyncEngine, type SyncMeta, type SyncOutcome } from '../sync/syncCore.ts';
+import { withTimeout } from '../sync/withTimeout.ts';
+import { checkPlan, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
 import { createStartGate } from '../sync/startGate.ts';
 import { isLocalEmpty } from '../sync/localState.ts';
-import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
+import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isPlanRequired, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
 import { describeAccount, readAuthReturn, type AccountIdentity } from '../sync/authFlow.ts';
 import { createGitHubStarter, settleAuthReturn } from '../sync/githubSignIn.ts';
 import { createSignOutRunner, shouldExplainSignOut, type SignOutScope } from '../sync/signOut.ts';
@@ -30,7 +32,8 @@ const RETRY_DELAY_MS = 30_000;
 /** What signUp reports when the account exists but must be confirmed by email first (a notice, not an error) */
 export const CHECK_EMAIL_MESSAGE = 'Account created. Check your email for a link to confirm it, then sign in.';
 
-export type SyncPhase = 'off' | 'signed-out' | 'idle' | 'syncing' | 'conflict' | 'error' | 'unknown';
+/** `needs-plan`: signed in, but the account has no current sync plan (only where a plan is required); nothing syncs */
+export type SyncPhase = 'off' | 'signed-out' | 'needs-plan' | 'idle' | 'syncing' | 'conflict' | 'error' | 'unknown';
 
 interface SyncStore {
   phase: SyncPhase;
@@ -54,6 +57,8 @@ interface SyncStore {
   signOut: (scope?: SignOutScope) => Promise<string | null>;
   syncNow: () => Promise<void>;
   resolveConflict: (choice: ConflictChoice) => Promise<void>;
+  /** Looks for the sync plan again (after paying or being given one) and starts syncing if there is one now */
+  recheckPlan: () => Promise<void>;
   /** Checks and saves the person's own Supabase server, then reloads. Resolves with a message only when it did not. */
   chooseServer: (url: string, anonKey: string) => Promise<string | null>;
   /** Forgets the server entered on this device and reloads. Resolves with a message only when it did not. */
@@ -206,12 +211,26 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     const ticket = startGate.tryStart();
     if (ticket === null) return;
     let client: Awaited<ReturnType<typeof getSupabase>>;
+    let plan: PlanStatus | null = null;
     try {
       client = await getSupabase();
       if (!startGate.isCurrent(ticket) || engine) return;
+      // Asked while the gate is still held, so two sign-in events that overlap do not both look it up (one that comes after
+      // this finished with no plan asks again: nothing was started, and it is a cheap read)
+      if (isPlanRequired) {
+        // The client is passed as the small shape checkPlan needs (matching Supabase's full client type to it is too deep for the compiler)
+        plan = await checkPlan({ client: client as unknown as PlanDeps['client'], userId: session.user.id, now: Date.now, online: () => navigator.onLine });
+        if (!startGate.isCurrent(ticket) || engine) return;
+      }
     } finally {
       // From here `engine` itself blocks a second start (it is set in the same step below)
       startGate.done(ticket);
+    }
+    if (plan?.kind === 'none') {
+      // Signed in, but no plan: nothing is synced or uploaded, the data stays on this device. ('unknown' goes on: the server decides.)
+      signOutRunner.forgetOwn();
+      set({ phase: 'needs-plan', email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
+      return;
     }
     const userId = session.user.id;
     cloudProfiles = createCloudProfiles(client, userId);
@@ -442,6 +461,34 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     signOut: async (scope = 'local') => {
       githubStarter.cancel();
       return signOutRunner.run(scope); // a press during a running sign-out gets that sign-out's own answer
+    },
+
+    /**
+     * Robustness / pitfalls guarded against:
+     * - Only from `needs-plan`, and one at a time (`authBusy`), so pressing it twice makes one lookup.
+     * - Still no plan, or the lookup failing: the person stays on `needs-plan` with a plain sentence, never in an error state, and
+     *   `authBusy` is released in `finally`, so it can be pressed again. A plan found starts sync through `begin`, the same
+     *   single start as a sign-in (so the start gate applies).
+     */
+    recheckPlan: async () => {
+      if (get().phase !== 'needs-plan' || get().authBusy) return;
+      set({ authBusy: true });
+      let looked = false;
+      try {
+        const limit = 15_000;
+        const client = await withTimeout(getSupabase(), limit);
+        const { data } = await withTimeout(client.auth.getSession(), limit);
+        // Signed out (or switched) while waiting: that session is not this person's any more, so nothing is started for it
+        if (data.session && get().phase === 'needs-plan') {
+          await begin(data.session);
+          looked = true;
+        }
+      } catch { /* stays on needs-plan */ } finally {
+        set({ authBusy: false });
+      }
+      if (get().phase === 'needs-plan') {
+        set({ message: looked ? 'No plan found yet. If you just paid, wait a minute and check again.' : 'Could not check right now. Please try again when you are online.' });
+      }
     },
 
     syncNow: async () => {

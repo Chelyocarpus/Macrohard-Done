@@ -24,7 +24,7 @@ export function useAccountEntry(): AccountEntry | null {
   if (!identity) {
     return { signedIn: false, label: 'Sign in', attention: null, status: null, open: () => useUiStore.getState().setSignInOpen(true) };
   }
-  const attention = phase === 'conflict' ? 'Choose which data to keep' : phase === 'error' ? 'Not synced' : phase === 'unknown' ? 'Last upload not confirmed' : null;
+  const attention = phase === 'conflict' ? 'Choose which data to keep' : phase === 'needs-plan' ? 'Sync plan needed' : phase === 'error' ? 'Not synced' : phase === 'unknown' ? 'Last upload not confirmed' : null;
   const status = phase === 'syncing' ? 'Syncing…' : phase === 'idle' ? 'Up to date' : null;
   return {
     signedIn: true,

@@ -89,7 +89,8 @@ function ProfileRow({ profile, isCurrent, onlyOne }: { profile: Profile; isCurre
     if (result.warning) useToastStore.getState().showWarning('Profile deleted, with a leftover', result.warning);
   };
 
-  const signedIn = phase !== 'off' && phase !== 'signed-out';
+  // Signed in AND syncing: with no sync plan the account's copy is not reached, so it is not removed (and would come back)
+  const signedIn = phase !== 'off' && phase !== 'signed-out' && phase !== 'needs-plan';
   const deleteDisabledReason = isCurrent ? 'Switch to another profile first to delete this one.' : onlyOne ? 'You need at least one profile.' : null;
 
   return (
@@ -144,7 +145,8 @@ function ProfileRow({ profile, isCurrent, onlyOne }: { profile: Profile; isCurre
           <p className="mt-1 text-muted">
             {taskCount === null ? 'Its tasks, lists and tags' : `Its ${taskCount} task${taskCount === 1 ? '' : 's'}, lists and tags`} will be removed from this device
             {signedIn ? ' and from your account' : ''}. This cannot be undone.
-            {!signedIn && phase === 'signed-out' ? ' You are signed out, so a copy kept in your account is not removed, and the profile comes back the next time you sign in.' : ''}
+            {phase === 'signed-out' ? ' You are signed out, so a copy kept in your account is not removed, and the profile comes back the next time you sign in.' : ''}
+            {phase === 'needs-plan' ? ' Your account has no sync plan, so a copy kept in your account is not removed, and the profile comes back once syncing starts.' : ''}
           </p>
           {error && <p role="alert" className="mt-2 text-overdue">{error}</p>}
           <div className="mt-3 flex gap-2">

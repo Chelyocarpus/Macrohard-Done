@@ -22,6 +22,7 @@ export function AccountPanel({ onSwitch, onSignOut }: { onSwitch: () => void; on
   const email = useSyncStore((s) => s.email);
   const identity = useSyncStore((s) => s.identity);
   const message = useSyncStore((s) => s.message);
+  const authBusy = useSyncStore((s) => s.authBusy);
   const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt);
   const cloudUpdatedAt = useSyncStore((s) => s.cloudUpdatedAt);
   const [confirmAll, setConfirmAll] = useState(false);
@@ -79,6 +80,17 @@ export function AccountPanel({ onSwitch, onSignOut }: { onSwitch: () => void; on
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => { void store.resolveConflict('cloud'); }}>Keep the account copy</Button>
             <Button size="sm" variant="secondary" onClick={() => { void store.resolveConflict('device'); }}>Keep this device&apos;s data</Button>
+          </div>
+        </div>
+      ) : phase === 'needs-plan' ? (
+        <div role="status" className="rounded-lg border border-line bg-canvas p-3 text-sm text-ink">
+          <p className="font-medium">Syncing needs a monthly plan.</p>
+          <p className="mt-1 text-muted">
+            Your account has no current plan, so nothing is synced. Your tasks stay on this device and keep working.
+            {message ? ` ${message}` : ''}
+          </p>
+          <div className="mt-3">
+            <Button size="sm" variant="secondary" disabled={authBusy} onClick={() => { void store.recheckPlan(); }}>Check again</Button>
           </div>
         </div>
       ) : (
