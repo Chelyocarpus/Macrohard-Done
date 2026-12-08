@@ -118,7 +118,6 @@ function WhatItDoes() {
   );
 }
 
-const signedOutNow = (phase: string) => (phase === 'signed-out' ? 'out' : 'in');
 
 /**
  * The sign-in dialog: email and password (sign in or create an account) and, when the build turns it on, "Continue with GitHub".
@@ -129,6 +128,9 @@ const signedOutNow = (phase: string) => (phase === 'signed-out' ? 'out' : 'in');
 export function SignInDialog() {
   const open = useUiStore((s) => s.signInOpen);
   const phase = useSyncStore((s) => s.phase);
+  // Signed in means an account is known, not just "the sync is not signed out": a failed start (the sign-in service could not
+  // load) leaves phase 'error' with no account, and that person needs the form, not account controls
+  const signedIn = useSyncStore((s) => s.identity !== null);
   const authBusy = useSyncStore((s) => s.authBusy);
   const authNotice = useSyncStore((s) => s.authNotice);
   const view = useUiStore((s) => s.signInView);
@@ -151,9 +153,9 @@ export function SignInDialog() {
   // signed in (to switch account) stays until the person signs out and in again, or closes it.
   useEffect(() => {
     if (!open) { wasSignedOut.current = false; return; }
-    if (phase === 'signed-out') wasSignedOut.current = true;
+    if (!signedIn && phase !== 'off') wasSignedOut.current = true;
     else if (phase === 'off' || wasSignedOut.current) close();
-  }, [open, phase]);
+  }, [open, phase, signedIn]);
 
   // Every opening starts clean (the typed password is never kept)
   useEffect(() => {
@@ -165,7 +167,7 @@ export function SignInDialog() {
   }, [open]);
 
   // Switching between the account, the question and the form replaces the pressed button: focus goes to the new heading
-  const viewKey = `${signedOutNow(phase)}-${view}-${mode}`;
+  const viewKey = `${signedIn ? 'in' : 'out'}-${view}-${mode}`;
   const lastViewKey = useRef(viewKey);
   useEffect(() => {
     if (!visible || lastViewKey.current === viewKey) { lastViewKey.current = viewKey; return; }
@@ -175,7 +177,7 @@ export function SignInDialog() {
 
   if (!visible) return null;
 
-  const signedOut = phase === 'signed-out';
+  const signedOut = !signedIn;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

@@ -28,7 +28,7 @@ function Hint({ icon, title, children, className }: { icon: ReactNode; title: st
 export function WelcomeCard() {
   const dismiss = useWelcomeStore((state) => state.dismiss);
   const addExample = useWelcomeStore((state) => state.addExample);
-  const canSignIn = useSyncStore((state) => state.phase === 'signed-out');
+  const canSignIn = useSyncStore((state) => state.phase !== 'off' && state.identity === null);
 
   // The pressed button disappears with the card, which would drop keyboard focus to the top of the page. The page title
   // takes it (it can hold focus by code only), as it does when you move between pages.

@@ -6,6 +6,7 @@
  * (INITIAL_SESSION / SIGNED_IN through the start gate) is the only thing that starts sync, same as for email.
  */
 import { cleanAuthAddress, buildRedirectUrl, mapAuthError, mapSignInError, OFFLINE_MESSAGE, readAuthReturn, STALE_LINK_MESSAGE, type AuthReturn } from './authFlow.ts';
+import { withTimeout } from './withTimeout';
 
 /** Giving up on the client or Supabase after this long: the answer is then a message, never a button stuck on "Opening GitHub…" */
 export const REQUEST_TIMEOUT_MS = 20_000;
@@ -123,14 +124,6 @@ export function createGitHubStarter(deps: GitHubStartDeps): GitHubStarter {
       }
     },
   };
-}
-
-/** Stops waiting after `ms` with a "timed out" error (which becomes the offline sentence); the request itself may still finish */
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('The request timed out.')), ms);
-    work.then((value) => { clearTimeout(timer); resolve(value); }, (error: unknown) => { clearTimeout(timer); reject(error); });
-  });
 }
 
 /** The address when it is a web address on the Supabase server's own origin, else null */

@@ -10,14 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - A sign-in window. **Sign in** is now a window you can open from **Settings > Account**, from the sidebar, and from the Welcome card. You can sign in or create an account with an email and password, see or hide the password, and get a hint on how strong a new password is. A short note explains what signing in does.
 - **Continue with GitHub**, for copies of the app that have it set up (see the README). A GitHub sign-in is usually a separate account from an email account, with its own profiles and backups. If both use the same email address, the sign-in service may treat them as one account, and you then see the same profiles and backups either way.
-- Your name (or **Sign in**) in the sidebar opens your account in one window: how you signed in, sync status, **Sync now**, **Sign out**, **Sign out of all devices** and **Use a different account**. The sidebar also shows whether sync is up to date. Settings > Account shows the same. Changing account asks first, your tasks stay on this device, and the other account is not touched.
+- Your name (or **Sign in**) in the sidebar opens your account in one window: how you signed in, sync status, **Sync now**, **Sign out**, **Sign out of all devices** and **Use a different account**. The sidebar also shows whether sync is up to date. Settings > Account shows who you are and your sync status, with a **Manage account** button that opens the same window. Changing account asks first, your tasks stay on this device, and the other account is not touched.
 - A sign-in that does not finish (cancelled at GitHub, offline, an old link) shows a plain message and can be tried again.
 - After signing in with GitHub you come back to the page you were on.
 - If you are signed out without pressing **Sign out** (your session ended, or you signed out in another window or on another device), you now get a message saying so. Your tasks stay on this device.
 - The account view shows who you are first, with your name, how you signed in and your email, then your sync status, then **Sign out**. The less common choices are set apart below.
 
 ### Changed
-- The sign-in form moved out of Settings into the new window. Settings > Account keeps your sync status, **Sync now** and **Sign out**, and a **Sign in** button.
+- The sign-in form moved out of Settings into the new window. Settings > Account shows your sync status and a **Manage account** button (or **Sign in** when signed out). **Sync now** and **Sign out** are in the account window.
 
 ### Fixed
 - Settings no longer shows two scroll bars. The page scrolls in one place now.

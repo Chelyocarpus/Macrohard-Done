@@ -8,6 +8,7 @@ import { canChooseSyncServer, syncServerSource, syncServerUrl } from '../sync/su
 /** Settings > Account: sign in to keep your tasks in sync across devices (needs the cloud set up, see README). */
 export function AccountSection() {
   const phase = useSyncStore((s) => s.phase);
+  const signedIn = useSyncStore((s) => s.identity !== null);
 
   if (phase === 'off') {
     if (canChooseSyncServer) return <ServerForm />;
@@ -18,7 +19,7 @@ export function AccountSection() {
     );
   }
 
-  if (phase === 'signed-out') {
+  if (!signedIn) {
     return (
       <div className="max-w-sm space-y-3">
         <p className="text-sm text-muted">

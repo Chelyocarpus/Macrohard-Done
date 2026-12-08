@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { GLOBAL_OFFLINE_MESSAGE, OWN_SIGN_OUT_WINDOW_MS, performSignOut, shouldExplainSignOut, STILL_SIGNED_IN_MESSAGE, type SignOutDeps, type SignOutScope } from './signOut.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { createSignOutRunner, GLOBAL_FAILED_MESSAGE, GLOBAL_OFFLINE_MESSAGE, OWN_SIGN_OUT_WINDOW_MS, performSignOut, shouldExplainSignOut, STILL_SIGNED_IN_MESSAGE, type SignOutDeps, type SignOutScope } from './signOut.ts';
 
 /** A client that behaves like the real one: `local` removes the session before the request, `global` only when the server agrees */
 function setup(opts: { serverFails?: boolean; throws?: boolean; keepsSession?: boolean; sessionCheckThrows?: boolean; online?: boolean; clientFails?: boolean } = {}) {
@@ -79,8 +79,24 @@ describe('signing out of all devices (global)', () => {
     for (const opts of [{ serverFails: true }, { throws: true }]) {
       const { deps, state } = setup(opts);
       const result = await performSignOut(deps, 'global');
-      expect(result).toMatchObject({ done: false });
+      expect(result).toEqual({ done: false, message: GLOBAL_FAILED_MESSAGE }); // the sentence, never a "signed out" claim
       expect(state.session).toBe(true);
+    }
+  });
+
+  it('a request that never answers (browser says online) ends with "still signed in" instead of hanging', async () => {
+    vi.useFakeTimers();
+    try {
+      const deps: SignOutDeps = {
+        online: () => true,
+        timeoutMs: 1_000,
+        getClient: async () => ({ auth: { signOut: () => new Promise(() => {}), getSession: async () => ({ data: { session: {} } }) } }),
+      };
+      const pending = performSignOut(deps, 'global');
+      await vi.advanceTimersByTimeAsync(1_001);
+      expect(await pending).toEqual({ done: false, message: GLOBAL_FAILED_MESSAGE });
+    } finally {
+      vi.useRealTimers();
     }
   });
 
@@ -107,5 +123,81 @@ describe('explaining a sign-out the person did not ask for', () => {
   });
   it('a clock that went backwards does not hide a real sign-out', () => {
     expect(shouldExplainSignOut({ wasSignedIn: true, now, ownSignOutAt: now + 5_000 })).toBe(true);
+  });
+});
+
+describe('the sign-out runner (one at a time, retry after failure)', () => {
+  /** Deps whose server answer can be changed between presses, so one runner sees a failure and then a success */
+  function runnerSetup() {
+    const mode = { fails: true };
+    const calls: SignOutScope[] = [];
+    let release: (() => void) | null = null;
+    let session = true;
+    const deps: SignOutDeps = {
+      online: () => true,
+      getClient: async () => ({
+        auth: {
+          signOut: async ({ scope }) => {
+            calls.push(scope);
+            await new Promise<void>((resolve) => { release = resolve; });
+            if (mode.fails) return { error: { message: 'network' } };
+            session = false;
+            return { error: null };
+          },
+          getSession: async () => ({ data: { session: session ? {} : null } }),
+        },
+      }),
+    };
+    const ended = vi.fn();
+    let clock = 1_000;
+    const runner = createSignOutRunner(deps, ended, () => clock);
+    const finish = async () => { await vi.waitFor(() => expect(release).not.toBeNull()); release!(); release = null; };
+    return { runner, mode, calls, ended, finish, setClock: (value: number) => { clock = value; } };
+  }
+
+  it('a second press while one runs shares the first answer: one request, and a failure is shown to both', async () => {
+    const { runner, calls, ended, finish } = runnerSetup();
+    const first = runner.run('global');
+    const second = runner.run('global');
+    expect(runner.isRunning()).toBe(true);
+    await finish();
+    expect(await first).toBe(GLOBAL_FAILED_MESSAGE);
+    expect(await second).toBe(GLOBAL_FAILED_MESSAGE); // never null (success) for a press that did not sign out
+    expect(calls).toEqual(['global']);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('after a failed sign-out the same runner can sign out again (the guard is released), and then ends the session', async () => {
+    const { runner, mode, calls, ended, finish } = runnerSetup();
+    const first = runner.run('global');
+    await finish();
+    expect(await first).toBe(GLOBAL_FAILED_MESSAGE);
+    expect(runner.isRunning()).toBe(false);
+    mode.fails = false;
+    const second = runner.run('global');
+    await finish();
+    expect(await second).toBeNull();
+    expect(calls).toEqual(['global', 'global']);
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed sign-out is not remembered as your own, so a later session end is explained', async () => {
+    const { runner, finish } = runnerSetup();
+    const attempt = runner.run('global');
+    expect(runner.ownSignOutAt()).not.toBeNull(); // while it runs
+    await finish();
+    await attempt;
+    expect(runner.ownSignOutAt()).toBeNull();
+  });
+
+  it('a new session forgets the earlier own sign-out', async () => {
+    const { runner, mode, finish } = runnerSetup();
+    mode.fails = false;
+    const done = runner.run('global');
+    await finish();
+    await done;
+    expect(runner.ownSignOutAt()).not.toBeNull();
+    runner.forgetOwn();
+    expect(runner.ownSignOutAt()).toBeNull();
   });
 });

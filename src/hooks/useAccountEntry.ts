@@ -20,10 +20,11 @@ export function useAccountEntry(): AccountEntry | null {
   const identity = useSyncStore((s) => s.identity);
   const email = useSyncStore((s) => s.email);
   if (phase === 'off') return null;
-  if (phase === 'signed-out') {
+  // Signed in = an account is known; a sync error before one exists (the service could not load) is still "Sign in"
+  if (!identity) {
     return { signedIn: false, label: 'Sign in', attention: null, status: null, open: () => useUiStore.getState().setSignInOpen(true) };
   }
-  const attention = phase === 'conflict' ? 'Choose which data to keep' : phase === 'error' ? 'Not synced' : null;
+  const attention = phase === 'conflict' ? 'Choose which data to keep' : phase === 'error' ? 'Not synced' : phase === 'unknown' ? 'Last upload not confirmed' : null;
   const status = phase === 'syncing' ? 'Syncing…' : phase === 'idle' ? 'Up to date' : null;
   return {
     signedIn: true,

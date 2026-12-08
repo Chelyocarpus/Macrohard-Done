@@ -9,7 +9,7 @@ import { isLocalEmpty } from '../sync/localState.ts';
 import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
 import { describeAccount, readAuthReturn, type AccountIdentity } from '../sync/authFlow.ts';
 import { createGitHubStarter, settleAuthReturn } from '../sync/githubSignIn.ts';
-import { performSignOut, shouldExplainSignOut, type SignOutScope } from '../sync/signOut.ts';
+import { createSignOutRunner, shouldExplainSignOut, type SignOutScope } from '../sync/signOut.ts';
 import { clearReturnPlace, saveReturnPlace, takeReturnPlace } from '../sync/returnPlace.ts';
 import { getActiveProfile, setProfileHooks, useProfileStore } from './profileStore.ts';
 import { useToastStore } from './toastStore.ts';
@@ -86,10 +86,6 @@ let lastRunAt = 0;
 let started = false;
 /** Lets one sign-in start the engine at a time, and stops a start that a sign-out has made out of date */
 const startGate = createStartGate();
-/** True while a sign-out is running, so a second press does nothing */
-let signingOut = false;
-/** When the person last pressed Sign out here, so that sign-out is not "explained" back to them (see `shouldExplainSignOut`) */
-let ownSignOutAt: number | null = null;
 
 /** This tab's session storage, or null when the browser refuses it */
 function tabStorage(): Storage | null {
@@ -162,19 +158,25 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
    * error: the profile list is simply refreshed again at the next sync.
    *
    * Robustness / pitfalls guarded against: the directory captured at the start is used throughout, so a sign-out in
-   * the middle can't make it talk to a different account; profiles beyond the limit are counted and reported (the
+   * the middle can't make it talk to a different account; and it is checked again after every wait (`stillCurrent`), so a
+   * slow answer from the OLD account, arriving after a sign-out and a new sign-in, is dropped before it renames or
+   * recolours this device's shared profiles or pushes anything; profiles beyond the limit are counted and reported (the
    * result is incomplete), not silently dropped.
    */
   const reconcileProfiles = async () => {
     const directory = cloudProfiles;
     if (!directory) return;
+    const stillCurrent = () => cloudProfiles === directory;
     try {
-      const plan = planLabelSync(useProfileStore.getState().profiles, await directory.list());
+      const cloud = await directory.list();
+      if (!stillCurrent()) return;
+      const plan = planLabelSync(useProfileStore.getState().profiles, cloud);
       useProfileStore.getState().applyLabelPlan(plan);
       for (const profile of plan.pushToCloud) {
+        if (!stillCurrent()) return;
         await directory.updateLabel(profile.id, { name: profile.name, color: profile.color, updatedAt: profile.updatedAt });
       }
-      if (plan.skipped > 0) {
+      if (plan.skipped > 0 && stillCurrent()) {
         useToastStore.getState().showWarning(
           'Some profiles were not added',
           `Your account has ${plan.skipped} more profile${plan.skipped === 1 ? '' : 's'} than this app can show. Delete a profile you no longer need, then press "Sync now".`,
@@ -242,6 +244,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       localIsEmpty,
     });
     failures = 0;
+    signOutRunner.forgetOwn(); // a new session: a sign-out that ends it later is not the person's earlier one
     set({ phase: 'idle', email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
     // The account's profile names first, so this profile has the account's name before its data row is made
     // (the name is read when the row is written, not now)
@@ -259,6 +262,9 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     githubStarter.cancel(); // a GitHub sign-in that is still starting must not move the page for a signed-out person
     set({ phase: 'signed-out', email: null, identity: null, message: null, lastSyncedAt: null, cloudUpdatedAt: null });
   };
+
+  /** One sign-out at a time; remembers whether the person did it themselves (see `createSignOutRunner`) */
+  const signOutRunner = createSignOutRunner({ getClient: getSupabase, online: () => navigator.onLine }, () => end());
 
   const watchLocalChanges = () => {
     // Only the data that is synced: moving between views or opening a task must not cause uploads
@@ -313,6 +319,17 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       watchLocalChanges();
       // What the address said, read BEFORE the Supabase client touches it (it removes a used code), so a failed return can be explained
       const arrival = readAuthReturn(window.location.href);
+      const settle = (getSession: () => Promise<{ hasSession: boolean; error?: { message?: string; code?: string } | null }>) => settleAuthReturn({
+        arrival,
+        getSession,
+        href: () => window.location.href,
+        replaceUrl: (url) => window.history.replaceState(window.history.state, '', url),
+        online: () => navigator.onLine,
+      }).then((notice) => {
+        if (!notice) return;
+        set({ authNotice: notice });
+        useUiStore.getState().setSignInOpen(true);
+      });
       // Back from GitHub: open the page the person was on. Applied before the first screen is drawn (this runs before the app
       // renders), so the router reads it like any shared link. Taken (and so forgotten) on every start, used only for a return.
       const place = takeReturnPlace(tabStorage(), Date.now());
@@ -340,7 +357,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
               const current = get().phase;
               // A session that ended by itself (expired, revoked, signed out in another window or on another device) is
               // explained, so the screen never flips to "Sign in" with no reason
-              if (event === 'SIGNED_OUT' && shouldExplainSignOut({ wasSignedIn: current !== 'signed-out' && current !== 'off', now: Date.now(), ownSignOutAt, ownSignOutRunning: signingOut })) {
+              if (event === 'SIGNED_OUT' && shouldExplainSignOut({ wasSignedIn: current !== 'signed-out' && current !== 'off', now: Date.now(), ownSignOutAt: signOutRunner.ownSignOutAt(), ownSignOutRunning: signOutRunner.isRunning() })) {
                 const text = 'Your tasks are still on this device. Sign in again to keep syncing.';
                 set({ authNotice: `You were signed out. ${text}` });
                 useToastStore.getState().showWarning('You were signed out', text);
@@ -350,22 +367,14 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
           }, 0);
         });
         // Wait for the client to read the address, then explain a sign-in that did not complete and clean the address
-        void settleAuthReturn({
-          arrival,
-          getSession: async () => {
-            const { data, error } = await client.auth.getSession();
-            return { hasSession: !!data.session, error };
-          },
-          href: () => window.location.href,
-          replaceUrl: (url) => window.history.replaceState(window.history.state, '', url),
-          online: () => navigator.onLine,
-        }).then((notice) => {
-          if (!notice) return;
-          set({ authNotice: notice });
-          useUiStore.getState().setSignInOpen(true);
+        void settle(async () => {
+          const { data, error } = await client.auth.getSession();
+          return { hasSession: !!data.session, error };
         });
       }).catch((error: unknown) => {
         set({ phase: 'error', message: error instanceof Error ? error.message : String(error) });
+        // The client could not load, so it never read the address: still explain a failed return and clean the address
+        void settle(() => Promise.reject(error));
       });
     },
 
@@ -426,23 +435,13 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
      *   after the person signed out.
      * - The engine is ended (`end`) ONLY when the client confirms no session is left, so this device never shows "signed out"
      *   while a session would come back at the next reload, and never keeps syncing for an account the person left.
-     * - Pressed twice, or pressed while a sign-out is running: the second press does nothing (`signingOut`), so there is one
-     *   request and one result. The data on this device is kept either way.
+     * - Pressed twice, or pressed while a sign-out is running: the second press shares the first's answer, so there is one
+     *   request, and a failure is shown to both presses (never read as success). A failed sign-out can be tried again.
+     *   The data on this device is kept either way.
      */
     signOut: async (scope = 'local') => {
-      if (signingOut) return null;
-      signingOut = true;
-      ownSignOutAt = Date.now();
       githubStarter.cancel();
-      try {
-        const result = await performSignOut({ getClient: getSupabase, online: () => navigator.onLine }, scope);
-        ownSignOutAt = Date.now();
-        if (!result.done) return result.message;
-        end(); // this device keeps its data
-        return null;
-      } finally {
-        signingOut = false;
-      }
+      return signOutRunner.run(scope); // a press during a running sign-out gets that sign-out's own answer
     },
 
     syncNow: async () => {
