@@ -38,7 +38,7 @@ export function ViewHeader({ glyph, title, subtitle, tinted, onBack, actions }: 
               size="sm"
               onClick={onBack}
               aria-label="Back to Lists"
-              className="md:hidden -ml-2.5 -mr-1 h-11 w-9 flex-shrink-0 p-0 text-accent hover:text-accent"
+              className="md:hidden -ml-2.5 -mr-1 h-11 w-11 flex-shrink-0 p-0 text-accent hover:text-accent"
             >
               <ChevronLeft size={28} aria-hidden="true" />
             </Button>

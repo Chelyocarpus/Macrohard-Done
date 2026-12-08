@@ -143,7 +143,7 @@ export function MarkdownEditor({
               disabled={disabled}
               className={cn(
                 "w-full min-h-[120px] p-4 border rounded-xl resize-none transition-all duration-200",
-                "placeholder:text-muted",
+                "bg-canvas text-ink placeholder:text-muted",
                 "focus:ring-2 focus:ring-accent focus:border-accent",
                 isFocused && "border-accent",
                 !isFocused && "border-line hover:border-muted",

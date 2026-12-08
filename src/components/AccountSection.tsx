@@ -21,7 +21,7 @@ export function AccountSection() {
 
   if (!signedIn) {
     return (
-      <div className="max-w-sm space-y-3">
+      <div className="space-y-3">
         <p className="text-sm text-muted">
           Signed out. Your tasks are saved on this device only. Sign in to keep them in sync on all your devices; the app works fully without an account.
         </p>
