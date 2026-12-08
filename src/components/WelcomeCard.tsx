@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Keyboard, Plus, Sun } from 'lucide-react';
 import { useWelcomeStore } from '../stores/welcomeStore.ts';
+import { useSyncStore } from '../stores/syncStore.ts';
+import { useUiStore } from '../stores/uiStore.ts';
 import { Button } from './ui/Button.tsx';
 import { cn } from '../utils/cn.ts';
 
@@ -26,6 +28,7 @@ function Hint({ icon, title, children, className }: { icon: ReactNode; title: st
 export function WelcomeCard() {
   const dismiss = useWelcomeStore((state) => state.dismiss);
   const addExample = useWelcomeStore((state) => state.addExample);
+  const canSignIn = useSyncStore((state) => state.phase !== 'off' && state.identity === null);
 
   // The pressed button disappears with the card, which would drop keyboard focus to the top of the page. The page title
   // takes it (it can hold focus by code only), as it does when you move between pages.
@@ -56,6 +59,13 @@ export function WelcomeCard() {
         <Button onClick={then(addExample)}>Add an example task</Button>
         <Button variant="ghost" onClick={then(dismiss)}>Got it</Button>
       </div>
+      {/* A quiet extra, only when signing in is possible: it must not compete with the two buttons above */}
+      {canSignIn && (
+        <p className="mt-4 text-xs text-muted">
+          Want your tasks on other devices?{' '}
+          <button type="button" className="text-accent underline" onClick={() => useUiStore.getState().setSignInOpen(true)}>Sign in</button>
+        </p>
+      )}
     </section>
   );
 }

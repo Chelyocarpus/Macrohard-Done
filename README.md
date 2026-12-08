@@ -76,7 +76,7 @@ Open Settings from the bottom of the sidebar:
 - **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and task rows (compact, comfortable, minimal).
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
-- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, signs you straight in).
+- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, shows a **Sign in** button that opens the sign-in dialog; the sidebar and the Welcome card open it too).
 - **Report a problem**: write what went wrong and send it anonymously (see [Bug reports](#bug-reports-optional)).
 - **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the newest entry of [CHANGELOG.md](CHANGELOG.md), with a link to the full list. The same window opens once by itself after an update. It does not open on the very first start, and it waits if another window is open.
 
@@ -206,9 +206,47 @@ Sync is a proof of concept: one snapshot of each profile's data per account, sto
 3. Tell the app which project to use. Either:
    - **Enter it in the app.** Open **Settings > Account**, type the project address and the public anon key (**Project Settings > API**) and press **Connect**. The app checks them first, saves them on this device only and reloads. This works in any build that has no server built in, which includes the release zip, the Docker image and the default build.
    - **Or build it in.** Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. A server built in always wins, it can't be changed in the app, and the page's network policy then allows only that server. When deploying, set both in your host's build environment.
-4. Open **Settings > Account**, create an account and sign in. Success looks like "Up to date. Last synced ...", and a row for you in the `user_snapshots` table. Sign in on a second browser to see your data arrive.
+4. Open **Settings > Account** (or the **Sign in** entry in the sidebar) and press **Sign in**. In the dialog, create an account with an email and a password (at least 8 characters). Success looks like "Up to date. Last synced ...", and a row for you in the `user_snapshots` table. Sign in on a second browser to see your data arrive.
 
 To switch to another server, sign out and press **Use a different server** under the sign-in form. It only appears for a server entered in the app.
+
+### Sync plan (optional, for a hosted copy)
+
+A hosted copy can ask for a monthly plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
+
+1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted (an account can still delete its own rows), and the data returns when a plan is added.
+2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
+3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
+
+Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock, and a save the server refuses for lack of a plan also ends on the plan message. Running `schema.sql` again keeps the gate while `sync_plans` exists. What is not verified: the SQL and the app have not been run against a real Supabase project.
+
+### Sign in with GitHub (optional)
+
+This adds **Continue with GitHub** to the sign-in dialog. It needs the Supabase project from the steps above and about ten minutes of setup. Nothing changes for people who sign in with email.
+
+1. **Create a GitHub OAuth app.** On GitHub: **Settings > Developer settings > OAuth Apps > New OAuth App**. Set **Homepage URL** to your app's address. Set **Authorization callback URL** to the value shown in Supabase under **Authentication > Sign In / Providers > GitHub** (it looks like `https://<project-ref>.supabase.co/auth/v1/callback`). Leave Device Flow off. Create the app and generate a client secret.
+2. **Enable the GitHub provider in Supabase.** In **Authentication > Sign In / Providers > GitHub**, switch it on and paste the app's Client ID and Client Secret. The secret goes only into Supabase, never into this app or a `VITE_` value.
+3. **Add the redirect URLs.** In Supabase **Authentication > URL Configuration**, add the address of the app to **Redirect URLs**. It must match the page the app is served from, with its folder and a trailing slash, for example `https://you.github.io/macrohard-done/` for GitHub Pages in a subfolder, `https://done.example.com/` at a domain root, and `http://localhost:5173/` for local work. Put the same address in **Site URL** for your live copy. The app sends the person back to that address without the `#/...` part, so a `**` wildcard is not needed.
+4. **Set the flag.** Set `VITE_GITHUB_LOGIN=true` when you build (copy `.env.example` to `.env.local` locally; on GitHub Pages add it as a **Variable** under **Settings > Secrets and variables > Actions**, next to the two Supabase values). It is a public build value. The value `true` (in any capitals) turns it on; anything else, or nothing, means there is no GitHub button at all.
+
+Success looks like this: **Sign in** shows **Continue with GitHub**. Pressing it opens GitHub, and after you approve, you land back in the app, signed in. **Settings > Account** shows your GitHub name with "Signed in with GitHub" under it, sync reports "Up to date", the address bar shows only the app's address (no `code=` or `#access_token=`), and a new user appears under **Authentication > Users** in Supabase with the provider GitHub.
+
+The flag only controls the button. If the provider is not enabled in Supabase, pressing it shows "GitHub sign-in is not turned on for this sign-in service yet."
+
+What to know:
+
+- **Sign-in uses a one-time code.** The app asks Supabase for the PKCE flow, so GitHub's answer arrives as `?code=...` in the address (not as tokens in the `#...` part, where this app keeps its pages). The code is swapped for a session and removed from the address and the history entry. Opening an old or already-used return address shows "This sign-in link was already used or has expired" and removes the leftovers.
+- **Email confirmation links** use the same flow. Open the confirmation link in the same browser where you created the account. Opened somewhere else, the email is still confirmed, but you then sign in by hand.
+- **Changing account.** Press your name in the sidebar (or **Settings > Account**) and choose **Use a different account**. Signing in another way means a different account. The app asks first, signs out, and only then lets you sign in again. Your tasks stay on the device, and the other account's cloud data is not touched. The usual conflict question appears if this device has tasks and the new account already has data.
+- **You come back to the page you were on.** The app keeps your current page in this tab's session storage just before opening GitHub, and opens it again on return (for up to 10 minutes, once). If storage is blocked, you simply land on the default page.
+- **Cancelled, denied, offline or blocked** sign-ins end with a plain message and the dialog stays usable.
+
+> [!WARNING]
+> **A GitHub account and an email account are separate only when their email addresses differ. Separation cannot be guaranteed.** Supabase links sign-ins that share the same email address into one user automatically ("Supabase Auth automatically links identities with the same email address to a single user", from its identity documentation). As far as the documentation and this project's settings show, there is no switch to turn that off; the only linking setting Supabase documents is the separate one for manual linking, and this app does not use it. The documentation does not say what happens when GitHub's email is unverified. Treat this as unconfirmed until you test it on your own project.
+>
+> What that can look like: someone with an email account `me@example.com` signs in with a GitHub account whose verified email is also `me@example.com`. They may land in the same Supabase user, and see the email account's profiles and backups under GitHub. If the addresses differ, they should be separate accounts with separate profiles and backups. The app shows a note under **Settings > Account** when one account can be entered both ways, and the sign-in dialog warns about it when the GitHub button is on.
+
+What has not been verified: a full round trip against a real GitHub OAuth app and a real Supabase project. The sign-in logic and its failure paths (the start, the returning address, error messages, the conflict flow for a second account) are covered by unit tests, and the dialog was tried by hand in a browser, but the redirect, the Supabase allow list and the linking behaviour need a test on your own project.
 
 > [!CAUTION]
 > Use the public `anon` key, never the `service_role` key. The app refuses a `service_role` or `sb_secret_` key typed into Settings. Values prefixed `VITE_` are built into the app, so anyone who loads it can read them.
@@ -217,12 +255,14 @@ How it behaves:
 
 - Edits upload about 3 seconds after you stop typing. Returning to the tab checks the cloud (at most every 15 seconds). **Sync now** forces a check.
 - Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks.
-- Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
+- **Sign out** ends the session on this device only; your other devices stay signed in. **Sign out of all devices** (under your account, with a confirmation) ends it everywhere, and needs a connection: offline it changes nothing and says so. Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
 - Only the profile you are in syncs. Switching profile first uploads your last changes (waiting at most about 4 seconds). A profile made on another device appears in the profile menu after you sign in or press **Sync now**, and its data downloads when you open it. For renames and colours, the newer change wins.
 - Deleting a profile while signed out leaves the cloud copy, and it comes back the next time you sign in. A profile deleted on one device but still present on another is uploaded again from the other.
 
 > [!CAUTION]
 > Deleting a profile while signed in also deletes its cloud copy.
+
+The app cannot delete your account or all its cloud data by itself: that needs a server-side key, which a browser app must never hold. To remove an account, delete the user under **Authentication > Users** in your Supabase project. Its rows in `user_snapshots` are removed with it (the table is set to delete them together).
 
 ## Bug reports (optional)
 
@@ -239,7 +279,7 @@ See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what th
 ## Limitations
 
 - Data lives in each browser or installed copy. It moves between devices only through the optional sync.
-- Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in only.
+- Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in, plus GitHub when you set it up (see [Sign in with GitHub](#sign-in-with-github-optional)).
 - There are no shared lists and no other users. Sign-in exists only for sync.
 - Dates and labels are English only, and so are the day words you can type in the add bar. Typed times (`15:00`) and `~` reminders are not. The order, separators and 12/24-hour clock can be changed in Settings, but the browser's own date and time fields inside the date picker follow the device's language and clock.
 - Reminders alert only while the app is running (open, in a background tab, or an installed app that is still running). There is no server to wake a closed browser or phone, and only the current profile alerts.

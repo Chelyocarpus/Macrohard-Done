@@ -13,6 +13,7 @@ import { SIDEBAR_SEARCH_ID } from './components/SidebarSearch.tsx';
 import { FOCUS_SEARCH_EVENT, useKeyboardShortcuts } from './hooks/useKeyboardShortcuts.ts';
 import { ShortcutsHelp } from './components/ShortcutsHelp.tsx';
 import { ProfilesDialog } from './components/ProfilesDialog.tsx';
+import { SignInDialog } from './components/SignInDialog.tsx';
 import { WhatsNewDialog } from './components/WhatsNewDialog.tsx';
 import { BugReportSheet } from './components/BugReportSheet.tsx';
 import { AddLinkConfirm } from './components/AddLinkConfirm.tsx';
@@ -219,6 +220,7 @@ function App() {
 
           {/* Add, rename, recolour and delete profiles */}
           <ProfilesDialog />
+          <SignInDialog />
 
           {/* Asks before an add link creates a task */}
           <AddLinkConfirm />

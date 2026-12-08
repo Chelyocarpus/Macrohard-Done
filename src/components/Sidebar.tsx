@@ -1,4 +1,5 @@
-import { Sun, Star, Calendar, CheckSquare, Menu, Settings, Keyboard, Tag, Plus, FolderPlus } from 'lucide-react';
+import { Sun, Star, Calendar, CheckSquare, Menu, Settings, Keyboard, Tag, Plus, FolderPlus, LogIn, UserRound } from 'lucide-react';
+import { useAccountEntry } from '../hooks/useAccountEntry.ts';
 import { SidebarRail } from './SidebarRail.tsx';
 import { ProfileSwitcher } from './ProfileSwitcher.tsx';
 import { isSidebarCollapsed, type LayoutMode } from '../utils/layout.ts';
@@ -78,6 +79,7 @@ export function Sidebar({
   onNavigate,
 }: SidebarProps) {
   const isMobile = layout === 'narrow';
+  const account = useAccountEntry();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const tagManagerRef = useRef<HTMLDivElement>(null);
@@ -391,7 +393,18 @@ export function Sidebar({
         {/* Only while the app can still be installed and the reminder was not dismissed */}
         <InstallHint onShowSteps={() => setView('settings')} onSettingsPage={currentView === 'settings'} />
 
-        {/* Footer: Settings and, for keyboards, the shortcuts list */}
+        {/* Footer: the account, Settings and, for keyboards, the shortcuts list */}
+        {account && (
+          <div className="px-2.5 pt-1">
+            <button onClick={account.open} className={cn(ROW_CLASSES, 'w-full text-muted hover:bg-hover hover:text-ink')}>
+              {account.signedIn ? <UserRound size={SIDEBAR_ICON_SIZE} className="flex-shrink-0" aria-hidden="true" /> : <LogIn size={SIDEBAR_ICON_SIZE} className="flex-shrink-0" aria-hidden="true" />}
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block truncate">{account.label}</span>
+                {account.attention ? <span className="block truncate text-xs text-overdue">{account.attention}</span> : account.status && <span className="block truncate text-xs text-muted">{account.status}</span>}
+              </span>
+            </button>
+          </div>
+        )}
         <div className="flex items-center gap-1 px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setView('settings')}

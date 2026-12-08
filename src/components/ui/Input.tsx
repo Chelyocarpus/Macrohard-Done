@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { cn } from '../../utils/cn.ts';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -7,11 +7,13 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type = 'text', label, error, ...props }, ref) => {
+  ({ className, type = 'text', label, error, id, ...props }, ref) => {
+    const autoId = useId();
+    const inputId = id ?? autoId;
     return (
       <div className="space-y-1">
         {label && (
-          <label className="text-sm font-medium text-ink">
+          <label htmlFor={inputId} className="text-sm font-medium text-ink">
             {label}
           </label>
         )}
@@ -23,6 +25,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className
           )}
           ref={ref}
+          id={inputId}
+          aria-invalid={error ? true : props['aria-invalid']}
           {...props}
         />
         {error && (

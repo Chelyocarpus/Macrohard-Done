@@ -45,19 +45,27 @@ revoke all on public.user_snapshots from anon;
 grant select, insert, update, delete on public.user_snapshots to authenticated;
 
 -- Everyone can only touch their own rows.
-drop policy if exists "read own snapshot"   on public.user_snapshots;
-drop policy if exists "insert own snapshot" on public.user_snapshots;
-drop policy if exists "update own snapshot" on public.user_snapshots;
+-- If supabase/optional/hosted-plan.sql was run (the table `sync_plans` exists), the read, insert and update policies already
+-- also ask for a plan: they are left alone here, so running this file again to upgrade never opens a gated server.
+do $policies$
+begin
+  if to_regclass('public.sync_plans') is null then
+    drop policy if exists "read own snapshot"   on public.user_snapshots;
+    drop policy if exists "insert own snapshot" on public.user_snapshots;
+    drop policy if exists "update own snapshot" on public.user_snapshots;
+
+    create policy "read own snapshot" on public.user_snapshots
+      for select using (auth.uid() = user_id);
+
+    create policy "insert own snapshot" on public.user_snapshots
+      for insert with check (auth.uid() = user_id and version = 1);
+
+    create policy "update own snapshot" on public.user_snapshots
+      for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  end if;
+end $policies$;
+
 drop policy if exists "delete own snapshot" on public.user_snapshots;
-
-create policy "read own snapshot" on public.user_snapshots
-  for select using (auth.uid() = user_id);
-
-create policy "insert own snapshot" on public.user_snapshots
-  for insert with check (auth.uid() = user_id and version = 1);
-
-create policy "update own snapshot" on public.user_snapshots
-  for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- Deleting a profile in the app removes its row.
 create policy "delete own snapshot" on public.user_snapshots

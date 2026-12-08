@@ -18,6 +18,10 @@ interface UiState {
   helpOpen: boolean;
   /** The "Profiles" dialog (add, rename, recolour, delete) */
   profilesOpen: boolean;
+  /** The sign-in dialog (see components/SignInDialog.tsx). Not saved. */
+  signInOpen: boolean;
+  /** What the dialog shows while someone is signed in: the account, or the "different account" question */
+  signInView: 'account' | 'switch';
   /** The "What's new" dialog: null when closed, else which releases it is about (see utils/whatsNew.ts). Not saved. */
   whatsNew: WhatsNewRequest | null;
   /** A task an add link or share asked for, waiting for the person to confirm it (see components/AddLinkConfirm.tsx). Not saved,
@@ -48,6 +52,7 @@ interface UiState {
   closeTaskDetails: (id: string) => void;
   setHelpOpen: (open: boolean) => void;
   setProfilesOpen: (open: boolean) => void;
+  setSignInOpen: (open: boolean, view?: 'account' | 'switch') => void;
   openWhatsNew: (request: WhatsNewRequest) => void;
   closeWhatsNew: () => void;
   /** Shows a task from an add link or share for confirmation. While one is waiting, another link is ignored: the text on screen
@@ -69,6 +74,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   openTask: null,
   helpOpen: false,
   profilesOpen: false,
+  signInOpen: false,
+  signInView: 'account',
   whatsNew: null,
   pendingAdd: null,
   detailPaneCount: 0,
@@ -97,6 +104,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   closeTaskDetails: (id) => set((state) => (state.openTask?.id === id ? { openTask: null } : state)),
   setHelpOpen: (open) => set({ helpOpen: open }),
   setProfilesOpen: (open) => set({ profilesOpen: open }),
+  setSignInOpen: (open, view = 'account') => set((state) => (state.signInOpen === open && state.signInView === view ? state : { signInOpen: open, signInView: view })),
   openWhatsNew: (request) => set({ whatsNew: request }),
   closeWhatsNew: () => set((state) => (state.whatsNew ? { whatsNew: null } : state)),
   askToAdd: (task) => set((state) => (state.pendingAdd ? state : { pendingAdd: task })),

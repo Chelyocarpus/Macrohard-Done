@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
-import { Search, Menu, Tag, Plus, FolderPlus, Settings, Keyboard, MoreHorizontal } from 'lucide-react';
+import { Search, Menu, Tag, Plus, FolderPlus, Settings, Keyboard, MoreHorizontal, LogIn, UserRound } from 'lucide-react';
+import { useAccountEntry } from '../hooks/useAccountEntry.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ProfileSwitcher } from './ProfileSwitcher.tsx';
 import { cn } from '../utils/cn.ts';
@@ -104,6 +105,7 @@ export function SidebarRail({
   const visibleTags = categories.filter((category, index) => index < MAX_VISIBLE_TAGS || (currentView === 'category' && category.id === currentCategoryId));
   const hiddenTags = categories.length - visibleTags.length;
   const sections = groupedLists.filter((section) => section.lists.length > 0);
+  const account = useAccountEntry();
 
   return (
     <div className="flex h-full flex-col">
@@ -186,6 +188,11 @@ export function SidebarRail({
         <RailItem label="New group" onClick={onNewGroup}>
           <FolderPlus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
         </RailItem>
+        {account && (
+          <RailItem label={[account.label, account.attention ?? account.status].filter(Boolean).join('. ')} onClick={account.open}>
+            {account.signedIn ? <UserRound size={SIDEBAR_ICON_SIZE} aria-hidden="true" /> : <LogIn size={SIDEBAR_ICON_SIZE} aria-hidden="true" />}
+          </RailItem>
+        )}
         <RailItem label="Settings" active={currentView === 'settings'} onClick={() => setView('settings')}>
           <Settings size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
         </RailItem>
