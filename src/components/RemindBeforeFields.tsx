@@ -105,7 +105,7 @@ export function RemindBeforeFields({ due, value, onChange }: RemindBeforeFieldsP
             aria-invalid={problem !== ''}
             aria-describedby={problem ? 'remind-before-problem' : undefined}
             placeholder="e.g. 45"
-            className="w-28 rounded-lg border border-line bg-canvas p-3 transition-colors focus:border-accent focus:ring-2 focus:ring-accent"
+            className="w-28 rounded-lg border border-field bg-canvas p-3 transition-colors focus:border-accent focus:ring-2 focus:ring-accent"
           />
           <select
             aria-label="Unit"

@@ -11,7 +11,7 @@ import { useToastStore } from '../stores/toastStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { keysFor, MAX_PROFILES, MAX_PROFILE_NAME, PROFILE_COLORS, type Profile } from '../utils/profiles.ts';
 
-const FIELD_CLASS = 'h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+const FIELD_CLASS = 'h-10 w-full rounded-md border border-field bg-canvas px-3 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 /** How many tasks another profile holds, read straight from its saved data (null when that can't be read) */
 function countTasks(profileId: string): number | null {

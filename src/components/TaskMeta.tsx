@@ -43,12 +43,14 @@ export function TaskMeta({ task, density, stepsOpen, onToggleSteps }: TaskMetaPr
   // it is ("Due Friday", "Remind at 4:00 PM", "Weekly"), so a time next to a date is never taken for the due time.
   // Due is the filled one and the only one with colour: overdue red, today accent, the rest neutral. The word
   // "Overdue" and the warning icon are always shown too, so the meaning never rests on colour alone.
+  // The tint sits on a solid canvas colour, so the text keeps its contrast on a selected or hovered row behind it.
+  const PILL_FILL = 'bg-canvas bg-gradient-to-b';
   const dueTone = completed
-    ? 'bg-ink/[0.06] text-muted'
-    : overdue ? 'bg-overdue/10 text-overdue font-medium'
-    : dueDate && isToday(dueDate) ? 'bg-accent/10 text-accent'
-    : dueDate && isTomorrow(dueDate) ? 'bg-ink/[0.06] text-ink'
-    : 'bg-ink/[0.06] text-muted';
+    ? `${PILL_FILL} from-ink/[0.06] to-ink/[0.06] text-muted`
+    : overdue ? `${PILL_FILL} from-overdue/10 to-overdue/10 text-overdue font-medium`
+    : dueDate && isToday(dueDate) ? `${PILL_FILL} from-accent/10 to-accent/10 text-accent`
+    : dueDate && isTomorrow(dueDate) ? `${PILL_FILL} from-ink/[0.06] to-ink/[0.06] text-ink`
+    : `${PILL_FILL} from-ink/[0.06] to-ink/[0.06] text-muted`;
   const PILL = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full py-0.5 pl-1.5 pr-2';
   const OUTLINE_PILL = cn(PILL, 'border border-line py-px');
 

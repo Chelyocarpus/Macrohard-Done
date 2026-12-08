@@ -25,7 +25,7 @@ export function SidebarSearch({ live }: { live: boolean }) {
         aria-keyshortcuts="f Control+F Meta+F"
         className={cn(
           'flex h-10 w-full items-center gap-2 rounded-md border bg-canvas px-3 text-left text-sm text-muted transition-colors hover:bg-hover',
-          searching ? 'border-accent text-ink' : 'border-line',
+          searching ? 'border-accent text-ink' : 'border-field',
         )}
       >
         <Search size={16} aria-hidden="true" />
@@ -71,7 +71,7 @@ export function SidebarSearch({ live }: { live: boolean }) {
         autoComplete="off"
         className={cn(
           'h-10 w-full rounded-md border bg-canvas pl-9 pr-9 text-sm text-ink placeholder:text-muted transition-colors hover:bg-hover focus:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-search-cancel-button]:hidden',
-          searching ? 'border-accent' : 'border-line',
+          searching ? 'border-accent' : 'border-field',
         )}
       />
       {query ? (

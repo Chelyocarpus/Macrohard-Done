@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Some colours were too pale to read in the light theme. The green "saved" and "copied" messages, amber warnings and the blue accent are now darker, and red text on a selected row is easier to read.
 - The edges of text fields are easier to see, in both light and dark themes.
-- The "Copied." and "Backup downloaded" messages now have an icon as well as a colour.
+- The "Copied." and "The backup file was downloaded." messages now have an icon as well as a colour.
 - The check mark on a profile colour is readable on every colour.
 - The empty part of the password strength bar is easier to see.
 - The warning about different data on this device and in your account now has an icon.
