@@ -18,9 +18,11 @@ on:
 permissions:
   contents: read
 
-# One release run at a time, so two pushes with the same new version can't both try to publish it
+# One group per commit, never cancelled. A shared group would keep only ONE waiting run, so two version bumps pushed while
+# a release is running would drop the older one for good. If two pushes do race on the same new version, the second
+# `gh release create` fails loudly (the release exists) and its Docker job is skipped; nothing is published twice.
 concurrency:
-  group: release
+  group: release-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
