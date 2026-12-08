@@ -67,7 +67,7 @@ function Choice<T extends string>({ label, value, options, onChange }: {
   // the chosen button is reached with Tab.
   const onKeyDown = (event: React.KeyboardEvent, index: number) => {
     const last = options.length - 1;
-    let next = index;
+    let next: number;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = index === last ? 0 : index + 1;
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = index === 0 ? last : index - 1;
     else if (event.key === 'Home') next = 0;
