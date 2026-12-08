@@ -554,3 +554,44 @@ describe('two windows of the app on one device', () => {
     expect(first.engine.isDirty()).toBe(false);
   });
 });
+
+describe('a different account on the same device (for example GitHub after an email account)', () => {
+  it('treats it as a first sync for the new user: device tasks vs. cloud data of that user is a conflict, nothing is overwritten', async () => {
+    const cloud = new FakeCloud();
+    cloud.otherDeviceSaves(['github account data']);
+    let meta: SyncMeta | null = { userId: 'email-user', baseVersion: 3, syncedFingerprint: fingerprint(backupOf(['mine'])), lastSyncedAt: null };
+    const applied: BackupData[] = [];
+    const engine = createSyncEngine('github-user', {
+      remote: cloud,
+      loadMeta: () => meta,
+      saveMeta: (next) => { meta = next; },
+      exportLocal: () => backupOf(['mine']),
+      applyRemote: (data) => { applied.push(data); return { status: 'ok' }; },
+      localIsEmpty: () => false,
+    });
+    expect((await engine.sync()).kind).toBe('conflict');
+    expect(applied).toHaveLength(0);
+    expect(cloud.pushes).toBe(0);
+  });
+
+  it('uploads when the new account has nothing yet, and when the device is empty takes that account\'s data', async () => {
+    const empty = new FakeCloud();
+    let meta: SyncMeta | null = { userId: 'email-user', baseVersion: 3, syncedFingerprint: 'old', lastSyncedAt: null };
+    const engine = createSyncEngine('github-user', {
+      remote: empty, loadMeta: () => meta, saveMeta: (next) => { meta = next; },
+      exportLocal: () => backupOf(['mine']), applyRemote: () => ({ status: 'ok' }), localIsEmpty: () => false,
+    });
+    expect(await engine.sync()).toEqual({ kind: 'pushed' });
+    expect(empty.row?.version).toBe(1);
+
+    const full = new FakeCloud();
+    full.otherDeviceSaves(['theirs']);
+    let device: string[] = [];
+    const second = createSyncEngine('github-user', {
+      remote: full, loadMeta: () => null, saveMeta: () => {},
+      exportLocal: () => backupOf(device), applyRemote: (data) => { device = data.tasks.map((t) => t.title); return { status: 'ok' }; }, localIsEmpty: () => device.length === 0,
+    });
+    expect(await second.sync()).toEqual({ kind: 'pulled' });
+    expect(device).toEqual(['theirs']);
+  });
+});

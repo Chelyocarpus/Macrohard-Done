@@ -14,6 +14,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string;
   /** Cloud sync: the Supabase public "anon" key (optional, see README) */
   readonly VITE_SUPABASE_ANON_KEY?: string;
+  /** Sign-in: "true" shows Continue with GitHub (the GitHub provider must be enabled in Supabase, see README) */
+  readonly VITE_GITHUB_LOGIN?: string;
   /** Bug reports: the address of the report Worker (optional, see README) */
   readonly VITE_BUG_REPORT_URL?: string;
   /** Bug reports: the public Turnstile site key of the Worker's bot check (optional, see README) */

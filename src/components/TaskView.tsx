@@ -266,7 +266,9 @@ export function TaskView({ onBack }: TaskViewProps) {
 
         {/* Task List */}
         <div
-          className="flex-1 overflow-y-auto w-full"
+          // `relative` makes this box the containing block for the screen-reader-only elements inside it (they are absolutely
+          // positioned). Without it they sit outside the box's clipping and make the whole window scroll a second time.
+          className="relative flex-1 overflow-y-auto w-full"
           // The page itself takes a whisper of the list's colour (rows are see-through, so it shows behind them)
           style={themeVars ? { backgroundColor: 'rgb(var(--c-list) / var(--list-wash))' } : undefined}
           onContextMenu={handleEmptyAreaContextMenu}

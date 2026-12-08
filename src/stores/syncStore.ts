@@ -6,7 +6,11 @@ import { SYNC_META_KEY } from '../utils/storage.ts';
 import { createSyncEngine, type ConflictChoice, type SyncEngine, type SyncMeta, type SyncOutcome } from '../sync/syncCore.ts';
 import { createStartGate } from '../sync/startGate.ts';
 import { isLocalEmpty } from '../sync/localState.ts';
-import { createCloudProfiles, createSupabaseRemote, getSupabase, isSyncConfigured, type CloudProfiles } from '../sync/supabaseRemote.ts';
+import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
+import { describeAccount, readAuthReturn, type AccountIdentity } from '../sync/authFlow.ts';
+import { createGitHubStarter, settleAuthReturn } from '../sync/githubSignIn.ts';
+import { performSignOut, shouldExplainSignOut, type SignOutScope } from '../sync/signOut.ts';
+import { clearReturnPlace, saveReturnPlace, takeReturnPlace } from '../sync/returnPlace.ts';
 import { getActiveProfile, setProfileHooks, useProfileStore } from './profileStore.ts';
 import { useToastStore } from './toastStore.ts';
 import { planLabelSync } from '../utils/profiles.ts';
@@ -23,11 +27,18 @@ const SWITCH_FLUSH_TIMEOUT_MS = 4_000;
 const MAX_AUTO_FAILURES = 5;
 const RETRY_DELAY_MS = 30_000;
 
+/** What signUp reports when the account exists but must be confirmed by email first (a notice, not an error) */
+export const CHECK_EMAIL_MESSAGE = 'Account created. Check your email for a link to confirm it, then sign in.';
+
 export type SyncPhase = 'off' | 'signed-out' | 'idle' | 'syncing' | 'conflict' | 'error' | 'unknown';
 
 interface SyncStore {
   phase: SyncPhase;
   email: string | null;
+  /** How the person signed in (email or GitHub) and under which name; null when signed out */
+  identity: AccountIdentity | null;
+  /** A plain-language problem from a sign-in that came back to this page (shown in the sign-in dialog), or null */
+  authNotice: string | null;
   /** A plain-language line for the Account section */
   message: string | null;
   lastSyncedAt: string | null;
@@ -36,7 +47,11 @@ interface SyncStore {
   init: () => void;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
-  signOut: () => Promise<void>;
+  /** Starts GitHub sign-in. The page moves to GitHub; resolves with a message only when it did not. */
+  signInWithGitHub: () => Promise<string | null>;
+  clearAuthNotice: () => void;
+  /** Signs out of this device (default) or of every device. Resolves with a message only when it did not sign out. */
+  signOut: (scope?: SignOutScope) => Promise<string | null>;
   syncNow: () => Promise<void>;
   resolveConflict: (choice: ConflictChoice) => Promise<void>;
   /** Checks and saves the person's own Supabase server, then reloads. Resolves with a message only when it did not. */
@@ -71,6 +86,27 @@ let lastRunAt = 0;
 let started = false;
 /** Lets one sign-in start the engine at a time, and stops a start that a sign-out has made out of date */
 const startGate = createStartGate();
+/** True while a sign-out is running, so a second press does nothing */
+let signingOut = false;
+/** When the person last pressed Sign out here, so that sign-out is not "explained" back to them (see `shouldExplainSignOut`) */
+let ownSignOutAt: number | null = null;
+
+/** This tab's session storage, or null when the browser refuses it */
+function tabStorage(): Storage | null {
+  try { return window.sessionStorage; } catch { return null; }
+}
+/** The one GitHub sign-in start (see sync/githubSignIn.ts); sign-out and a page restored from history cancel it */
+const githubStarter = createGitHubStarter({
+  enabled: isGitHubLoginEnabled,
+  online: () => navigator.onLine,
+  href: () => window.location.href,
+  serverUrl: syncServerUrl,
+  getClient: getSupabase,
+  isSignedOut: () => useSyncStore.getState().phase === 'signed-out',
+  // Keep the page the person is on, so GitHub sends them back to it (the return address itself can't hold the `#/...` part)
+  beforeNavigate: () => { saveReturnPlace(tabStorage(), window.location.hash, Date.now()); },
+  navigate: (url) => window.location.assign(url),
+});
 
 export const useSyncStore = create<SyncStore>()((set, get) => {
   const apply = (outcome: SyncOutcome) => {
@@ -206,7 +242,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       localIsEmpty,
     });
     failures = 0;
-    set({ phase: 'idle', email: session.user.email ?? null, message: null, authBusy: false });
+    set({ phase: 'idle', email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
     // The account's profile names first, so this profile has the account's name before its data row is made
     // (the name is read when the row is written, not now)
     await reconcileProfiles();
@@ -220,7 +256,8 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     cloudProfiles = null;
     if (timer) clearTimeout(timer);
     timer = null;
-    set({ phase: 'signed-out', email: null, message: null, lastSyncedAt: null, cloudUpdatedAt: null });
+    githubStarter.cancel(); // a GitHub sign-in that is still starting must not move the page for a signed-out person
+    set({ phase: 'signed-out', email: null, identity: null, message: null, lastSyncedAt: null, cloudUpdatedAt: null });
   };
 
   const watchLocalChanges = () => {
@@ -252,6 +289,8 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
   return {
     phase: isSyncConfigured ? 'signed-out' : 'off',
     email: null,
+    identity: null,
+    authNotice: null,
     message: null,
     lastSyncedAt: null,
     cloudUpdatedAt: null,
@@ -272,6 +311,21 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         },
       });
       watchLocalChanges();
+      // What the address said, read BEFORE the Supabase client touches it (it removes a used code), so a failed return can be explained
+      const arrival = readAuthReturn(window.location.href);
+      // Back from GitHub: open the page the person was on. Applied before the first screen is drawn (this runs before the app
+      // renders), so the router reads it like any shared link. Taken (and so forgotten) on every start, used only for a return.
+      const place = takeReturnPlace(tabStorage(), Date.now());
+      if (arrival.kind !== 'none' && place && window.location.hash === '') {
+        try { window.history.replaceState(window.history.state, '', window.location.href + place); } catch { /* the app opens where it normally would */ }
+      }
+      // Back from GitHub restores this page from memory with its old state: end any wait so the dialog is usable
+      window.addEventListener('pageshow', (event) => {
+        // Back from GitHub: the redirect is over and nothing is coming back, so the kept place is forgotten too. (It is NOT
+        // forgotten when the wait merely times out: the page may still be on its way to GitHub, and the place is needed then.
+        // An entry nobody uses ends by itself after 10 minutes.)
+        if (event.persisted) { githubStarter.cancel(); clearReturnPlace(tabStorage()); set({ authBusy: false }); }
+      });
       void getSupabase().then((client) => {
         client.auth.onAuthStateChange((event, session) => {
           // Don't call back into Supabase from inside this callback (it can deadlock): defer a tick
@@ -283,9 +337,32 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
                 });
               }
             } else if (!session && (event === 'SIGNED_OUT' || event === 'INITIAL_SESSION')) {
+              const current = get().phase;
+              // A session that ended by itself (expired, revoked, signed out in another window or on another device) is
+              // explained, so the screen never flips to "Sign in" with no reason
+              if (event === 'SIGNED_OUT' && shouldExplainSignOut({ wasSignedIn: current !== 'signed-out' && current !== 'off', now: Date.now(), ownSignOutAt, ownSignOutRunning: signingOut })) {
+                const text = 'Your tasks are still on this device. Sign in again to keep syncing.';
+                set({ authNotice: `You were signed out. ${text}` });
+                useToastStore.getState().showWarning('You were signed out', text);
+              }
               end();
             }
           }, 0);
+        });
+        // Wait for the client to read the address, then explain a sign-in that did not complete and clean the address
+        void settleAuthReturn({
+          arrival,
+          getSession: async () => {
+            const { data, error } = await client.auth.getSession();
+            return { hasSession: !!data.session, error };
+          },
+          href: () => window.location.href,
+          replaceUrl: (url) => window.history.replaceState(window.history.state, '', url),
+          online: () => navigator.onLine,
+        }).then((notice) => {
+          if (!notice) return;
+          set({ authNotice: notice });
+          useUiStore.getState().setSignInOpen(true);
         });
       }).catch((error: unknown) => {
         set({ phase: 'error', message: error instanceof Error ? error.message : String(error) });
@@ -311,7 +388,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         const client = await getSupabase();
         const { data, error } = await client.auth.signUp({ email, password });
         if (error) return error.message;
-        return data.session ? null : 'Account created. Check your email for a link to confirm it, then sign in.';
+        return data.session ? null : CHECK_EMAIL_MESSAGE;
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
       } finally {
@@ -319,12 +396,53 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       }
     },
 
-    signOut: async () => {
+    /**
+     * Robustness / pitfalls guarded against: see `createGitHubStarter` (double click, sign-out while starting, lost
+     * response, blocked redirect, offline, an unexpected address) and `settleAuthReturn` (stale or reused address, errors in
+     * the address, tokens left in the address bar).
+     * - `authBusy` is set before the first wait and cleared in `finally`, so the button is never stuck and a second press
+     *   is refused while the first is starting.
+     * - Nothing here starts sync: the person is signed in only when the auth listener (see `init`) sees the session.
+     */
+    signInWithGitHub: async () => {
+      if (get().authBusy) return 'Please wait, signing in.';
+      set({ authBusy: true, authNotice: null });
       try {
-        const client = await getSupabase();
-        await client.auth.signOut();
-      } catch { /* the local session is dropped below either way */ }
-      end(); // this device keeps its data
+        return await githubStarter.start();
+      } finally {
+        set({ authBusy: false });
+      }
+    },
+
+    clearAuthNotice: () => set((state) => (state.authNotice ? { authNotice: null } : state)),
+
+    /**
+     * Signs out. `local` (the default) ends the session on this device only; `global` ends it on every device. Resolves with
+     * a message only when it did not sign out.
+     *
+     * Robustness / pitfalls guarded against: see `performSignOut` (other devices must not be signed out by the normal
+     * button, a failed server call, a session that is still there, a client that will not load).
+     * - Sign-out while a GitHub sign-in is still starting: the start is cancelled first, so the page does not move to GitHub
+     *   after the person signed out.
+     * - The engine is ended (`end`) ONLY when the client confirms no session is left, so this device never shows "signed out"
+     *   while a session would come back at the next reload, and never keeps syncing for an account the person left.
+     * - Pressed twice, or pressed while a sign-out is running: the second press does nothing (`signingOut`), so there is one
+     *   request and one result. The data on this device is kept either way.
+     */
+    signOut: async (scope = 'local') => {
+      if (signingOut) return null;
+      signingOut = true;
+      ownSignOutAt = Date.now();
+      githubStarter.cancel();
+      try {
+        const result = await performSignOut({ getClient: getSupabase, online: () => navigator.onLine }, scope);
+        ownSignOutAt = Date.now();
+        if (!result.done) return result.message;
+        end(); // this device keeps its data
+        return null;
+      } finally {
+        signingOut = false;
+      }
     },
 
     syncNow: async () => {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PushResult, RemoteSnapshot, RemoteStore } from './syncCore.ts';
 import { resolveServer } from './serverConfig.ts';
+import { parseGitHubFlag } from './authFlow.ts';
 
 const TABLE = 'user_snapshots';
 /** Give up on a request after this long; the result is then "unknown", never "failed" */
@@ -18,6 +19,11 @@ const anonKey = server?.config.anonKey;
 
 /** Sync is on only when a server is known: built in at build time, or entered under Settings > Account (see README). */
 export const isSyncConfigured = server !== null;
+/**
+ * "Continue with GitHub" is offered only when the build says so (VITE_GITHUB_LOGIN=true) AND sync is on. The flag cannot know
+ * whether the GitHub provider is really enabled in Supabase; if it is not, the person gets a plain message (see authFlow.ts).
+ */
+export const isGitHubLoginEnabled = isSyncConfigured && parseGitHubFlag(import.meta.env.VITE_GITHUB_LOGIN as string | undefined);
 /** Where the server comes from: 'build' (cannot be changed in the app), 'device' (can), or null when none */
 export const syncServerSource = server?.source ?? null;
 /** The server's address, for showing in Settings */
@@ -36,7 +42,9 @@ export function getSupabase(): Promise<SupabaseClient> {
   if (!url || !anonKey) return Promise.reject(new Error('Sync is not set up for this copy of the app.'));
   if (!clientPromise) {
     const loading = import('@supabase/supabase-js').then(({ createClient }) =>
-      createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } }),
+      // PKCE: GitHub sends the person back with a one-time `?code=` (in the query, which hash routes never touch) instead of
+      // tokens in the `#...` part. The client swaps the code for a session and removes it from the address (see githubSignIn.ts).
+      createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, flowType: 'pkce' } }),
     );
     clientPromise = loading;
     // A failed load (offline, chunk missing) must not be remembered: the next call tries again instead of failing until a reload

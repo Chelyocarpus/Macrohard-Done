@@ -33,6 +33,8 @@ jobs:
           # Set them under Settings > Secrets and variables > Actions > Variables.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # Optional "Continue with GitHub" (set to true only after the README's GitHub steps are done).
+          VITE_GITHUB_LOGIN: ${{ vars.VITE_GITHUB_LOGIN }}
           # Optional anonymous bug reports (see worker/README.md). Public values only: the Worker's address and the
           # Turnstile SITE key, never its secret key. Same place: Settings > Secrets and variables > Actions > Variables.
           VITE_BUG_REPORT_URL: ${{ vars.VITE_BUG_REPORT_URL }}
