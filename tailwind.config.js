@@ -51,6 +51,7 @@ export default {
         ink: 'rgb(var(--c-ink) / <alpha-value>)',
         muted: 'rgb(var(--c-muted) / <alpha-value>)',
         line: 'rgb(var(--c-line) / <alpha-value>)',
+        field: 'rgb(var(--c-field) / <alpha-value>)', // the border of an input; `line` is for dividers and cards
         accent: {
           DEFAULT: 'rgb(var(--c-accent) / <alpha-value>)',
           hover: 'rgb(var(--c-accent-hover) / <alpha-value>)',

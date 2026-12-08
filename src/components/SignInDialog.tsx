@@ -49,7 +49,7 @@ function StrengthHint({ password, id }: { password: string; id: string }) {
     <div id={id} className="space-y-1">
       <div className="flex gap-1" aria-hidden="true">
         {[1, 2, 3, 4].map((step) => (
-          <span key={step} className={cn('h-1 flex-1 rounded-full', step <= strength.level ? STRENGTH_BAR[strength.level] : 'bg-line')} />
+          <span key={step} className={cn('h-1 flex-1 rounded-full', step <= strength.level ? STRENGTH_BAR[strength.level] : 'bg-field')} />
         ))}
       </div>
       <p className="text-xs text-muted"><span className="font-medium text-ink">{strength.label}.</span> {strength.hint}</p>

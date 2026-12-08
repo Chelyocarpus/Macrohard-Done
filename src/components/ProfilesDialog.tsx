@@ -3,6 +3,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button } from './ui/Button.tsx';
 import { ProfileAvatar } from './ProfileAvatar.tsx';
 import { cn } from '../utils/cn.ts';
+import { onColor } from '../utils/color.ts';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useProfileStore } from '../stores/profileStore.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
@@ -43,7 +44,7 @@ function ColorChoice({ value, onChange, name }: { value: string; onChange: (colo
             )}
             style={{ backgroundColor: color.value }}
           >
-            {selected && <Check size={16} className="text-white mix-blend-difference" aria-hidden="true" />}
+            {selected && <Check size={16} style={{ color: onColor(color.value) }} aria-hidden="true" />}
           </button>
         );
       })}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import { AlertCircle, CheckCircle, ExternalLink, X } from 'lucide-react';
 import { Button } from './ui/Button.tsx';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
@@ -155,7 +155,7 @@ function BugReportDialog() {
                   readOnly={sending}
                   rows={5}
                   placeholder="What did you do, what did you expect, and what happened instead?"
-                  className="mt-1 w-full resize-y rounded-md border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="mt-1 w-full resize-y rounded-md border border-field bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 />
                 <p className="mt-1 text-right text-xs text-muted">{check.length} / {REPORT_LIMITS.text}</p>
               </div>
@@ -206,8 +206,18 @@ function BugReportDialog() {
               <div aria-live="polite">
                 {status.kind === 'sending' && <p className="text-sm text-muted">Sending…</p>}
                 {status.kind === 'failed' && <p className="text-sm text-overdue" role="alert">{outcomeMessage(status.outcome)}</p>}
-                {copy === 'copied' && <p className="text-sm text-done">Copied.</p>}
-                {copy === 'failed' && <p className="text-sm text-overdue">Could not copy. Select the text above and copy it yourself.</p>}
+                {copy === 'copied' && (
+                  <p className="flex items-center gap-2 text-sm text-done">
+                    <CheckCircle size={16} className="flex-shrink-0" aria-hidden="true" />
+                    Copied.
+                  </p>
+                )}
+                {copy === 'failed' && (
+                  <p className="flex items-start gap-2 text-sm text-overdue">
+                    <AlertCircle size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                    Could not copy. Select the text above and copy it yourself.
+                  </p>
+                )}
               </div>
 
               <a

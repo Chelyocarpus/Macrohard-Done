@@ -111,7 +111,7 @@ export function RemindBeforeFields({ due, value, onChange }: RemindBeforeFieldsP
             aria-label="Unit"
             value={unit}
             onChange={(event) => apply(amount, event.target.value as OffsetUnit)}
-            className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm"
+            className="rounded-lg border border-field bg-canvas px-3 py-2 text-sm"
           >
             {OFFSET_UNITS.map((name) => <option key={name} value={name}>{UNIT_LABEL[name]} before</option>)}
           </select>

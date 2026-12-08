@@ -185,7 +185,12 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
             {busy ? 'Removing…' : 'Remove everything'}
           </Button>
         </div>
-        {exported && <p className="mt-3 text-sm text-done" role="status">The backup file was downloaded.</p>}
+        {exported && (
+          <p className="mt-3 flex items-center gap-2 text-sm text-done" role="status">
+            <CheckCircle size={16} className="flex-shrink-0" aria-hidden="true" />
+            The backup file was downloaded.
+          </p>
+        )}
       </div>
     </div>
   );
