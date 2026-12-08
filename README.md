@@ -146,7 +146,7 @@ docker run -p 8080:80 ghcr.io/chelyocarpus/macrohard-done
 
 The image is nginx serving the built app, for amd64 and arm64. Put it behind HTTPS: installing the app and offline use need it (`localhost` is exempt). To build it yourself, run `docker build -t macrohard-done .` in this folder.
 
-**Release zip.** Download `macrohard-done-<version>.zip` from the [Releases page](https://github.com/Chelyocarpus/Macrohard-Done/releases), unzip it and upload the contents to any static host. Serve `index.html`, `sw.js`, `version.json` and `changelog.md` without long-lived caching (see [Install and offline use](#install-and-offline-use)). Success looks like the app opening at your address with the Welcome card.
+**Release zip.** Download `macrohard-done-v<version>.zip` from the [Releases page](https://github.com/Chelyocarpus/Macrohard-Done/releases), unzip it and upload the contents to any static host. Serve `index.html`, `sw.js`, `version.json` and `changelog.md` without long-lived caching (see [Install and offline use](#install-and-offline-use)). Success looks like the app opening at your address with the Welcome card.
 
 **Deploy buttons.** These build the repository for you; no server is needed up front.
 
@@ -159,7 +159,7 @@ The image is nginx serving the built app, for amd64 and arm64. Put it behind HTT
 > GitHub makes a package private the first time it is pushed. After the first release, open the package under your profile's **Packages**, then **Package settings > Change visibility**, and make it public, or `docker run` will ask for a login.
 
 > [!NOTE]
-> Releases are cut by pushing a tag that matches the `version` in `package.json`, such as `v0.2.10`. [`.github/workflows/release.yml`](.github/workflows/release.yml) then builds the zip and the image.
+> Releases are automatic. When a push to `main` has a `version` in `package.json` that has no tag yet, [`.github/workflows/release.yml`](.github/workflows/release.yml) runs the tests, creates the tag `v<version>` and its GitHub release with the zip, and pushes the image. `CHANGELOG.md` must have an entry for that version, or the run stops. A push with the same version does nothing. To re-publish an existing tag, run the workflow by hand and give the tag.
 
 ## Use it from other apps
 
