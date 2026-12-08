@@ -9,7 +9,7 @@ It is for people who want a fast, private to-do app they can host themselves, an
 
 ## Try it
 
-You need [Node.js](https://nodejs.org/) 20.19 or newer (or 22.12 or newer) and npm.
+You need [Node.js](https://nodejs.org/) 20.19 or newer (or 22.13 or newer) and npm.
 
 ```powershell
 git clone https://github.com/Chelyocarpus/Macrohard-Done.git
@@ -216,7 +216,7 @@ Not built yet: reminders that reach a closed app (needs push notifications from 
 
 ## Development
 
-Prerequisites are the same as above (Node.js 20.19+ or 22.12+, npm).
+Prerequisites are the same as above (Node.js 20.19+ or 22.13+, npm).
 
 > [!NOTE]
 > Browser storage is per address, so data you enter at `localhost:5173` is not visible at `localhost:4173` (the preview server).
