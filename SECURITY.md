@@ -16,8 +16,8 @@ Only the latest release gets fixes. The hosted app updates itself; a copy you ho
 - Sync (optional) stores each profile as one snapshot in your own Supabase project. Row-level security limits every account to its own rows. The snapshot is **not** encrypted on the server, so whoever runs that Supabase project can read it.
 - Bug reports are anonymous and never contain your tasks. They go through a Cloudflare Worker that holds the GitHub token, so the token is never in the app.
 - Data in browser storage is not encrypted. Anyone with access to your unlocked device and browser profile can read it.
-- The production page sets a Content-Security-Policy that allows scripts only from the app itself and Cloudflare Turnstile (the bug report bot check). Images from other websites do not load. It can't forbid other sites from framing the app (`frame-ancestors` needs a real response header, which GitHub Pages can't send).
+- The production page sets a Content-Security-Policy that allows scripts only from the app itself and Cloudflare Turnstile (the bug report bot check). Images from other websites do not load. A copy built without a Supabase address (the release zip and Docker image) may connect to any https address, because the person using it chooses the sync server; scripts, images and frames stay locked. The Docker image also sends `frame-ancestors 'none'` as a real header. It can't forbid other sites from framing the app (`frame-ancestors` needs a real response header, which GitHub Pages can't send).
 
 ## Keys and secrets
 
-Only public values go into the build: the Supabase URL and anon key, the Worker address and the Turnstile site key. Never put a `service_role` key, a GitHub token or a Turnstile secret key in the app or its build variables.
+A sync server entered in Settings is saved in this browser only, and the app refuses a secret key there. Only public values go into the build: the Supabase URL and anon key, the Worker address and the Turnstile site key. Never put a `service_role` key, a GitHub token or a Turnstile secret key in the app or its build variables.

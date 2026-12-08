@@ -11,6 +11,7 @@ import { getActiveProfile, setProfileHooks, useProfileStore } from './profileSto
 import { useToastStore } from './toastStore.ts';
 import { planLabelSync } from '../utils/profiles.ts';
 import { isAdopting } from '../utils/windowSync.ts';
+import { SERVER_CONFIG_KEY, checkServer, clearServerConfig, saveServerConfig, validateServerInput } from '../sync/serverConfig.ts';
 
 /** Wait this long after the last edit before uploading, so typing a title is one upload, not many */
 const UPLOAD_DELAY_MS = 3_000;
@@ -38,6 +39,10 @@ interface SyncStore {
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
   resolveConflict: (choice: ConflictChoice) => Promise<void>;
+  /** Checks and saves the person's own Supabase server, then reloads. Resolves with a message only when it did not. */
+  chooseServer: (url: string, anonKey: string) => Promise<string | null>;
+  /** Forgets the server entered on this device and reloads. Resolves with a message only when it did not. */
+  forgetServer: () => Promise<string | null>;
 }
 
 function loadMeta(): SyncMeta | null {
@@ -253,6 +258,10 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     authBusy: false,
 
     init: () => {
+      // Another tab saved or removed the server: this tab still holds the old one, so start over with the new one
+      window.addEventListener('storage', (event) => {
+        if (event.key === SERVER_CONFIG_KEY || (event.key === null && event.storageArea === localStorage)) window.location.reload();
+      });
       if (!isSyncConfigured || started) return;
       started = true;
       setProfileHooks({
@@ -324,6 +333,45 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       if (get().phase === 'conflict') return;
       await reconcileProfiles();
       await runSync();
+    },
+
+    /**
+     * Robustness / pitfalls guarded against:
+     * - Switching server while signed in or syncing: refused unless the phase is 'off' or 'signed-out', so no running
+     *   engine ever talks to a server the page was not started with (the page reloads to pick the new one up).
+     * - A server that is not there, not Supabase, or rejects the key: checked first and NOT saved; an unreachable
+     *   server is reported as "could not check", never as "wrong", and nothing is retried.
+     * - Two quick presses: `authBusy` makes the second one return at once, so only one check and save runs.
+     * - A failed save (storage blocked): reported, and the reload is skipped, so the page never claims a server it
+     *   did not keep.
+     */
+    chooseServer: async (url, anonKey) => {
+      const { phase, authBusy } = get();
+      if (authBusy) return 'Please wait, checking the server.';
+      if (phase !== 'off' && phase !== 'signed-out') return 'Sign out before changing the server.';
+      const input = validateServerInput(url, anonKey);
+      if (!input.ok) return input.message;
+      set({ authBusy: true });
+      try {
+        const check = await checkServer(input.config);
+        if (check === 'bad-key') return 'The server did not accept this key. Copy the public "anon" key from Project Settings > API.';
+        if (check === 'not-supabase') return 'That address did not answer like a Supabase project. Check it and try again.';
+        if (check === 'unreachable') return 'Could not reach that address. Check it and your connection, then try again. Nothing was saved.';
+        if (get().phase !== 'off' && get().phase !== 'signed-out') return 'Sign out before changing the server.';
+        if (!saveServerConfig(localStorage, input.config)) return 'Could not save the server on this device (browser storage is full or blocked).';
+      } finally {
+        set({ authBusy: false });
+      }
+      window.location.reload();
+      return null;
+    },
+
+    forgetServer: async () => {
+      const { phase } = get();
+      if (phase !== 'signed-out') return phase === 'off' ? null : 'Sign out before changing the server.';
+      if (!clearServerConfig(localStorage)) return 'Could not remove the server (browser storage is blocked).';
+      window.location.reload();
+      return null;
     },
 
     resolveConflict: async (choice) => {

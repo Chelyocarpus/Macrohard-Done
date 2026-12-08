@@ -46,7 +46,7 @@ const securityPolicy = (): Plugin => {
       env = config.env
     },
     transformIndexHtml(html) {
-      const tags = cspMetaTags({ supabaseUrl: env.VITE_SUPABASE_URL, reportUrl: env.VITE_BUG_REPORT_URL })
+      const tags = cspMetaTags({ supabaseUrl: env.VITE_SUPABASE_URL, supabaseKey: env.VITE_SUPABASE_ANON_KEY, reportUrl: env.VITE_BUG_REPORT_URL })
       return html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    ${tags}`)
     },
   }

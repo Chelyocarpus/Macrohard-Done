@@ -1,15 +1,29 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PushResult, RemoteSnapshot, RemoteStore } from './syncCore.ts';
+import { resolveServer } from './serverConfig.ts';
 
 const TABLE = 'user_snapshots';
 /** Give up on a request after this long; the result is then "unknown", never "failed" */
 const REQUEST_TIMEOUT_MS = 20_000;
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+// The server built into this copy of the app wins; otherwise the one entered on this device (see serverConfig.ts).
+// Read once at load: changing the server reloads the page, so the client below never sees two servers.
+const server = resolveServer(
+  import.meta.env.VITE_SUPABASE_URL as string | undefined,
+  import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined,
+  typeof localStorage === 'undefined' ? undefined : localStorage,
+);
+const url = server?.config.url;
+const anonKey = server?.config.anonKey;
 
-/** Sync is on only when the project's address and public key were given at build time (see README). */
-export const isSyncConfigured = Boolean(url && anonKey);
+/** Sync is on only when a server is known: built in at build time, or entered under Settings > Account (see README). */
+export const isSyncConfigured = server !== null;
+/** Where the server comes from: 'build' (cannot be changed in the app), 'device' (can), or null when none */
+export const syncServerSource = server?.source ?? null;
+/** The server's address, for showing in Settings */
+export const syncServerUrl = url ?? null;
+/** A build with no server of its own lets the person enter one (the Content-Security-Policy is wide enough for that, see csp.ts) */
+export const canChooseSyncServer = !(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 let clientPromise: Promise<SupabaseClient> | null = null;
 
