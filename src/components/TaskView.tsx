@@ -203,6 +203,12 @@ export function TaskView({ onBack }: TaskViewProps) {
     return id ? state.getTaskCountForList(id) : 0;
   });
 
+  // My Day only: how many of today's tasks are done. Same set the list shows (open and completed), so the words and the
+  // list always agree. The selectors return plain numbers, so the page redraws only when a count changes.
+  const dayTotal = useTaskStore((state) => (currentView === 'my-day' ? state.getTasksForCurrentView().length : 0));
+  const dayDone = useTaskStore((state) => (currentView === 'my-day' ? state.getTasksForCurrentView().filter((task) => task.completed).length : 0));
+  const dayProgress = { done: dayDone, total: dayTotal };
+
   return (
     // `contents`: no box of its own, it only hands the colour variables down to everything below, add button included
     <div className="contents" style={themeVars}>
@@ -211,7 +217,8 @@ export function TaskView({ onBack }: TaskViewProps) {
         <ViewHeader
           glyph={headerGlyph}
           title={headerTitle}
-          subtitle={headerSubtitle(currentView, openCount)}
+          subtitle={headerSubtitle(currentView, openCount, new Date(), dayProgress)}
+          progress={currentView === 'my-day' ? dayProgress : undefined}
           tinted={!!themeVars}
           onBack={onBack}
           actions={

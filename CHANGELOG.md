@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.13] - 2026-12-08
+
+### Added
+- My Day now shows how far along you are. The line under the title says "1 of 6 done" (or "All 6 done"), and a green line along the bottom of the header grows as you tick tasks off.
+
+### Changed
+- Empty pages (Important, Planned, My Day and others) now show the page's icon above the message, and the title is easier to read.
+- The matching letters in a search result stand out more.
+
+### Fixed
+- On a phone, a task with a one-line title now sits in the middle of its card instead of the top half, with empty space underneath.
+- In Settings on a phone, the Profiles card no longer squeezes its text into a narrow column; the button moves to its own line.
+- The task details headings now use the same capital letters as the rest of the app ("Task details", "Quick actions", "New task").
+
 ## [0.2.12] - 2026-12-08
 
 ### Fixed
