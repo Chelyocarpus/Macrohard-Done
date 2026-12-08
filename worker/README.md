@@ -8,7 +8,7 @@ The app works without it. With no Worker address set, **Report a problem** only 
 
 - A Cloudflare account (the free plan is enough) and a [Turnstile](https://developers.cloudflare.com/turnstile/) widget.
 - A GitHub repository for the issues, and a token that can only reach it.
-- Node.js 20.19+ or 22.12+ and npm, as for the app.
+- Node.js 20.19+ or 22.13+ and npm, as for the app.
 
 ## Set it up
 
