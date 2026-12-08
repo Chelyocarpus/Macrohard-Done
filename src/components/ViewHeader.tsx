@@ -55,14 +55,15 @@ export function ViewHeader({ glyph, title, subtitle, tinted, onBack, actions, pr
           <div className="min-w-0">
             {/* Focusable by code only (not by Tab): navigating moves focus here so screen readers announce the new page */}
             <h2 id="view-title" tabIndex={-1} className={`${titleClass} outline-none`}>{title}</h2>
-            {/* On a phone a long line wraps, and only at the dot: each part stays whole ("December 8", "2 of 6 done") */}
+            {/* On a phone the parts stack (date, then "2 of 6 done") and a long date wraps inside the title area instead of
+                running under the buttons. From 700px up it is one line, cut with an ellipsis when it does not fit. */}
             {subtitle && (
               <p className="mt-0.5 text-sm text-muted md:truncate">
                 {subtitle.split(' · ').map((part, index) => (
                   <Fragment key={index}>
                     {/* On a phone the parts stack, so the dot between them is not needed */}
                     {index > 0 && <span className="max-md:hidden"> · </span>}
-                    <span className={index > 0 ? 'whitespace-nowrap max-md:block' : 'whitespace-nowrap'}>{part}</span>
+                    <span className={index > 0 ? 'max-md:block' : undefined}>{part}</span>
                   </Fragment>
                 ))}
               </p>

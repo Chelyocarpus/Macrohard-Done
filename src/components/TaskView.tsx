@@ -2,6 +2,7 @@ import { Sun, Star, Calendar, CheckSquare, Tag, Search, Settings, List, Pencil }
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ViewHeader } from './ViewHeader.tsx';
 import { headerSubtitle } from '../utils/headerSubtitle.ts';
+import { filterTasksByTag } from '../utils/tagFilter.ts';
 import { getListDisplayInfo, groupIconOverride } from '../utils/emojiUtils.ts';
 import { FOCUS_SEARCH_EVENT } from '../hooks/useKeyboardShortcuts.ts';
 import { accentVars } from '../utils/accentTheme.ts';
@@ -204,9 +205,10 @@ export function TaskView({ onBack }: TaskViewProps) {
   });
 
   // My Day only: how many of today's tasks are done. Same set the list shows (open and completed), so the words and the
-  // list always agree. The selectors return plain numbers, so the page redraws only when a count changes.
-  const dayTotal = useTaskStore((state) => (currentView === 'my-day' ? state.getTasksForCurrentView().length : 0));
-  const dayDone = useTaskStore((state) => (currentView === 'my-day' ? state.getTasksForCurrentView().filter((task) => task.completed).length : 0));
+  // list always agree: that includes a tag filter, which hides tasks from the list (and so from the count). The selectors
+  // return plain numbers, so the page redraws only when a count changes.
+  const dayTotal = useTaskStore((state) => (currentView === 'my-day' ? filterTasksByTag(state.getTasksForCurrentView(), tagFilter).length : 0));
+  const dayDone = useTaskStore((state) => (currentView === 'my-day' ? filterTasksByTag(state.getTasksForCurrentView(), tagFilter).filter((task) => task.completed).length : 0));
   const dayProgress = { done: dayDone, total: dayTotal };
 
   return (
@@ -280,7 +282,7 @@ export function TaskView({ onBack }: TaskViewProps) {
           style={themeVars ? { backgroundColor: 'rgb(var(--c-list) / var(--list-wash))' } : undefined}
           onContextMenu={handleEmptyAreaContextMenu}
         >
-          {currentView === 'search' ? <SearchView /> : currentView === 'settings' ? <SettingsView /> : <TaskList />}
+          {currentView === 'search' ? <SearchView /> : currentView === 'settings' ? <SettingsView /> : <TaskList emptyGlyph={headerGlyph} />}
         </div>
       </div>
 

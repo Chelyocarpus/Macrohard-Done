@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { TaskItem } from './TaskItem.tsx';
@@ -37,7 +37,7 @@ const FEED_CLASSES = 'space-y-2';
 // Section titles line up with the edge of the cards, with a little inset
 const SECTION_LABEL_PADDING = 'px-1';
 
-export function TaskList() {
+export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
   // Selected: only what is used here. `tasks` is listed too because the getters below read it; without it a change would not re-render.
   const { getTasksForCurrentView, reorderTasks, currentView, currentListId, lists, categories } = useTaskStore(useShallow((state) => ({ getTasksForCurrentView: state.getTasksForCurrentView, reorderTasks: state.reorderTasks, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, lists: state.lists, categories: state.categories, tasks: state.tasks })));
 
@@ -263,7 +263,7 @@ export function TaskList() {
 
       {/* No Tasks Message */}
       {allTasks.length === 0 ? (
-        showWelcome ? <WelcomeCard /> : <EmptyViewMessage view={currentView} tagName={filterTag?.name} />
+        showWelcome ? <WelcomeCard /> : <EmptyViewMessage view={currentView} tagName={filterTag?.name} glyph={emptyGlyph} />
       ) : isDragEnabled ? (
 
           <DndContext
