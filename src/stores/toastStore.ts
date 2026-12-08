@@ -29,6 +29,15 @@ export const UNDO_DURATION = 15000;
 export const MAX_VISIBLE_TOASTS = 3;
 
 /**
+ * Whether a message must be kept: it has a button the person may still need (Undo, a reminder's Snooze and Done), or
+ * it never closes by itself. A missing or zero duration means "stays until closed" (the same rule as `messageDuration`
+ * in utils/displayPrefs.ts), so those count too.
+ */
+export function isSticky(toast: Toast): boolean {
+  return !!toast.action || !!toast.secondaryAction || (toast.buttonGroups?.length ?? 0) > 0 || !toast.duration || toast.duration <= 0;
+}
+
+/**
  * Adds a message to the list.
  * - Pitfall: the same message many times in a row (three quick "Added to My Day") stacked up as identical cards.
  *   A plain message equal to one already shown replaces it, so one card remains and its timer starts again.
@@ -39,10 +48,6 @@ export const MAX_VISIBLE_TOASTS = 3;
  *   a reminder is not lost. If only such messages remain, the list may be longer than MAX_VISIBLE_TOASTS.
  * Pure: takes the current list and returns the new one.
  */
-export function isSticky(toast: Toast): boolean {
-  return !!toast.action || !!toast.secondaryAction || (toast.buttonGroups?.length ?? 0) > 0 || toast.duration === 0;
-}
-
 export function pushToast(current: Toast[], toast: Toast): Toast[] {
   const same = (other: Toast) => !isSticky(toast) && !isSticky(other) && other.title === toast.title && other.description === toast.description && other.variant === toast.variant;
   const next = [...current.filter((other) => !same(other)), toast];

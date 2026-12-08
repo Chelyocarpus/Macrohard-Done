@@ -62,14 +62,30 @@ describe('a burst of messages', () => {
   });
 
   it('never drops or merges a reminder (buttons, stays until closed)', () => {
-    const reminder = { title: 'Call mum', description: 'Due now', variant: 'info' as const, duration: 0, buttonGroups: [{ label: 'Answer', buttons: [{ label: 'Done', onClick: () => {} }] }] };
-    store().addToast(reminder);
-    store().addToast(reminder); // same text: still two, each has its own buttons
+    const done = [vi.fn(), vi.fn()];
+    const reminder = (onDone: () => void) => ({ title: 'Call mum', description: 'Due now', variant: 'info' as const, duration: 0, buttonGroups: [{ label: 'Answer', buttons: [{ label: 'Done', onClick: onDone }] }] });
+    store().addToast(reminder(done[0])); // same text: still two, each has its own buttons
+    store().addToast(reminder(done[1]));
     store().showInfo('a');
     store().showInfo('b');
     store().showInfo('c');
-    expect(store().toasts.filter((t) => t.title === 'Call mum')).toHaveLength(2);
     expect(store().toasts.map((t) => t.title)).toEqual(['Call mum', 'Call mum', 'c']);
+    // each reminder still has its button, and the button runs its own answer once
+    const reminders = store().toasts.filter((t) => t.title === 'Call mum');
+    reminders.forEach((t) => expect(t.buttonGroups?.[0].buttons).toHaveLength(1));
+    reminders[0].buttonGroups?.[0].buttons[0].onClick();
+    expect(done[0]).toHaveBeenCalledTimes(1);
+    expect(done[1]).not.toHaveBeenCalled();
+    reminders[1].buttonGroups?.[0].buttons[0].onClick();
+    expect(done[1]).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a message with no duration at all (it stays until closed)', () => {
+    store().addToast({ title: 'no timer', variant: 'info', duration: undefined });
+    store().showInfo('a');
+    store().showInfo('b');
+    store().showInfo('c');
+    expect(store().toasts.map((t) => t.title)).toEqual(['no timer', 'b', 'c']);
   });
 
   it('keeps a message that stays until closed, even without buttons', () => {
@@ -81,9 +97,19 @@ describe('a burst of messages', () => {
   });
 
   it('keeps two identical Undo messages, so each can undo its own task', () => {
-    store().showUndo('Task completed', 'same', () => {});
-    store().showUndo('Task completed', 'same', () => {});
+    const first = vi.fn();
+    const second = vi.fn();
+    store().showUndo('Task completed', 'same', first);
+    store().showUndo('Task completed', 'same', second);
     expect(store().toasts).toHaveLength(2);
+    // each card undoes its own task, once
+    store().toasts[0].action?.onClick();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+    store().toasts[0].action?.onClick();
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(store().toasts).toHaveLength(0);
   });
 });
 
