@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { addDays, nextMonday, startOfDay } from 'date-fns';
-import { CheckCircle2, Circle, Star, Sun, Calendar, Tag, FolderInput, Trash2, X, Check } from 'lucide-react';
+import { CircleCheck, Circle, Star, Sun, Calendar, Tag, FolderInput, Trash2, X, Check } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useContextMenu } from './ui/useContextMenu.ts';
@@ -140,7 +140,7 @@ export function BulkActionBar() {
         <BarButton
           label={allDone ? 'Reopen the selected tasks' : 'Complete the selected tasks'}
           text={allDone ? 'Reopen' : 'Complete'}
-          icon={allDone ? <Circle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+          icon={allDone ? <Circle size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
           onClick={() => bulkComplete()}
         />
         <BarButton

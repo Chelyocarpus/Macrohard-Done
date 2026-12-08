@@ -1,6 +1,6 @@
 import { useState, memo, Fragment, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Star, Sun, Pin, MoreHorizontal, Check, Trash2 } from 'lucide-react';
+import { Star, Sun, Pin, Ellipsis, Check, Trash2 } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Task } from '../types/index.ts';
@@ -501,7 +501,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 'text-muted hover:text-ink'
               )}
             >
-              <MoreHorizontal size={16} />
+              <Ellipsis size={16} />
             </Button>
             </Tooltip>
           </div>

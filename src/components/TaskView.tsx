@@ -1,4 +1,4 @@
-import { Sun, Star, Calendar, CheckSquare, Tag, Search, Settings, List, Pencil } from 'lucide-react';
+import { Sun, Star, Calendar, SquareCheck, Tag, Search, Settings, List, Pencil } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ViewHeader } from './ViewHeader.tsx';
 import { headerSubtitle } from '../utils/headerSubtitle.ts';
@@ -128,7 +128,7 @@ export function TaskView({ onBack }: TaskViewProps) {
       case 'planned':
         return Calendar;
       case 'all':
-        return CheckSquare;
+        return SquareCheck;
       case 'category':
         return Tag;
       case 'search':

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Bell } from 'lucide-react';
+import { TriangleAlert, Bell } from 'lucide-react';
 import { Button } from './ui/Button.tsx';
 import { cn } from '../utils/cn.ts';
 import { formatDate, formatTime } from '../utils/dateUtils.ts';
@@ -39,7 +39,7 @@ export function RemindBeforeFields({ due, value, onChange }: RemindBeforeFieldsP
   if (!due) {
     return (
       <div className="flex gap-3 rounded-xl border border-line bg-sidebar p-4" role="status">
-        <AlertTriangle size={18} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
+        <TriangleAlert size={18} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
         <p className="text-sm text-ink">
           This reminder counts back from the due time. Set a due date with a time first, then come back here.
         </p>
@@ -122,7 +122,7 @@ export function RemindBeforeFields({ due, value, onChange }: RemindBeforeFieldsP
       {at && (
         <div className={cn('flex gap-3 rounded-xl border p-4', passed ? 'border-important/50' : 'border-accent/30 bg-accent/10')} role="status">
           {passed
-            ? <AlertTriangle size={18} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
+            ? <TriangleAlert size={18} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
             : <Bell size={18} className="mt-0.5 flex-shrink-0 text-accent" aria-hidden="true" />}
           <p className="text-sm text-ink">
             {passed

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Lightbulb, ChevronDown, ChevronRight, Plus, Star, AlertTriangle } from 'lucide-react';
+import { Lightbulb, ChevronDown, ChevronRight, Plus, Star, TriangleAlert } from 'lucide-react';
 import { startOfDay } from 'date-fns';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { formatDate } from '../utils/dateUtils.ts';
@@ -79,7 +79,7 @@ export function MyDaySuggestions() {
                 >
                   {overdue ? (
                     <>
-                      <AlertTriangle size={12} aria-hidden="true" />
+                      <TriangleAlert size={12} aria-hidden="true" />
                       Overdue{task.dueDate ? `: ${formatDate(new Date(task.dueDate))}` : ''}
                     </>
                   ) : (

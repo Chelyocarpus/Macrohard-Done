@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Eye, Edit, FileText } from 'lucide-react';
+import { Eye, Pencil, FileText } from 'lucide-react';
 import { cn } from '../../utils/cn.ts';
 import { Button } from './Button.tsx';
 import { createMarkdownComponents } from './markdownComponents.tsx';
@@ -74,8 +74,8 @@ export function MarkdownEditor({
               )}
               disabled={disabled}
             >
-              <Edit size={14} className="mr-1.5" />
-              Edit
+              <Pencil size={14} className="mr-1.5" />
+              Pencil
             </Button>
             <Button
               variant="ghost"

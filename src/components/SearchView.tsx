@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Search, X, Star, StickyNote, CheckSquare, Tag } from 'lucide-react';
+import { Search, X, Star, StickyNote, SquareCheck, Tag } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
@@ -60,7 +60,7 @@ function MatchLine({ hit, terms, tagNames }: { hit: SearchHit<Task>; terms: read
   } else if (fields.includes('step')) {
     const step = task.steps.find((s) => terms.some((term) => normalizeText(s.title).includes(term)));
     if (step) {
-      icon = <CheckSquare size={12} aria-hidden="true" />;
+      icon = <SquareCheck size={12} aria-hidden="true" />;
       content = <><span className="sr-only">In a step: </span><Marked text={step.title} terms={terms} /></>;
     }
   } else if (fields.includes('tag')) {

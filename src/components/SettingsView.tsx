@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, AlertTriangle, CheckCircle } from 'lucide-react';
+import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, TriangleAlert, CircleCheck, Bug, UsersRound } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useBugReportStore } from '../stores/bugReportStore.ts';
@@ -27,7 +27,7 @@ type Notice = { kind: 'ok' | 'warning' | 'error'; text: string; details?: string
 function NoticeBox({ notice }: { notice: Notice | null }) {
   if (!notice) return null;
   const tone = notice.kind === 'ok' ? 'border-done/40' : notice.kind === 'warning' ? 'border-important/50' : 'border-overdue/40';
-  const Icon = notice.kind === 'ok' ? CheckCircle : AlertTriangle;
+  const Icon = notice.kind === 'ok' ? CircleCheck : TriangleAlert;
   const color = notice.kind === 'ok' ? 'text-done' : notice.kind === 'warning' ? 'text-important' : 'text-overdue';
   return (
     <div className={cn('mt-3 flex gap-3 rounded-lg border bg-canvas p-3 text-sm', tone)} role="status">
@@ -187,7 +187,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
         </div>
         {exported && (
           <p className="mt-3 flex items-center gap-2 text-sm text-done" role="status">
-            <CheckCircle size={16} className="flex-shrink-0" aria-hidden="true" />
+            <CircleCheck size={16} className="flex-shrink-0" aria-hidden="true" />
             The backup file was downloaded.
           </p>
         )}
@@ -368,7 +368,10 @@ export function SettingsView() {
             <p className="truncate text-sm font-semibold text-ink">{profile.name}</p>
             <p className="text-xs text-muted">The profile you are in{profileCount > 1 ? ` (${profileCount} profiles)` : ''}</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => useUiStore.getState().setProfilesOpen(true)}>Add or manage profiles…</Button>
+          <Button variant="secondary" size="sm" onClick={() => useUiStore.getState().setProfilesOpen(true)}>
+            <UsersRound size={16} className="mr-2" aria-hidden="true" />
+            Add or manage profiles…
+          </Button>
         </div>
       </Section>
 
@@ -489,7 +492,10 @@ export function SettingsView() {
       </Section>
 
       <Section id="settings-report" title="Report a problem" description="Found a bug? Tell us. It is sent anonymously: no account, no name. You see exactly what is sent before it goes.">
-        <Button variant="secondary" onClick={() => useBugReportStore.getState().openReport()}>Report a problem…</Button>
+        <Button variant="secondary" onClick={() => useBugReportStore.getState().openReport()}>
+          <Bug size={16} className="mr-2" aria-hidden="true" />
+          Report a problem…
+        </Button>
       </Section>
 
       <Section id="settings-about" title="About">

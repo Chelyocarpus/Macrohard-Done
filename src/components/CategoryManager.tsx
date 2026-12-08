@@ -7,7 +7,7 @@ import { CategoryForm } from './CategoryForm.tsx';
 import { CategoryBadge } from './CategoryBadge.tsx';
 import { Button } from './ui/Button.tsx';
 import { cn } from '../utils/cn.ts';
-import { Plus, Edit2, Trash2, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, X } from 'lucide-react';
 
 interface CategoryManagerProps {
   onClose?: () => void;
@@ -222,7 +222,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
                         className="h-8 w-8 p-0"
                         aria-label={`Edit tag ${category.name}`}
                       >
-                        <Edit2 className="h-3 w-3" aria-hidden="true" />
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
                       </Button>
                       <Button
                         variant="ghost"

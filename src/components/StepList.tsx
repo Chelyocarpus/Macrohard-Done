@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, MoreVertical, Trash2, ArrowUpRight, Check, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, Ellipsis, Trash2, ArrowUpRight, Check, ArrowUp, ArrowDown } from 'lucide-react';
 import { cn } from '../utils/cn.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { useContextMenuButtonHandler } from './ui/useContextMenu.ts';
@@ -197,7 +197,7 @@ function StepRow({ step, onToggle, onDelete, onConvertToTask, onMove, isFirst, i
           aria-haspopup="menu"
           className="mt-1 w-9 h-9 flex items-center justify-center rounded-full text-muted hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-shrink-0 transition-colors"
         >
-          <MoreVertical size={18} aria-hidden="true" />
+          <Ellipsis size={18} aria-hidden="true" />
         </button>
       </Tooltip>
     </div>

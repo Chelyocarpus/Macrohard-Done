@@ -1,4 +1,4 @@
-import { CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { CircleCheck, CircleAlert, LoaderCircle } from 'lucide-react';
 import { cn } from '../../utils/cn.ts';
 import type { SaveStatus } from '../../hooks/useAutoSave.ts';
 
@@ -19,21 +19,21 @@ export function AutoSaveIndicator({ status, className }: AutoSaveIndicatorProps)
     )}>
       {status === 'saving' && (
         <>
-          <Loader2 size={16} className="animate-spin text-accent" />
+          <LoaderCircle size={16} className="animate-spin text-accent" />
           <span className="text-accent">Saving...</span>
         </>
       )}
       
       {status === 'saved' && (
         <>
-          <CheckCircle size={16} className="text-done" />
+          <CircleCheck size={16} className="text-done" />
           <span className="text-done">Saved</span>
         </>
       )}
       
       {status === 'error' && (
         <>
-          <AlertCircle size={16} className="text-overdue" />
+          <CircleAlert size={16} className="text-overdue" />
           <span className="text-overdue">Save failed</span>
         </>
       )}

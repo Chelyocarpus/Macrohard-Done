@@ -1,4 +1,4 @@
-import { Sun, Star, Calendar, CheckSquare, Menu, Settings, Keyboard, Tag, Plus, FolderPlus, LogIn, UserRound } from 'lucide-react';
+import { Sun, Star, Calendar, SquareCheck, Menu, Settings, Keyboard, Tag, Plus, FolderPlus, LogIn, UserRound } from 'lucide-react';
 import { useAccountEntry } from '../hooks/useAccountEntry.ts';
 import { SidebarRail } from './SidebarRail.tsx';
 import { ProfileSwitcher } from './ProfileSwitcher.tsx';
@@ -175,7 +175,7 @@ export function Sidebar({
     {
       id: 'all',
       name: 'Tasks',
-      icon: CheckSquare,
+      icon: SquareCheck,
       view: 'all' as const,
     },
   ];
