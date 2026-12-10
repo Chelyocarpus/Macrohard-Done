@@ -391,7 +391,7 @@ export function GroupedListSection({
                     className="w-full px-3 py-2 text-left text-sm hover:bg-hover flex items-center gap-2"
                   >
                     <Pencil size={12} />
-                    Pencil
+                    Edit
                   </button>
                   <button
                     onClick={handleDeleteGroup}

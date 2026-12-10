@@ -75,7 +75,7 @@ export function MarkdownEditor({
               disabled={disabled}
             >
               <Pencil size={14} className="mr-1.5" />
-              Pencil
+              Edit
             </Button>
             <Button
               variant="ghost"
