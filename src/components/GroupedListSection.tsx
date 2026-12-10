@@ -11,7 +11,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, MoreHorizontal, Plus, Trash2, Edit3 } from 'lucide-react';
+import { ChevronDown, Ellipsis, Plus, Trash2, Pencil } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { withCount } from '../utils/accessibleNames.ts';
 import { moveWithin } from '../utils/listOrder.ts';
@@ -206,7 +206,7 @@ function SortableListItem({ list, groupIcon, indented, isActive, taskCount, onCl
             onClick={handleMenuButtonClick}
             className="hit-area flex h-8 w-8 items-center justify-center rounded text-muted hover:bg-line hover:text-ink opacity-0 group-hover/list:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
-            <MoreHorizontal size={16} />
+            <Ellipsis size={16} />
           </button>
         </Tooltip>
     </div>
@@ -377,7 +377,7 @@ export function GroupedListSection({
                   aria-expanded={showGroupMenu}
                   className={GROUP_ACTION_CLASS}
                 >
-                  <MoreHorizontal size={16} />
+                  <Ellipsis size={16} />
                 </button>
               </Tooltip>
 
@@ -390,7 +390,7 @@ export function GroupedListSection({
                     }}
                     className="w-full px-3 py-2 text-left text-sm hover:bg-hover flex items-center gap-2"
                   >
-                    <Edit3 size={12} />
+                    <Pencil size={12} />
                     Edit
                   </button>
                   <button

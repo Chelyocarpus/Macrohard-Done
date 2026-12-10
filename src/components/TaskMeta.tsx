@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { AlertTriangle, Bell, Calendar, ChevronDown, FileText, Repeat } from 'lucide-react';
+import { TriangleAlert, Bell, Calendar, ChevronDown, FileText, Repeat } from 'lucide-react';
 import { isToday, isTomorrow } from 'date-fns';
 import type { Category, RowDensity, Task, TaskList } from '../types/index.ts';
 import { formatLongDate, formatLongDateTime, isOverdue } from '../utils/dateUtils.ts';
@@ -57,7 +57,7 @@ export function TaskMeta({ task, density, stepsOpen, onToggleSteps }: TaskMetaPr
   const when: ReactNode[] = [
     dueDate ? (
       <span key="due" className={cn(PILL, dueTone)} title={`Due date: ${formatLongDate(dueDate)}`}>
-        {overdue ? <AlertTriangle size={12} className="flex-shrink-0" aria-hidden="true" /> : <Calendar size={12} className="flex-shrink-0" aria-hidden="true" />}
+        {overdue ? <TriangleAlert size={12} className="flex-shrink-0" aria-hidden="true" /> : <Calendar size={12} className="flex-shrink-0" aria-hidden="true" />}
         {dueLabel(dueDate, overdue, dueTime)}
       </span>
     ) : null,
@@ -207,7 +207,7 @@ export function TaskMinimalMeta({ task, list, listEmoji, showList, categories, s
         className={cn('inline-flex items-center gap-1 whitespace-nowrap', overdue && 'font-medium text-overdue')}
         title={`Due date: ${formatLongDate(dueDate)}`}
       >
-        {overdue && <AlertTriangle size={12} className="flex-shrink-0" aria-hidden="true" />}
+        {overdue && <TriangleAlert size={12} className="flex-shrink-0" aria-hidden="true" />}
         {dueLabel(dueDate, overdue, dueTime)}
       </span>
     );

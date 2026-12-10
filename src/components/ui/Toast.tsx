@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { X, CheckCircle, AlertCircle, AlertTriangle, Info, AlarmClock } from 'lucide-react';
+import { X, CircleCheck, CircleAlert, TriangleAlert, Info, AlarmClock } from 'lucide-react';
 import { cn } from '../../utils/cn.ts';
 import type { Toast } from '../../types/index.ts';
 import { useDisplayPrefsStore } from '../../stores/displayPrefsStore.ts';
@@ -13,7 +13,7 @@ interface ToastProps {
 
 const toastVariants = {
   success: {
-    icon: CheckCircle,
+    icon: CircleCheck,
     bgColor: 'bg-canvas',
     borderColor: 'border-done/30',
     iconColor: 'text-done',
@@ -21,7 +21,7 @@ const toastVariants = {
     descriptionColor: 'text-muted',
   },
   error: {
-    icon: AlertCircle,
+    icon: CircleAlert,
     bgColor: 'bg-canvas',
     borderColor: 'border-overdue/30',
     iconColor: 'text-overdue',
@@ -29,7 +29,7 @@ const toastVariants = {
     descriptionColor: 'text-overdue',
   },
   warning: {
-    icon: AlertTriangle,
+    icon: TriangleAlert,
     bgColor: 'bg-canvas',
     borderColor: 'border-important/30',
     iconColor: 'text-important',

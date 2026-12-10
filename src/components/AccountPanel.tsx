@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
 import { formatDateTime } from '../utils/dateUtils.ts';
@@ -73,7 +73,7 @@ export function AccountPanel({ onSwitch, onSignOut }: { onSwitch: () => void; on
       {phase === 'conflict' ? (
         <div role="alert" className="rounded-lg border border-important/50 bg-canvas p-3 text-sm text-ink">
           <p className="flex items-start gap-2 font-medium">
-            <AlertTriangle size={16} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
+            <TriangleAlert size={16} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
             This device and your account have different data.
           </p>
           <p className="mt-1 text-muted">

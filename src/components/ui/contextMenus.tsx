@@ -1,12 +1,12 @@
 import { 
-  Edit3, 
+  Pencil, 
   Star, 
   Trash2, 
   Copy, 
   Calendar, 
   Sun, 
   Eye, 
-  CheckCircle,
+  CircleCheck,
   Circle,
   Plus,
   Settings,
@@ -16,7 +16,7 @@ import {
   Pin,
   Globe,
   Tag,
-  CheckSquare,
+  SquareCheck,
   ArrowUp,
   ArrowDown
 } from 'lucide-react';
@@ -53,7 +53,7 @@ export function createTaskContextMenu(
           {
             id: 'edit',
             label: 'Edit task',
-            icon: <Edit3 size={16} />,
+            icon: <Pencil size={16} />,
             onClick: actions.onEdit,
           },
           {
@@ -66,7 +66,7 @@ export function createTaskContextMenu(
             ? [{
                 id: 'select',
                 label: actions.selected ? 'Unselect' : 'Select',
-                icon: <CheckSquare size={16} />,
+                icon: <SquareCheck size={16} />,
                 onClick: actions.onSelect,
               }]
             : []),
@@ -77,7 +77,7 @@ export function createTaskContextMenu(
           {
             id: 'complete',
             label: task.completed ? 'Mark as incomplete' : 'Mark as complete',
-            icon: task.completed ? <Circle size={16} /> : <CheckCircle size={16} />,
+            icon: task.completed ? <Circle size={16} /> : <CircleCheck size={16} />,
             onClick: actions.onToggleComplete,
           },
           {
@@ -178,7 +178,7 @@ export function createListContextMenu(
           {
             id: 'edit',
             label: isSystemList ? 'View details' : 'Edit list',
-            icon: isSystemList ? <Eye size={16} /> : <Edit3 size={16} />,
+            icon: isSystemList ? <Eye size={16} /> : <Pencil size={16} />,
             onClick: actions.onEdit,
           },
           ...(isSystemList ? [] : [

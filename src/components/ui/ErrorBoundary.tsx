@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
-import { AlertTriangle, Bug, RefreshCw } from 'lucide-react';
+import { TriangleAlert, Bug, RefreshCw } from 'lucide-react';
 import { Button } from './Button.tsx';
 import { useBugReportStore } from '../../stores/bugReportStore.ts';
 import { cn } from '../../utils/cn.ts';
@@ -63,7 +63,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           this.props.className
         )}>
           <div className="flex items-center justify-center w-12 h-12 mb-4 bg-overdue/15 rounded-full">
-            <AlertTriangle className="w-6 h-6 text-overdue" />
+            <TriangleAlert className="w-6 h-6 text-overdue" />
           </div>
           
           <h3 className="text-xl font-semibold text-ink mb-2">

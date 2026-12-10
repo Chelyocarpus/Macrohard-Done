@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.12] - 2026-12-08
 
+### Changed
+- Icons are now the same everywhere: one pencil for editing, one check circle for marking a task done, and one "more" button (three dots) on tasks, lists and steps.
+- **Report a problem** and **Add or manage profiles…** in Settings now have an icon.
+
 ### Fixed
 - Some colours were too pale to read in the light theme. The green "saved" and "copied" messages, amber warnings and the blue accent are now darker, and red text on a selected row is easier to read.
 - The edges of text fields are easier to see, in both light and dark themes.

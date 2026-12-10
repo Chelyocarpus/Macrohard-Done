@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
-import { Search, Menu, Tag, Plus, FolderPlus, Settings, Keyboard, MoreHorizontal, LogIn, UserRound } from 'lucide-react';
+import { Search, Menu, Tag, Plus, FolderPlus, Settings, Keyboard, Ellipsis, LogIn, UserRound } from 'lucide-react';
 import { useAccountEntry } from '../hooks/useAccountEntry.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ProfileSwitcher } from './ProfileSwitcher.tsx';
@@ -175,7 +175,7 @@ export function SidebarRail({
         })}
         {hiddenTags > 0 && (
           <RailItem label={`${hiddenTags} more tag${hiddenTags === 1 ? '' : 's'}`} onClick={onManageTags}>
-            <MoreHorizontal size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
+            <Ellipsis size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
           </RailItem>
         )}
       </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { X, Star, Calendar, Repeat, Sun, Bell, Copy, Pin, CheckCircle2, RotateCcw, Trash2, List } from 'lucide-react';
+import { X, Star, Calendar, Repeat, Sun, Bell, Copy, Pin, CircleCheck, RotateCcw, Trash2, List } from 'lucide-react';
 import type { Task } from '../types/index.ts';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useShallow } from 'zustand/react/shallow';
@@ -1124,7 +1124,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     aria-label={task.completed ? 'Mark as incomplete' : 'Mark as complete'}
                     className={cn(QUICK_ACTION_CLASS, task.completed && 'bg-done/10 text-done hover:bg-done/15 hover:text-done')}
                   >
-                    {task.completed ? <RotateCcw size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+                    {task.completed ? <RotateCcw size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
                     <span className="max-w-full truncate leading-none">{task.completed ? 'Restore' : 'Complete'}</span>
                   </button>
                 </Tooltip>
