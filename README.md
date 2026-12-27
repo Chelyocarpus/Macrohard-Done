@@ -202,7 +202,7 @@ Sync is a proof of concept: one snapshot of each profile's data per account, sto
 1. Create a Supabase project. Set up its database with either of these (both are safe to run again, and both upgrade older versions of the table in place):
    - In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql).
    - Or, with the [Supabase CLI](https://supabase.com/docs/guides/cli), run `supabase link --project-ref <your-ref>` and then `supabase db push`. This applies [`supabase/migrations`](supabase/migrations), which holds the same SQL (a test keeps the two identical).
-2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first.
+2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first. Turn it back on before other people use the project, and always when you use [Sign in with GitHub](#sign-in-with-github-optional): the warning there says why.
 3. Tell the app which project to use. Either:
    - **Enter it in the app.** Open **Settings > Account**, type the project address and the public anon key (**Project Settings > API**) and press **Connect**. The app checks them first, saves them on this device only and reloads. This works in any build that has no server built in, which includes the release zip, the Docker image and the default build.
    - **Or build it in.** Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. A server built in always wins, it can't be changed in the app, and the page's network policy then allows only that server. When deploying, set both in your host's build environment.
@@ -214,11 +214,15 @@ To switch to another server, sign out and press **Use a different server** under
 
 A hosted copy can ask for a monthly plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
 
-1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted (an account can still delete its own rows), and the data returns when a plan is added.
+1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Until [#114](https://github.com/Chelyocarpus/Macrohard-Done/issues/114) is fixed, such an account cannot delete its own rows either.
 2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
 3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
 
-Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock, and a save the server refuses for lack of a plan also ends on the plan message. Running `schema.sql` again keeps the gate while `sync_plans` exists. What is not verified: the SQL and the app have not been run against a real Supabase project.
+Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock. Running `schema.sql` again keeps the gate while `sync_plans` exists.
+
+If a plan ends while someone is signed in, the server refuses the next save and the app says "Last upload not confirmed" instead of naming the plan ([#113](https://github.com/Chelyocarpus/Macrohard-Done/issues/113)). Their tasks stay on the device and upload after a renewal.
+
+The [browser tests](#browser-tests) check all of this against Supabase's own software running in Docker. Nobody has tried it on a project hosted at supabase.com.
 
 ### Sign in with GitHub (optional)
 
@@ -239,14 +243,16 @@ What to know:
 - **Email confirmation links** use the same flow. Open the confirmation link in the same browser where you created the account. Opened somewhere else, the email is still confirmed, but you then sign in by hand.
 - **Changing account.** Press your name in the sidebar (or **Settings > Account**) and choose **Use a different account**. Signing in another way means a different account. The app asks first, signs out, and only then lets you sign in again. Your tasks stay on the device, and the other account's cloud data is not touched. The usual conflict question appears if this device has tasks and the new account already has data.
 - **You come back to the page you were on.** The app keeps your current page in this tab's session storage just before opening GitHub, and opens it again on return (for up to 10 minutes, once). If storage is blocked, you simply land on the default page.
-- **Cancelled, denied, offline or blocked** sign-ins end with a plain message and the dialog stays usable.
+- **Cancelled, denied, offline or blocked** sign-ins end with a plain message and the dialog stays usable. After a cancelled one you may land on a different page than the one you left ([#115](https://github.com/Chelyocarpus/Macrohard-Done/issues/115)).
 
 > [!WARNING]
-> **A GitHub account and an email account are separate only when their email addresses differ. Separation cannot be guaranteed.** Supabase links sign-ins that share the same email address into one user automatically ("Supabase Auth automatically links identities with the same email address to a single user", from its identity documentation). As far as the documentation and this project's settings show, there is no switch to turn that off; the only linking setting Supabase documents is the separate one for manual linking, and this app does not use it. The documentation does not say what happens when GitHub's email is unverified. Treat this as unconfirmed until you test it on your own project.
+> **A GitHub account and an email account are separate only when their email addresses differ. Separation cannot be guaranteed.** Supabase links sign-ins that share the same email address into one user automatically ("Supabase Auth automatically links identities with the same email address to a single user", from its identity documentation). As far as the documentation and this project's settings show, there is no switch to turn that off; the only linking setting Supabase documents is the separate one for manual linking, and this app does not use it. The browser tests confirm it: the same address gives one account, different addresses give two.
 >
-> What that can look like: someone with an email account `me@example.com` signs in with a GitHub account whose verified email is also `me@example.com`. They may land in the same Supabase user, and see the email account's profiles and backups under GitHub. If the addresses differ, they should be separate accounts with separate profiles and backups. The app shows a note under **Settings > Account** when one account can be entered both ways, and the sign-in dialog warns about it when the GitHub button is on.
+> **Keep Confirm email on when you offer GitHub sign-in.** With it off, Supabase treats every address as verified, also one that GitHub has not verified. Someone could add your address to their GitHub account and land in your account here. With it on, Supabase refuses that sign-in. Both were tested with Supabase Auth 2.200.0.
+>
+> What that can look like: someone with an email account `me@example.com` signs in with a GitHub account whose verified email is also `me@example.com`. They land in the same Supabase user, and see the email account's profiles and backups under GitHub. If the addresses differ, they are separate accounts with separate profiles and backups. The app shows a note under **Settings > Account** when one account can be entered both ways, and the sign-in dialog warns about it when the GitHub button is on.
 
-What has not been verified: a full round trip against a real GitHub OAuth app and a real Supabase project. The sign-in logic and its failure paths (the start, the returning address, error messages, the conflict flow for a second account) are covered by unit tests, and the dialog was tried by hand in a browser, but the redirect, the Supabase allow list and the linking behaviour need a test on your own project.
+What was checked: the [browser tests](#browser-tests) run the whole round trip (the redirect, the one-time code, the list of allowed addresses, cancelling, and joining accounts) against Supabase's own Auth service in Docker, with a stand-in for github.com. What was not: the real github.com with your OAuth app, a project hosted at supabase.com, and email confirmation links ([#118](https://github.com/Chelyocarpus/Macrohard-Done/issues/118)). Try those once on your own project.
 
 > [!CAUTION]
 > Use the public `anon` key, never the `service_role` key. The app refuses a `service_role` or `sb_secret_` key typed into Settings. Values prefixed `VITE_` are built into the app, so anyone who loads it can read them.
@@ -300,8 +306,27 @@ Prerequisites are the same as above (Node.js 20.19+ or 22.13+, npm).
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | Run ESLint |
 | `npm test` | Run the unit tests once (Vitest) |
+| `npm run test:e2e` | Run the browser tests of the app (Playwright) |
+| `npm run test:e2e:sync` | Run the browser tests of sign-in, sync and the plan check (needs Docker) |
 
 Unit tests sit next to the code as `*.test.ts` (and are included from `src/**`). Before sending a change, run `npm run lint`, `npm test` and `npm run build`; the TypeScript setup is strict and rejects unused locals and parameters.
+
+### Browser tests
+
+These open the production build in Chromium and use it like a person would. Install the browser once:
+
+```powershell
+npx playwright install chromium
+```
+
+`npm run test:e2e` covers the app without a server: adding and completing tasks, lists, profiles, search, backups, add links, two windows, offline use and the phone layout.
+
+`npm run test:e2e:sync` covers sign-in, sync and the plan check. It needs [Docker](https://www.docker.com/) running, and downloads about 2.5 GB of Supabase images the first time. It starts Supabase Auth, Postgres and the REST service on your computer, sets the database up with the files in `supabase/`, and stops them afterwards. Only github.com is replaced, by `e2e/support/fakeGitHub.mjs`.
+
+- Add `-- --keep` to leave Supabase running, so the next run starts sooner. Stop it with `npx supabase@3.8.0 stop --no-backup --workdir e2e/stack`.
+- Neither run uses your `.env.local`, and the test browser cannot reach any address outside your computer.
+- A test marked `test.fail` describes a known bug and links its issue. When you fix the bug, the run tells you to remove the mark.
+- When a test fails, Playwright prints a command that replays what the browser did.
 
 ### Tech stack
 
@@ -322,6 +347,7 @@ public/         Icons, web app manifest and the service worker (sw.js)
 supabase/       schema.sql for optional sync (migrations/ holds the same SQL for `supabase db push`)
 docker/         nginx settings for the Docker image (see the Dockerfile in the root)
 worker/         The optional bug report Worker (Cloudflare), with its own tests and setup guide
+e2e/            Browser tests (Playwright), and the local Supabase they use
 scripts/        generate-icons.mjs
 ```
 
@@ -329,7 +355,7 @@ Most logic is kept in plain functions under `src/utils` and `src/sync` with no D
 
 ### Contributing
 
-Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. The same checks (plus a dependency audit) run on every pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
+Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. The same checks, the browser tests and a dependency audit run on every pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
 
 ## License
 
