@@ -36,7 +36,7 @@ The Welcome card has three short hints (the add bar, what My Day is, the keyboar
 
 ### Capture quickly
 
-Type everything into the add bar (or the Quick Add dialog, which previews what it understood):
+Type everything into the add bar or the Quick Add dialog. While you type, both show what each part will do, and their **?** button lists everything you can type:
 
 ```text
 Ship invoice #work ! friday 15:00 ~30m @Clients
@@ -49,7 +49,7 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 - A time such as `15:00` sets the due time. It uses the 24-hour clock and works anywhere in the title. With no day word, the task is due the next time the clock shows it: today if that is still ahead, otherwise tomorrow.
 - `~30m`, `~2h`, `~1d` or `~1w` sets a reminder that many minutes, hours, days or weeks before the due time (up to 52 weeks). `~0` or a lone `~` means at the due time. A `~` reminder needs a typed time such as `15:00`. The time and the `~` amount are digits and symbols, so they work in any language.
 - Names ignore capitals, spaces and punctuation (`#deepwork` finds "Deep Work"), and a short start works while it is unambiguous.
-- A tag or list that does not exist stays in the title and a message tells you. Nothing is made up. The same goes for a `~` reminder with no time, and for a second time or a second `~` amount.
+- A tag or list that does not exist stays in the title. The preview points it out while you type, and a message tells you after adding. Nothing is made up. The same goes for a `~` reminder with no time, and for a second time or a second `~` amount.
 
 ### Details
 
