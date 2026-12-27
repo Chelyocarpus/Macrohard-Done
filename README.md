@@ -32,7 +32,7 @@ The Welcome card has three short hints (the add bar, what My Day is, the keyboar
 - **Important**, **Planned** (grouped by Earlier, Today, Tomorrow, This week, Later; tasks with only a reminder appear here too), **Tasks** (everything) and **Search** are built-in views.
 - **Lists** have a colour and an emoji, can be sorted (manually, by importance, due date, My Day, alphabet or creation date), can hide completed tasks, and can put new tasks at the top. Lists can be put into **groups** that collapse in the sidebar. Reorder by dragging or with "Move up" and "Move down" in a list's menu.
 - **Tags** have a colour and a name and show as `#name`. Click a tag in a task's details to filter the current view by it.
-- **Profiles** (for example Personal and Work, up to 8) each have their own lists, tasks and tags. Theme and layout settings are shared. The current profile is always shown at the top of the sidebar.
+- **Profiles** (for example Personal and Work) each have their own lists, tasks and tags. There is no limit, except in a copy with a [sync plan](#sync-plan-optional-for-a-hosted-copy): there, people who are signed out or have no plan can have 2. Theme and layout settings are shared. The current profile is always shown at the top of the sidebar.
 
 ### Capture quickly
 
@@ -66,7 +66,7 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 - 700 to 1099 px: sidebar and list side by side (the sidebar can shrink to icons); details open over the list.
 - Under 700 px: one screen at a time (Lists, then a list), details as a bottom sheet, and a round plus button to add tasks.
 - On touch screens, swipe a task right to add it to My Day or left to delete it. Every action is also in the task's "more" menu, and small buttons have a 44 px tap area.
-- Every list, tag and page has its own address (`#/list/...`, `#/tag/...`, `#/important`, `#/planned`, `#/tasks`, `#/search`, `#/settings`), so the browser's Back and Forward buttons, reloads and shared links work.
+- Every list, tag and page has its own address (`#/list/...`, `#/tag/...`, `#/important`, `#/planned`, `#/tasks`, `#/search`, `#/settings`, `#/plans`), so the browser's Back and Forward buttons, reloads and shared links work.
 - Installable as an app and usable offline (see [Install and offline use](#install-and-offline-use)).
 
 ### Settings
@@ -76,7 +76,7 @@ Open Settings from the bottom of the sidebar:
 - **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and task rows (compact, comfortable, minimal).
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
-- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, shows a **Sign in** button that opens the sign-in dialog; the sidebar and the Welcome card open it too).
+- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, shows a **Sign in** button that opens the sign-in dialog; the sidebar and the Welcome card open it too). Once you are signed in, your name in the sidebar opens your account: your plan and when it ends, sync status, what syncs, and signing out.
 - **Report a problem**: write what went wrong and send it anonymously (see [Bug reports](#bug-reports-optional)).
 - **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the newest entry of [CHANGELOG.md](CHANGELOG.md), with a link to the full list. The same window opens once by itself after an update. It does not open on the very first start, and it waits if another window is open.
 
@@ -221,6 +221,17 @@ A hosted copy can ask for a monthly plan before it syncs. This is off unless you
 
 On a server with accounts, run both files in one go: paste the second below the first and press **Run** once. Otherwise syncing stops for everyone until the second file has run.
 
+The **Plans** page (`#/plans`) sets the choices side by side: the app without a plan, the sync plan, and running your own server. It marks the one the person has now, and is linked from the account window, **Settings > Account** and the sign-in window. Two more build settings fill it in:
+
+- `VITE_SYNC_PLAN_PRICE`: the price of a month as you want it written, for example `€3`. Without it the card says "Monthly plan" and shows no price.
+- `VITE_SYNC_PLAN_FREE_MONTH=true`: says that new accounts start with a free month. This is only the text, so set it together with step 4.
+
+In such a copy, people who are signed out or have no plan can make 2 profiles, and a plan (the free month too) has no limit. Nobody loses a profile: whoever already has more keeps them and only can't add another. This rule is in the app only. Profiles are made on the device, so the server can't enforce it, unlike syncing itself. All profiles on a device share the browser's storage for the app, which is often about 5 MB.
+
+People can't pay in the app yet ([#122](https://github.com/Chelyocarpus/Macrohard-Done/issues/122)). The page says so to anyone whose plan has ended.
+
+The account window shows each person their plan and its end date: "Free month" for the month from step 4, "Sync plan" for any other. It points out the last seven days. A new account sees this once by itself when someone signs in within a day of creating or confirming it (once on each device). The name comes from the column `is_free_month`. If you ran the files before that column existed, run both again; months given out earlier keep the name "Sync plan".
+
 Success looks like this: an account with no plan stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock. Running `schema.sql` again keeps the gate while `sync_plans` exists.
 
 If a plan ends while someone is signed in, the server refuses the next save, and the app stops syncing and shows the same plan message. Their tasks stay on the device and upload after a renewal, when they press **Check again** or open the app again.
@@ -262,7 +273,7 @@ What was checked: the [browser tests](#browser-tests) run the whole round trip (
 
 How it behaves:
 
-- Edits upload about 3 seconds after you stop typing. Returning to the tab checks the cloud (at most every 15 seconds). **Sync now** forces a check.
+- Edits upload about 3 seconds after you stop typing. Returning to the tab or getting the connection back checks the cloud (at most every 15 seconds), so changes made offline upload by themselves. **Sync now** forces a check.
 - Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks. When both hold the same data, nothing is asked.
 - **Sign out** ends the session on this device only; your other devices stay signed in. **Sign out of all devices** (under your account, with a confirmation) ends it everywhere, and needs a connection: offline it changes nothing and says so. Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
 - Only the profile you are in syncs. Switching profile first uploads your last changes (waiting at most about 4 seconds). A profile made on another device appears in the profile menu after you sign in or press **Sync now**, and its data downloads when you open it. For renames and colours, the newer change wins.

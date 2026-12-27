@@ -8,9 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.14] - 2026-12-27
 
 ### Added
-- If you run a hosted copy with a monthly plan: new accounts can now start with a free month. Run `supabase/optional/free-first-month.sql` to turn this on. It also shows how to give an account a plan that never ends.
+- Your account now shows an overview: your plan and when it ends, what syncs, and when you created the account. A new account sees it once right after signing in. You find it again under your name in the sidebar, and **Settings > Account** shows the plan too.
+- A new **Plans** page, for copies with a monthly plan. It shows what is free, what a plan adds and costs, and which one you have now. Open it with **See all plans** in your account, in **Settings > Account** or in the sign-in window.
+- If you run a hosted copy with a monthly plan: new accounts can now start with a free month. Run `supabase/optional/free-first-month.sql` to turn this on. It also shows how to give an account a plan that never ends. If you ran the plan files before, run both again: accounts made from then on see "Free month" instead of "Sync plan". Set `VITE_SYNC_PLAN_PRICE` to show your price on the Plans page (see the README).
+
+### Changed
+- You can now have as many profiles as you like. In a copy with a monthly plan, this needs the plan; without one, or signed out, you can have 2. If you already have more, you keep them all.
 
 ### Fixed
+- Changes you make during a longer time offline now upload by themselves when the connection is back. Before, they could wait until you changed something else or pressed **Sync now**.
 - Right after signing in, your account says "Syncing…" until your tasks have really been saved. Before, it could say "Up to date" too early.
 - If you cancel signing in with GitHub, you come back to the page you were on.
 - **Sign in** always opens the sign-in form, also after you created an account and signed out.

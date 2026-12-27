@@ -40,11 +40,22 @@ export const accountEntry = (page: Page, name: string): Locator => sidebar(page)
 export const expectSynced = (page: Page, name: string): Promise<void> => expect(accountEntry(page, name)).toContainText('Up to date');
 
 export async function openAccount(page: Page, name: string): Promise<Locator> {
-  const dialog = page.getByRole('dialog', { name: 'Account' });
+  const dialog = page.getByRole('dialog', { name: 'Account', exact: true }); // exact: not "Your account is ready"
   if (!(await dialog.isVisible())) await accountEntry(page, name).click();
   await expect(dialog).toBeVisible();
   return dialog;
 }
+
+/** Looks for a plan that was just added, waits until syncing has started, and closes the account window */
+export async function checkAgain(page: Page, name: string): Promise<void> {
+  const dialog = await openAccount(page, name);
+  await dialog.getByRole('button', { name: 'Check again' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Up to date');
+  await dialog.getByRole('button', { name: 'Close sign in' }).click();
+}
+
+/** The card on the Plans page that is marked as what you have now */
+export const currentPlan = (page: Page): Locator => page.getByRole('article').filter({ has: page.getByText('Current', { exact: true }) });
 
 export async function syncNow(page: Page, name: string): Promise<void> {
   const dialog = await openAccount(page, name);

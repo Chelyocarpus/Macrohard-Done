@@ -3,7 +3,7 @@ import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore, type PendingAdd } from '../stores/uiStore.ts';
 import { isAddHash, parseAddHash, type LaunchRequest } from '../utils/appLinks.ts';
 import { hasPendingLaunchRequest, takeLaunchRequest } from '../utils/launchRequest.ts';
-import { routeFromState, routeToHash } from '../utils/routes.ts';
+import { isPageView, routeFromState, routeToHash } from '../utils/routes.ts';
 import { QUICK_ADD_EVENT } from './useKeyboardShortcuts.ts';
 
 /** A short wait after start-up so the page is drawn (and the add bar exists) before the request is carried out */
@@ -76,9 +76,9 @@ export function useAppLinks({ isMobile, phoneShowsLists, setPhoneShowsLists }: {
         askToAdd: (task) => useUiStore.getState().askToAdd(task),
         openAddBar: () => {
           latest.current.setPhoneShowsLists(false);
-          // Settings has no add bar: go to My Day first, as the "1" key would
+          // Settings and Plans have no add bar: go to My Day first, as the "1" key would
           const store = useTaskStore.getState();
-          if (store.currentView === 'settings') store.setView('my-day');
+          if (isPageView(store.currentView)) store.setView('my-day');
           // The phone's page is hidden until it is shown, and the add bar is drawn with the new place: wait for both
           // before asking for the cursor
           window.clearTimeout(opening);

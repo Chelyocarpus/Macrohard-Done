@@ -20,8 +20,8 @@ interface UiState {
   profilesOpen: boolean;
   /** The sign-in dialog (see components/SignInDialog.tsx). Not saved. */
   signInOpen: boolean;
-  /** What the dialog shows while someone is signed in: the account, or the "different account" question */
-  signInView: 'account' | 'switch';
+  /** What the dialog shows while someone is signed in: the account, the "different account" question, or a new account's first look */
+  signInView: 'account' | 'switch' | 'welcome';
   /** The "What's new" dialog: null when closed, else which releases it is about (see utils/whatsNew.ts). Not saved. */
   whatsNew: WhatsNewRequest | null;
   /** A task an add link or share asked for, waiting for the person to confirm it (see components/AddLinkConfirm.tsx). Not saved,
@@ -52,7 +52,7 @@ interface UiState {
   closeTaskDetails: (id: string) => void;
   setHelpOpen: (open: boolean) => void;
   setProfilesOpen: (open: boolean) => void;
-  setSignInOpen: (open: boolean, view?: 'account' | 'switch') => void;
+  setSignInOpen: (open: boolean, view?: 'account' | 'switch' | 'welcome') => void;
   openWhatsNew: (request: WhatsNewRequest) => void;
   closeWhatsNew: () => void;
   /** Shows a task from an add link or share for confirmation. While one is waiting, another link is ignored: the text on screen

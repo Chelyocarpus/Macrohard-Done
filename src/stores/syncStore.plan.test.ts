@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => {
     push: null as null | (() => Promise<unknown>),
     list: null as null | (() => Promise<unknown[]>),
     remove: null as null | (() => Promise<void>),
+    modal: null as null | object,
+    complete: true,
   };
   return state;
 });
@@ -29,7 +31,7 @@ vi.mock('../sync/supabaseRemote.ts', () => ({
   syncServerUrl: 'https://example.supabase.co',
   canChooseSyncServer: false,
   createSupabaseRemote: () => ({ fetch: async () => null, push: () => { fake.pushes += 1; return fake.push!(); } }),
-  createCloudProfiles: () => ({ list: () => fake.list!(), updateLabel: async () => {}, remove: () => fake.remove!() }),
+  createCloudProfiles: () => ({ list: async () => ({ profiles: await fake.list!(), complete: fake.complete }), updateLabel: async () => {}, remove: () => fake.remove!() }),
   getSupabase: async () => ({
     rpc: () => { fake.rpcCalls += 1; return fake.rpc!(); },
     from: () => { fake.fromCalls += 1; throw new Error('no table access expected'); },
@@ -45,6 +47,7 @@ vi.mock('../sync/supabaseRemote.ts', () => ({
 }));
 
 const user = { user: { id: 'u1', email: 'a@example.com', app_metadata: { provider: 'email' }, identities: [] } };
+const madeAt = (created: string, signedIn: string) => ({ user: { ...user.user, created_at: created, last_sign_in_at: signedIn } });
 const memory = () => { const data = new Map<string, string>(); return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); }, clear: () => data.clear(), key: () => null, length: 0 }; };
 
 async function boot() {
@@ -52,9 +55,9 @@ async function boot() {
   const { useSyncStore } = await import('./syncStore.ts');
   useSyncStore.getState().init();
   await vi.advanceTimersByTimeAsync(0); // the client loads, the listener is attached
-  const signIn = async () => {
-    fake.session = user;
-    fake.listener!('SIGNED_IN', user);
+  const signIn = async (session = user) => {
+    fake.session = session;
+    fake.listener!('SIGNED_IN', session);
     await vi.advanceTimersByTimeAsync(0);
   };
   return { store: useSyncStore, signIn };
@@ -65,13 +68,58 @@ beforeEach(() => {
   vi.useFakeTimers();
   fake.rpcCalls = 0; fake.fromCalls = 0; fake.session = null; fake.getSessionThrows = false; fake.listener = null;
   fake.rpc = answer({ data: true, error: null });
-  fake.pushes = 0; fake.push = async () => ({ ok: true, version: 1 }); fake.list = async () => []; fake.remove = async () => {};
+  fake.pushes = 0; fake.push = async () => ({ ok: true, version: 1 }); fake.list = async () => []; fake.remove = async () => {}; fake.modal = null; fake.complete = true;
   vi.stubGlobal('localStorage', memory());
   vi.stubGlobal('navigator', { onLine: true });
-  vi.stubGlobal('document', { addEventListener() {}, getElementById: () => null, visibilityState: 'visible' });
+  vi.stubGlobal('document', { addEventListener() {}, getElementById: () => null, querySelector: () => fake.modal, visibilityState: 'visible' });
   vi.stubGlobal('window', { addEventListener() {}, setInterval: (...args: Parameters<typeof setInterval>) => setInterval(...args), clearInterval: (id: number) => clearInterval(id), setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args), clearTimeout: (id: number) => clearTimeout(id), location: { href: 'http://localhost/', hash: '', assign() {}, reload() {} }, history: { state: null, replaceState() {} }, sessionStorage: memory() });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe('after a long time offline', () => {
+  /** Signed in with every upload failing until the automatic retries have stopped */
+  async function offlineForLong() {
+    const listeners = new Map<string, () => void>();
+    (window as unknown as { addEventListener: (event: string, run: () => void) => void }).addEventListener = (event, run) => { listeners.set(event, run); };
+    fake.push = async () => { throw new Error('offline'); };
+    const { store, signIn } = await boot();
+    await signIn();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    const tried = fake.pushes;
+    expect(tried).toBeGreaterThan(1);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(fake.pushes).toBe(tried); // the retries have stopped
+    return { store, listeners, tried };
+  }
+
+  it('the returning connection uploads by itself', async () => {
+    const { store, listeners } = await offlineForLong();
+    fake.push = async () => ({ ok: true, version: 1 });
+    listeners.get('online')!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().phase).toBe('idle');
+  });
+
+  it('a connection that returns right after a failed try is put off, not forgotten', async () => {
+    const { store, listeners, tried } = await offlineForLong();
+    listeners.get('online')!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.pushes).toBe(tried + 1); // still failing
+    fake.push = async () => ({ ok: true, version: 1 });
+    listeners.get('online')!();
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(fake.pushes).toBe(tried + 1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(store.getState().phase).toBe('idle');
+  });
+
+  it('coming back to the window tries once, and does not start the retries again', async () => {
+    const { listeners, tried } = await offlineForLong();
+    listeners.get('focus')!();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(fake.pushes).toBe(tried + 1);
+  });
+});
 
 describe('sync plan in the store', () => {
   it('no plan: signed in, phase needs-plan, nothing is read or uploaded', async () => {
@@ -165,6 +213,54 @@ describe('sync plan in the store', () => {
     expect(phases.slice(0, phases.indexOf('idle')).every((phase) => phase === 'syncing')).toBe(true);
   });
 
+  describe('the first look at a new account', () => {
+    const fresh = madeAt('2026-12-27T10:00:00Z', '2026-12-27T10:00:01Z');
+    const shown = async () => {
+      const { useUiStore } = await import('./uiStore.ts');
+      const { signInOpen, signInView } = useUiStore.getState();
+      return signInOpen ? signInView : null;
+    };
+
+    it('opens for a new account, with or without a plan, and not again on this device', async () => {
+      for (const data of [true, false]) {
+        localStorage.clear();
+        fake.rpc = answer({ data, error: null });
+        await (await boot()).signIn(fresh);
+        expect(await shown()).toBe('welcome');
+        await (await boot()).signIn(fresh);
+        expect(await shown()).toBeNull();
+      }
+    });
+
+    it('does not open for an older account, or when the times are missing', async () => {
+      await (await boot()).signIn(madeAt('2026-12-20T10:00:00Z', '2026-12-27T10:00:01Z'));
+      expect(await shown()).toBeNull();
+      await (await boot()).signIn();
+      expect(await shown()).toBeNull();
+    });
+
+    it('is not handed to an older account that signs in after the session ended while it was open', async () => {
+      const { store, signIn } = await boot();
+      await signIn(fresh);
+      expect(await shown()).toBe('welcome');
+      fake.listener!('SIGNED_OUT', null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().identity).toBeNull();
+      expect(await shown()).toBe('account');
+      await signIn(madeAt('2025-01-01T10:00:00Z', '2026-12-27T11:00:00Z'));
+      expect(await shown()).not.toBe('welcome');
+    });
+
+    it('waits for the next start when another dialog is open', async () => {
+      fake.modal = {};
+      await (await boot()).signIn(fresh);
+      expect(await shown()).toBeNull();
+      fake.modal = null;
+      await (await boot()).signIn(fresh);
+      expect(await shown()).toBe('welcome');
+    });
+  });
+
   /** A signed-in app with a second profile, "Work" */
   const withSecondProfile = async () => {
     const { store, signIn } = await boot();
@@ -225,5 +321,62 @@ describe('sync plan in the store', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(store.getState().phase).toBe('signed-out');
     expect(store.getState().identity).toBeNull();
+  });
+});
+
+describe('the profile limit while the app is finding out who is signed in', () => {
+  const add = async (names: string[]) => {
+    const { useProfileStore } = await import('./profileStore.ts');
+    return names.map((name) => useProfileStore.getState().create(name, '#2563eb').ok);
+  };
+
+  it('someone with a plan is not refused while the plan is still being looked up', async () => {
+    let release: (value: RpcAnswer) => void = () => {};
+    fake.rpc = () => new Promise<RpcAnswer>((resolve) => { release = resolve; });
+    const { store, signIn } = await boot();
+    await signIn();
+    expect(store.getState().identity).toBeNull();
+    expect(await add(['Work', 'Garden'])).toEqual([true, true]);
+    release({ data: true, error: null });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState()).toMatchObject({ phase: 'idle', checking: false });
+    expect(await add(['Club'])).toEqual([true]);
+  });
+
+  it('signed out and without a plan: 2 profiles, once that is known', async () => {
+    const { store, signIn } = await boot();
+    expect(store.getState().checking).toBe(true);
+    fake.listener!('INITIAL_SESSION', null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().checking).toBe(false);
+    expect(await add(['Work', 'Garden'])).toEqual([true, false]);
+    fake.rpc = answer({ data: false, error: null });
+    await signIn();
+    expect(store.getState()).toMatchObject({ phase: 'needs-plan', checking: false });
+    expect(await add(['Garden'])).toEqual([false]);
+  });
+});
+
+describe('the list of profiles in the account', () => {
+  it('says when it could not be confirmed as whole, and syncing goes on', async () => {
+    fake.complete = false;
+    const { store, signIn } = await boot();
+    const { useToastStore } = await import('./toastStore.ts');
+    const warn = vi.spyOn(useToastStore.getState(), 'showWarning');
+    await signIn();
+    expect(warn).toHaveBeenCalledWith('Some profiles may be missing here', expect.stringContaining('could not confirm'));
+    expect(store.getState().phase).toBe('idle');
+  });
+
+  it('"Sync now" shows that it is working while the list is still being read', async () => {
+    const { store, signIn } = await boot();
+    await signIn();
+    let release: (rows: unknown[]) => void = () => {};
+    fake.list = () => new Promise((resolve) => { release = resolve; });
+    const pending = store.getState().syncNow();
+    expect(store.getState().phase).toBe('syncing');
+    release([]);
+    await pending;
+    expect(store.getState().phase).toBe('idle');
   });
 });

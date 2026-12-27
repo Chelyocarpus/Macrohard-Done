@@ -35,6 +35,20 @@ test('a reload keeps you signed in and in sync', async ({ page }) => {
   expect(sessions(email)).toBe(1);
 });
 
+test('a task written offline uploads by itself when the connection is back', async ({ page, context }) => {
+  const email = newEmail('offline');
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await expectSynced(page, email);
+  await context.setOffline(true);
+  await addTask(page, 'Written on a plane');
+  await page.waitForTimeout(4_000); // the upload after the edit has been tried
+  expect(savedData(email)).not.toContain('Written on a plane');
+  await context.setOffline(false);
+  // At most one check every 15 seconds, but before the ordinary retry after 30
+  await expect.poll(() => savedData(email), { timeout: 20_000 }).toContain('Written on a plane');
+});
+
 test('a wrong password signs nobody in and says so', async ({ page }) => {
   const email = newEmail('wrong-password');
   await openApp(page);

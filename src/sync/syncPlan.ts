@@ -49,6 +49,46 @@ export async function checkPlan(deps: PlanDeps): Promise<PlanStatus> {
   }
 }
 
+/** What the account window says about the plan. For showing only: whether anything syncs is decided by the server (`checkPlan`). */
+export type PlanDetails =
+  /** A plan with an end, which may have passed */
+  | { kind: 'dated'; endsAt: Date; freeMonth: boolean }
+  /** A plan that never ends */
+  | { kind: 'endless' }
+  /** The account has never had one */
+  | { kind: 'none' }
+  | { kind: 'unknown' };
+
+interface PlanTableClient {
+  from(table: string): { select(columns: string): { maybeSingle(): PromiseLike<{ data: unknown; error: { message?: string } | null }> } };
+}
+
+/**
+ * Reads the signed-in account's own row of `sync_plans` (the server's row rules let nobody see another one).
+ *
+ * Robustness / pitfalls guarded against:
+ * - A lookup that fails, throws, hangs or answers with something unreadable is "unknown", never "none": nobody is told they
+ *   have no plan because of a flaky network.
+ * - A server set up before `is_free_month` existed: all columns are asked for (`*`), because naming a missing one would fail the
+ *   whole request. Without it the plan is shown under its general name.
+ * - Read-only, so asking again is always safe.
+ */
+export async function readPlanDetails(deps: { client: PlanTableClient; online: () => boolean; timeoutMs?: number }): Promise<PlanDetails> {
+  if (!deps.online()) return { kind: 'unknown' };
+  try {
+    const { data, error } = await withTimeout(Promise.resolve(deps.client.from('sync_plans').select('*').maybeSingle()), deps.timeoutMs ?? PLAN_TIMEOUT_MS);
+    if (error || data === undefined) return { kind: 'unknown' };
+    if (data === null) return { kind: 'none' };
+    const row = data as { current_period_end?: unknown; is_free_month?: unknown };
+    if (row.current_period_end === 'infinity') return { kind: 'endless' };
+    // Postgres writes up to six decimals of a second; browsers only have to read exactly three
+    const endsAt = new Date(typeof row.current_period_end === 'string' ? row.current_period_end.replace(/\.(\d+)/, (_, digits: string) => `.${digits.slice(0, 3).padEnd(3, '0')}`) : NaN);
+    return Number.isNaN(endsAt.getTime()) ? { kind: 'unknown' } : { kind: 'dated', endsAt, freeMonth: row.is_free_month === true };
+  } catch {
+    return { kind: 'unknown' };
+  }
+}
+
 /** Something in the account was not changed because the account has no plan now: the server hides its rows, also from a delete */
 export class NoPlanError extends Error {
   constructor() {
