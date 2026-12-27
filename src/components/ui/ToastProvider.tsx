@@ -10,7 +10,7 @@ import { ToastContainer } from './Toast.tsx';
  * (260px wide, 64px as icons) and at the left edge on phones, always above the "Add a task" bar
  * so neither covers the other. While the task details are a bottom sheet on a phone, they sit just above the
  * sheet's buttons (Duplicate, Pin, Complete, Move, Done) instead of covering them. The chips and help that the add bar
- * shows while typing push them up in the same way.
+ * shows while typing, and its second line with large text on a phone, push them up in the same way.
  */
 export function ToastProvider() {
   const { toasts, removeToast } = useToastStore();

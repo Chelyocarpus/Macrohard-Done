@@ -33,7 +33,8 @@ interface UiState {
   /** Height in px of the footer (Duplicate, Pin, Complete, Move, Done) of the task details when they are a bottom sheet
    *  on a phone, else 0. Messages sit above it instead of covering it. */
   bottomSheetFooterHeight: number;
-  /** Height in px of what the add bar shows above itself (the chips and help while typing), else 0. Messages sit above it. */
+  /** Height in px of what the add bar shows above itself (the chips and help while typing) plus its own second line
+   *  (large text on a phone), else 0. Messages sit above it. */
   addBarTrayHeight: number;
   /** Show only tasks with this tag (a category id) in the current view; cleared when the view changes */
   tagFilter: string | null;
