@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { sidebar } from './app.ts';
 
@@ -6,7 +5,7 @@ export const PASSWORD = 'Correct-horse-9-battery';
 
 /** An address no other test uses, so tests can run side by side in one database */
 export function newEmail(name: string): string {
-  return `${name}-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}@example.com`;
+  return `${name}-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 }
 
 export async function openSignIn(page: Page): Promise<Locator> {
