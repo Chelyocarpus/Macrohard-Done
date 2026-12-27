@@ -100,6 +100,14 @@ test('a task due today is in My Day by itself, and its sun says so instead of of
   await rent.getByRole('button', { name: 'In My Day: due today' }).click({ force: true });
   await expect(message(page, 'Already in My Day')).toBeVisible();
   await expect(rent).toBeVisible();
+  await message(page, 'Already in My Day').getByRole('button', { name: 'Close notification' }).click();
+  await expect(message(page, 'Already in My Day')).toBeHidden();
+
+  // The "more" menu tells the same
+  await rent.getByRole('button', { name: 'More actions' }).click();
+  await page.getByText('In My Day: due today', { exact: true }).click();
+  await expect(message(page, 'Already in My Day')).toBeVisible();
+  await expect(rent).toBeVisible();
 
   const panel = await openDetails(page, 'Pay rent');
   await expect(panel.getByRole('button', { name: /^My Day/ })).toContainText('Due today');
