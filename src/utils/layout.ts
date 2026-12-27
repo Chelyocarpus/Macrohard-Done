@@ -43,10 +43,12 @@ export function contentInsets(mode: LayoutMode, storedCollapsed: boolean, detail
 }
 
 /**
- * Distance of the messages from the bottom of the screen. Normally above the "Add a task" button; with a bottom sheet
- * open, above the sheet's footer (its measured height) plus the device's bottom inset and a little space.
+ * Distance of the messages from the bottom of the screen. Normally above the "Add a task" button, and above the chips and
+ * help it shows while typing (`trayHeight`); with a bottom sheet open, above the sheet's footer (its measured height) plus
+ * the device's bottom inset and a little space.
  */
-export function toastBottom(sheetFooterHeight: number): string {
+export function toastBottom(sheetFooterHeight: number, trayHeight = 0): string {
   if (sheetFooterHeight > 0) return `calc(env(safe-area-inset-bottom, 0px) + ${sheetFooterHeight}px + 0.75rem)`;
+  if (trayHeight > 0) return `calc(max(1rem, env(safe-area-inset-bottom)) + 5rem + ${trayHeight}px)`;
   return 'calc(max(1rem, env(safe-area-inset-bottom)) + 4.5rem)';
 }

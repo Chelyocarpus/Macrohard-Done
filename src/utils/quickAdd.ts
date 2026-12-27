@@ -1,6 +1,6 @@
 import type { NewTaskOptions } from '../stores/task/types.ts';
 import { getNewTaskDefaults } from './newTaskDefaults.ts';
-import { parseTitleDate } from './titleDate.ts';
+import { parseTitleDate, type TitleDate } from './titleDate.ts';
 import { minutesFromClock, nextOccurrenceDay, offsetFromParts, type OffsetUnit } from './reminderTime.ts';
 
 /**
@@ -39,6 +39,8 @@ import { minutesFromClock, nextOccurrenceDay, offsetFromParts, type OffsetUnit }
  * - Only the user's own lists can be named (and the default "Tasks"): the smart views (My Day, Important, Planned) are
  *   filters, not places to store a task.
  * - Two lists named in one title: the first wins, the other stays in the title and is reported as left.
+ * - The preview while typing (utils/quickAddPreview.ts) is drawn from `tokens`, which this parser fills in as it takes each
+ *   word, so what is shown before adding can't drift from what adding does.
  */
 
 export interface NamedItem {
@@ -49,6 +51,30 @@ export interface NamedItem {
 export interface QuickAddList extends NamedItem {
   isSystem?: boolean;
 }
+
+/** Why a word that looks like a shortcut was not used */
+export type UnusedReason =
+  | 'no-tag' | 'several-tags' // several: a short start that more than one name has
+  | 'no-list' | 'several-lists' | 'second-list'
+  | 'second-time' | 'second-reminder' | 'reminder-needs-time';
+
+/** What one typed word (or day phrase) does to the new task */
+export type QuickAddEffect =
+  | { kind: 'tag'; name: string }
+  | { kind: 'list'; name: string }
+  | { kind: 'important' }
+  | { kind: 'date'; date: Date }
+  /** `impliedDate` is set when no day was typed, so the time also decides the day */
+  | { kind: 'time'; dueTime: number; impliedDate?: Date }
+  | { kind: 'reminder'; remindBefore: number }
+  | { kind: 'unused'; reason: UnusedReason };
+
+export type QuickAddToken = QuickAddEffect & {
+  /** As typed: "#work", "by friday" */
+  typed: string;
+  /** Place of its first word in the text, counted in words */
+  index: number;
+};
 
 export interface ParsedQuickAdd {
   /** The title without the symbols and the date words */
@@ -69,6 +95,10 @@ export interface ParsedQuickAdd {
   unmatched: string[];
   /** True when anything was taken out of the title */
   recognised: boolean;
+  /** What each shortcut does, in the order typed. A repeated one ("! !", "#work #work") is listed once. */
+  tokens: QuickAddToken[];
+  /** Only shortcuts were typed, so none of them count and the text itself is the title */
+  needsTitle: boolean;
 }
 
 /** "Deep Work", "deep-work" and "#deepwork" all become "deepwork" */
@@ -84,6 +114,12 @@ export function matchName<T extends NamedItem>(items: readonly T[], typed: strin
   if (exact.length > 0) return exact[0];
   const starts = items.filter((item) => normalizeName(item.name).startsWith(wanted));
   return starts.length === 1 ? starts[0] : null;
+}
+
+/** No match for a typed name: is that because no item has it, or because several start with it? */
+function startsSeveral(items: readonly NamedItem[], typed: string): boolean {
+  const wanted = normalizeName(typed);
+  return !!wanted && items.some((item) => normalizeName(item.name).startsWith(wanted));
 }
 
 /** The name after the # or @, without punctuation that belongs to the sentence ("#work," -> "work") */
@@ -115,13 +151,13 @@ export function parseQuickAdd(
   text: string,
   context: { categories: readonly NamedItem[]; lists: readonly QuickAddList[]; now?: Date },
 ): ParsedQuickAdd {
-  const plain = (title: string): ParsedQuickAdd => ({ title, important: false, tagIds: [], tagNames: [], unmatched: [], recognised: false });
+  const plain = (title: string): ParsedQuickAdd => ({ title, important: false, tagIds: [], tagNames: [], unmatched: [], recognised: false, tokens: [], needsTitle: false });
   const trimmed = text.trim();
   if (!trimmed) return plain(trimmed);
 
   const targets = context.lists.filter((list) => !list.isSystem || list.id === 'all');
-  const kept: string[] = [];
-  const unmatched: string[] = [];
+  const kept: { word: string; index: number }[] = [];
+  const tokens: QuickAddToken[] = [];
   const tagIds: string[] = [];
   const tagNames: string[] = [];
   let important = false;
@@ -136,11 +172,19 @@ export function parseQuickAdd(
   const remindBefore = offsetIndex >= 0 ? parseOffsetToken(words[offsetIndex]) : undefined;
 
   for (const [index, word] of words.entries()) {
-    if (index === timeIndex || index === offsetIndex) {
+    const note = (effect: QuickAddEffect) => tokens.push({ ...effect, typed: word, index });
+    if (index === timeIndex && dueTime !== undefined) {
+      note({ kind: 'time', dueTime });
+      removed++;
+      continue;
+    }
+    if (index === offsetIndex && remindBefore !== undefined) {
+      note({ kind: 'reminder', remindBefore });
       removed++;
       continue;
     }
     if (word === '!') {
+      if (!important) note({ kind: 'important' });
       important = true;
       removed++;
       continue;
@@ -148,40 +192,56 @@ export function parseQuickAdd(
     if (word.length > 1 && (word[0] === '#' || word[0] === '@')) {
       const name = symbolName(word);
       if (name && name[0] !== '#' && name[0] !== '@') {
+        let secondList = false;
         if (word[0] === '#') {
           const tag = matchName(context.categories, name);
           if (tag) {
             if (!tagIds.includes(tag.id)) {
               tagIds.push(tag.id);
               tagNames.push(tag.name);
+              note({ kind: 'tag', name: tag.name });
             }
             removed++;
             continue;
           }
         } else {
           const found = matchName(targets, name);
+          secondList = !!found && !!list;
           if (found && !list) {
             list = found;
+            note({ kind: 'list', name: found.name });
             removed++;
             continue;
           }
         }
         // "#123" is far more likely a number than a tag that was mistyped, so it is not reported
-        if (!/^\d+$/.test(name) || word[0] === '@') unmatched.push(word);
+        if (word[0] === '@') note({ kind: 'unused', reason: secondList ? 'second-list' : startsSeveral(targets, name) ? 'several-lists' : 'no-list' });
+        else if (!/^\d+$/.test(name)) note({ kind: 'unused', reason: startsSeveral(context.categories, name) ? 'several-tags' : 'no-tag' });
       }
     }
     // A real time or `~` amount that was not used (a second one, or no time to count from) stays in the title and is reported
-    if (parseTimeToken(word) !== undefined || parseOffsetToken(word) !== undefined) unmatched.push(word);
-    kept.push(word);
+    if (parseTimeToken(word) !== undefined) note({ kind: 'unused', reason: 'second-time' });
+    else if (parseOffsetToken(word) !== undefined) note({ kind: 'unused', reason: dueTime === undefined ? 'reminder-needs-time' : 'second-reminder' });
+    kept.push({ word, index });
   }
+  const unmatched = tokens.filter((token) => token.kind === 'unused').map((token) => token.typed);
+
+  /** Adds the day phrase that `parseTitleDate` took from the end of the kept words, at the place it was typed */
+  const withDate = (found: TitleDate): QuickAddToken[] => {
+    let end = kept.length;
+    while (end > 0 && /^[.!?]+$/.test(kept[end - 1].word)) end--; // "friday ?" ends in a word that is only punctuation
+    const start = Math.max(0, end - found.phrase.split(/\s+/).length);
+    const date: QuickAddToken = { kind: 'date', date: found.dueDate, typed: found.phrase, index: kept[start].index };
+    return [...tokens, date].sort((a, b) => a.index - b.index);
+  };
 
   // Nothing taken out, or nothing left of the title: the text is used exactly as typed
-  const rest = kept.join(' ');
+  const rest = kept.map(({ word }) => word).join(' ');
   if (removed === 0 || !rest) {
     const found = parseTitleDate(trimmed, context.now);
     return found
-      ? { ...plain(found.title), dueDate: found.dueDate, unmatched, recognised: true }
-      : { ...plain(trimmed), unmatched };
+      ? { ...plain(found.title), dueDate: found.dueDate, unmatched, recognised: true, tokens: withDate(found) }
+      : { ...plain(trimmed), unmatched, tokens: rest ? tokens : [], needsTitle: !rest };
   }
 
   const dated = parseTitleDate(rest, context.now);
@@ -199,6 +259,10 @@ export function parseQuickAdd(
     remindBefore: dueDate && dueTime !== undefined ? remindBefore : undefined,
     unmatched,
     recognised: true,
+    tokens: dated
+      ? withDate(dated)
+      : tokens.map((token) => (token.kind === 'time' && dueDate ? { ...token, impliedDate: dueDate } : token)),
+    needsTitle: false,
   };
 }
 

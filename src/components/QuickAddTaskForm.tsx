@@ -1,15 +1,12 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import { Plus, X } from 'lucide-react';
-import { useTaskStore } from '../stores/taskStore.ts';
-import { useShallow } from 'zustand/react/shallow';
 import { useToastStore } from '../stores/toastStore.ts';
 import { Button } from './ui/Button.tsx';
 import { Input } from './ui/Input.tsx';
 import { addTaskFromText } from '../utils/addTaskFromText.ts';
-import { planQuickAdd } from '../utils/quickAdd.ts';
-import { dueWithTime, reminderWords } from '../utils/addedTask.ts';
-import { effectiveReminder } from '../utils/reminderTime.ts';
+import { useEscapeKey } from '../hooks/useEscapeKey.ts';
+import { QuickAddHelpButton, QuickAddPreview } from './QuickAddPreview.tsx';
 
 interface QuickAddTaskFormProps {
   isOpen: boolean;
@@ -19,13 +16,18 @@ interface QuickAddTaskFormProps {
 }
 
 export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initialTitle = '' }: QuickAddTaskFormProps) {
-  const { currentView, currentListId, currentCategoryId, categories, lists } = useTaskStore(useShallow((state) => ({ currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, categories: state.categories, lists: state.lists })));
   const { showError } = useToastStore();
   const [title, setTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, isOpen);
+  const [helpWanted, setHelpWanted] = useState(false);
+  const helpId = useId();
+  // The next time the window opens, it starts without the help
+  if (helpWanted && !isOpen) setHelpWanted(false);
+  const helpOpen = helpWanted && isOpen;
+  useEscapeKey(helpOpen, () => setHelpWanted(false));
 
   useEffect(() => {
     if (isOpen) {
@@ -62,27 +64,9 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
     }
   };
 
-  // What the typed symbols will do, shown under the field, so #tag, @list, ! and dates can be checked before adding
-  const preview = (() => {
-    if (!title.trim()) return '';
-    const plan = planQuickAdd(title, { view: currentView, currentListId, currentCategoryId, categories, lists });
-    const { parsed } = plan;
-    const parts: string[] = [];
-    if (parsed.listName) parts.push(`List ${parsed.listName}`);
-    if (parsed.tagNames.length > 0) parts.push(`Tagged ${parsed.tagNames.map((name) => `#${name}`).join(' ')}`);
-    if (parsed.important) parts.push('Important');
-    if (parsed.dueDate) parts.push(`Due ${dueWithTime(parsed.dueDate, parsed.dueTime)}`);
-    if (parsed.dueDate && parsed.dueTime !== undefined && parsed.remindBefore !== undefined) {
-      const at = effectiveReminder({ dueDate: parsed.dueDate, dueTime: parsed.dueTime, remindBefore: parsed.remindBefore });
-      parts.push(reminderWords(parsed.remindBefore, !!at && at.getTime() <= Date.now()));
-    }
-    if (parsed.unmatched.length > 0) parts.push(`${parsed.unmatched.join(' ')} not used, so it stays in the title`);
-    if (parts.length === 0) return '';
-    return `${plan.title}: ${parts.join(' · ')}`;
-  })();
-
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
+    // With the help open, Escape closes only the help (useEscapeKey above)
+    if (e.key === 'Escape' && !helpOpen) {
       onClose();
     }
   };
@@ -109,7 +93,7 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
       
       {/* Modal */}
       {/* Phones: fills the whole screen (content at the top, clear of the keyboard); larger screens: centred card */}
-      <div className="relative bg-canvas sm:rounded-xl shadow-2xl sm:border border-line p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6 w-full h-full sm:h-auto sm:max-w-md mx-auto transform transition-all duration-200 scale-100">
+      <div className="relative bg-canvas sm:rounded-xl shadow-2xl sm:border border-line p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:py-6 w-full h-full sm:h-auto sm:max-w-md mx-auto transform transition-all duration-200 scale-100 overflow-y-auto sm:max-h-[calc(100dvh-2rem)]">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-xl font-semibold text-ink">
@@ -128,19 +112,26 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <Input
-              ref={inputRef}
-              placeholder="What needs to be done?"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={handleKeyDown}
-              className="text-base focus:border-accent"
-              disabled={isSubmitting}
-              aria-describedby="quick-add-hint"
-            />
-            {/* The hint is always there for screen readers; sighted users see what was recognised, or the tip while empty */}
-            <p id="quick-add-hint" role="status" aria-live="polite" className="mt-2 min-h-5 text-sm text-muted">
-              {preview || 'Tip: add #tag, @list, ! for important, or a day such as "friday".'}
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  ref={inputRef}
+                  placeholder="What needs to be done?"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  className="text-base focus:border-accent"
+                  disabled={isSubmitting}
+                  aria-label="New task name"
+                  aria-describedby="quick-add-hint"
+                />
+              </div>
+              <QuickAddHelpButton open={helpOpen} controls={helpId} onToggle={() => setHelpWanted(!helpOpen)} />
+            </div>
+            <QuickAddPreview text={title} helpOpen={helpOpen} helpId={helpId} className="mt-3" />
+            {/* Seen while the field is empty; always there for screen readers */}
+            <p id="quick-add-hint" className={title.trim() || helpOpen ? 'sr-only' : 'mt-2 text-sm text-muted'}>
+              Tip: add #tag, @list, ! for important, or a day such as &ldquo;friday&rdquo;. The ? button lists them all.
             </p>
           </div>
           
