@@ -49,6 +49,14 @@ export async function checkPlan(deps: PlanDeps): Promise<PlanStatus> {
   }
 }
 
+/** Something in the account was not changed because the account has no plan now: the server hides its rows, also from a delete */
+export class NoPlanError extends Error {
+  constructor() {
+    super('your account has no sync plan now');
+    this.name = 'NoPlanError';
+  }
+}
+
 /** True when a sync error is the server refusing the write for lack of a plan (row-level security), not a network problem */
 export function isPlanRefusal(message: string | null | undefined): boolean {
   return typeof message === 'string' && /row-level security|permission denied for (table|relation)/i.test(message);

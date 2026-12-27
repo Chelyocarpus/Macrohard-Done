@@ -16,6 +16,7 @@ const fake = vi.hoisted(() => {
     pushes: 0,
     push: null as null | (() => Promise<unknown>),
     list: null as null | (() => Promise<unknown[]>),
+    remove: null as null | (() => Promise<void>),
   };
   return state;
 });
@@ -28,7 +29,7 @@ vi.mock('../sync/supabaseRemote.ts', () => ({
   syncServerUrl: 'https://example.supabase.co',
   canChooseSyncServer: false,
   createSupabaseRemote: () => ({ fetch: async () => null, push: () => { fake.pushes += 1; return fake.push!(); } }),
-  createCloudProfiles: () => ({ list: () => fake.list!(), updateLabel: async () => {}, remove: async () => {} }),
+  createCloudProfiles: () => ({ list: () => fake.list!(), updateLabel: async () => {}, remove: () => fake.remove!() }),
   getSupabase: async () => ({
     rpc: () => { fake.rpcCalls += 1; return fake.rpc!(); },
     from: () => { fake.fromCalls += 1; throw new Error('no table access expected'); },
@@ -64,7 +65,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fake.rpcCalls = 0; fake.fromCalls = 0; fake.session = null; fake.getSessionThrows = false; fake.listener = null;
   fake.rpc = answer({ data: true, error: null });
-  fake.pushes = 0; fake.push = async () => ({ ok: true, version: 1 }); fake.list = async () => [];
+  fake.pushes = 0; fake.push = async () => ({ ok: true, version: 1 }); fake.list = async () => []; fake.remove = async () => {};
   vi.stubGlobal('localStorage', memory());
   vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('document', { addEventListener() {}, getElementById: () => null, visibilityState: 'visible' });
@@ -162,6 +163,54 @@ describe('sync plan in the store', () => {
     expect(store.getState().phase).toBe('idle');
     expect(store.getState().lastSyncedAt).not.toBeNull();
     expect(phases.slice(0, phases.indexOf('idle')).every((phase) => phase === 'syncing')).toBe(true);
+  });
+
+  /** A signed-in app with a second profile, "Work" */
+  const withSecondProfile = async () => {
+    const { store, signIn } = await boot();
+    await signIn();
+    const { useProfileStore } = await import('./profileStore.ts');
+    const { NoPlanError } = await import('../sync/syncPlan.ts'); // the class the freshly loaded store compares with
+    const { profile } = useProfileStore.getState().create('Work', '#2563eb');
+    return {
+      store,
+      NoPlanError,
+      removeWork: () => useProfileStore.getState().remove(profile!.id),
+      hasWork: () => useProfileStore.getState().profiles.some((p) => p.name === 'Work'),
+    };
+  };
+
+  it('deleting a profile right after the plan ended: it stays, and the plan message shows', async () => {
+    const { store, NoPlanError, removeWork, hasWork } = await withSecondProfile();
+    expect(store.getState().phase).toBe('idle');
+    let asked = 0;
+    fake.remove = async () => { asked += 1; throw new NoPlanError(); };
+    expect(await removeWork()).toEqual({ ok: false, error: 'The copy in your account may still be there (your account has no sync plan now), so the profile stays on this device. You can try again.' });
+    expect(hasWork()).toBe(true);
+    expect(store.getState().phase).toBe('needs-plan');
+    // The question now says that the account's copy stays; a second yes deletes it on this device
+    expect(await removeWork()).toEqual({ ok: true });
+    expect(hasWork()).toBe(false);
+    expect(asked).toBe(1);
+  });
+
+  it('deleting a profile that fails for another reason keeps it too, and syncing goes on', async () => {
+    const { store, removeWork, hasWork } = await withSecondProfile();
+    fake.remove = async () => { throw new Error('The request timed out.'); };
+    expect((await removeWork()).ok).toBe(false);
+    expect(hasWork()).toBe(true);
+    expect(store.getState().phase).toBe('idle');
+  });
+
+  it('signing out while a profile is being deleted: a late "no plan" answer does not bring the account back', async () => {
+    const { store, NoPlanError, removeWork } = await withSecondProfile();
+    let fail: (error: Error) => void = () => {};
+    fake.remove = () => new Promise((_, reject) => { fail = reject; });
+    const pending = removeWork();
+    expect(await store.getState().signOut('local')).toBeNull();
+    fail(new NoPlanError());
+    expect((await pending).ok).toBe(false);
+    expect(store.getState().phase).toBe('signed-out');
   });
 
   it('signing out while the lookup is still waiting leaves the person signed out when the answer arrives', async () => {

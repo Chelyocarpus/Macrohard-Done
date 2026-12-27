@@ -1,5 +1,5 @@
 import { test, expect } from '../support/test.ts';
-import { addTask, goTo, openApp, row } from '../support/app.ts';
+import { addTask, createProfile, goTo, openApp, openProfiles, row } from '../support/app.ts';
 import { accountEntry, expectSynced, newEmail, openAccount, openSignIn, restAs, signIn, signUp, syncNow } from '../support/account.ts';
 import { accounts, savedData, savedVersion, sessions, sql } from '../support/db.ts';
 
@@ -45,7 +45,7 @@ test('a wrong password signs nobody in and says so', async ({ page }) => {
   await signIn(page, email, 'not-the-password');
   await expect(page.getByRole('dialog', { name: 'Sign in' }).getByRole('alert')).toBeVisible();
   await expect(accountEntry(page, 'Sign in')).toBeVisible();
-  expect(sessions(email)).toBe(0);
+  await expect.poll(() => sessions(email)).toBe(0); // the server hears about the sign-out a moment later
 });
 
 for (const { keep, button, stays, goes } of [
@@ -93,7 +93,8 @@ test('signing out ends this device only and keeps its tasks; "all devices" ends 
   await (await openAccount(page, email)).getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(accountEntry(page, 'Sign in')).toBeVisible();
   await expect(row(page, 'Still here')).toBeVisible();
-  expect(sessions(email)).toBe(1);
+  // This device is signed out at once; the server is told right after (so that being offline can't stop it)
+  await expect.poll(() => sessions(email)).toBe(1);
 
   await signIn(page, email);
   await expectSynced(page, email);
@@ -182,4 +183,39 @@ test('"Up to date" waits for the first upload', async ({ page }) => {
   expect(savedData(email)).toBe('');
   await expectSynced(page, email);
   expect(savedData(email)).not.toBe('');
+});
+
+test('an upload whose answer is lost, then a reload: the same data on both sides is not a question', async ({ page }) => {
+  const email = newEmail('lost-answer');
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Saved, but never confirmed');
+  // The server gets the upload and saves it; the app never hears back
+  await page.route('**/rest/v1/user_snapshots*', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fetch();
+    await route.abort();
+  });
+  await signUp(page, email);
+  await expect(accountEntry(page, email)).toContainText('Last upload not confirmed');
+  expect(savedData(email)).toContain('Saved, but never confirmed');
+
+  await page.unroute('**/rest/v1/user_snapshots*');
+  await page.reload();
+  await expectSynced(page, email);
+  expect(savedVersion(email)).toBe('1');
+  await addTask(page, 'After the reload');
+  await expect.poll(() => savedData(email)).toContain('After the reload');
+  expect(savedVersion(email)).toBe('2');
+});
+
+test('a profile that was never uploaded can be deleted while signed in, on a server without plans', async ({ page }) => {
+  const email = newEmail('unused-profile');
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await expectSynced(page, email);
+  await createProfile(page, 'Unused');
+  const unused = (await openProfiles(page)).getByRole('listitem').filter({ hasText: 'Unused' });
+  await unused.getByRole('button', { name: 'Delete Unused' }).click();
+  await unused.getByRole('button', { name: 'Delete profile' }).click();
+  await expect(unused).toBeHidden();
 });

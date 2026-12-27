@@ -5,7 +5,7 @@ import { useUiStore } from './uiStore.ts';
 import { SYNC_META_KEY } from '../utils/storage.ts';
 import { createSyncEngine, type ConflictChoice, type SyncEngine, type SyncMeta, type SyncOutcome } from '../sync/syncCore.ts';
 import { withTimeout } from '../sync/withTimeout.ts';
-import { checkPlan, isPlanRefusal, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
+import { checkPlan, isPlanRefusal, NoPlanError, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
 import { createStartGate } from '../sync/startGate.ts';
 import { isLocalEmpty } from '../sync/localState.ts';
 import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isPlanRequired, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
@@ -349,7 +349,18 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       started = true;
       setProfileHooks({
         beforeSwitch: flushBeforeSwitch,
-        removeCloud: async (profileId) => { if (cloudProfiles) await cloudProfiles.remove(profileId); },
+        removeCloud: async (profileId) => {
+          const directory = cloudProfiles;
+          if (!directory) return;
+          try {
+            await directory.remove(profileId);
+          } catch (error) {
+            // The plan ended since the last sync: say so now, so a second try is told that the account's copy stays.
+            // Not when the person signed out meanwhile: this answer belongs to a session that no longer exists
+            if (error instanceof NoPlanError && isPlanRequired && cloudProfiles === directory) stopForPlan();
+            throw error;
+          }
+        },
         labelChanged: (profile) => {
           void cloudProfiles?.updateLabel(profile.id, { name: profile.name, color: profile.color, updatedAt: profile.updatedAt }).catch(() => { /* sent again at the next sync */ });
         },

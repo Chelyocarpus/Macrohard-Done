@@ -1,6 +1,6 @@
 import { readText } from '../support/files.ts';
 import { test, expect } from '../support/test.ts';
-import { addTask, openApp, row } from '../support/app.ts';
+import { addTask, createProfile, openApp, openProfiles, row, switchProfile } from '../support/app.ts';
 import { PASSWORD, accountEntry, authorize, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
 import { savedData, savedVersion, setPlan, sql } from '../support/db.ts';
 
@@ -143,4 +143,41 @@ test('a save refused because the plan ended shows the plan message', async ({ pa
   await addTask(page, 'Refused');
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   await expect(await openAccount(page, email)).toContainText(NO_PLAN);
+});
+
+test('a profile deleted right after the plan ended is not called deleted while its copy is still on the server', async ({ page }) => {
+  const email = newEmail('delete-profile');
+  const copies = () => sql(`select string_agg(profile_name, ',' order by profile_name) from public.user_snapshots where user_id = (select id from auth.users where email = '${email}')`);
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await expect(accountEntry(page, email)).toContainText('Sync plan needed');
+  setPlan(email, '1 month');
+  await (await openAccount(page, email)).getByRole('button', { name: 'Check again' }).click();
+  await expect.poll(copies).toBe('Personal');
+  for (const name of ['Garden', 'Work']) {
+    await createProfile(page, name);
+    await switchProfile(page, name);
+    await expect.poll(copies).toContain(name);
+    await expectSynced(page, email);
+    await switchProfile(page, 'Personal');
+    await expectSynced(page, email);
+  }
+
+  const dialog = await openProfiles(page);
+  const work = dialog.getByRole('listitem').filter({ hasText: 'Work' });
+  const garden = dialog.getByRole('listitem').filter({ hasText: 'Garden' });
+  await garden.getByRole('button', { name: 'Delete Garden' }).click();
+  await garden.getByRole('button', { name: 'Delete profile' }).click();
+  await expect(garden).toBeHidden();
+  expect(copies(), 'with a plan the copy goes too').toBe('Personal,Work');
+
+  setPlan(email, '-1 minute');
+  await work.getByRole('button', { name: 'Delete Work' }).click();
+  await expect(work.getByRole('alertdialog')).toContainText('and from your account');
+  await work.getByRole('button', { name: 'Delete profile' }).click();
+  await expect(work.getByRole('alert')).toContainText('your account has no sync plan now');
+  expect(copies()).toBe('Personal,Work');
+
+  await work.getByRole('button', { name: 'Delete Work' }).click();
+  await expect(work.getByRole('alertdialog')).toContainText('a copy kept in your account is not removed');
 });

@@ -260,13 +260,13 @@ What was checked: the [browser tests](#browser-tests) run the whole round trip (
 How it behaves:
 
 - Edits upload about 3 seconds after you stop typing. Returning to the tab checks the cloud (at most every 15 seconds). **Sync now** forces a check.
-- Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks.
+- Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks. When both hold the same data, nothing is asked.
 - **Sign out** ends the session on this device only; your other devices stay signed in. **Sign out of all devices** (under your account, with a confirmation) ends it everywhere, and needs a connection: offline it changes nothing and says so. Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
 - Only the profile you are in syncs. Switching profile first uploads your last changes (waiting at most about 4 seconds). A profile made on another device appears in the profile menu after you sign in or press **Sync now**, and its data downloads when you open it. For renames and colours, the newer change wins.
 - Deleting a profile while signed out leaves the cloud copy, and it comes back the next time you sign in. A profile deleted on one device but still present on another is uploaded again from the other.
 
 > [!CAUTION]
-> Deleting a profile while signed in also deletes its cloud copy.
+> Deleting a profile while signed in also deletes its cloud copy. If the app can't confirm that the copy is gone, it says so and keeps the profile on this device. While you are signed out, or once the app knows that your account has no sync plan, only the profile on this device is deleted; the app tells you that before you confirm.
 
 The app cannot delete your account or all its cloud data by itself: that needs a server-side key, which a browser app must never hold. To remove an account, delete the user under **Authentication > Users** in your Supabase project. Its rows in `user_snapshots` are removed with it (the table is set to delete them together).
 

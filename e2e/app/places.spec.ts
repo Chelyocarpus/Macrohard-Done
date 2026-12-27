@@ -1,5 +1,5 @@
 import { test, expect } from '../support/test.ts';
-import { addTask, createList, goTo, openApp, pageTitle, row, sidebar } from '../support/app.ts';
+import { addTask, createList, createProfile, goTo, openApp, pageTitle, row, sidebar, switchProfile } from '../support/app.ts';
 
 test('a list has its own address: Back, Forward and reload stay in the right place', async ({ page }) => {
   await openApp(page);
@@ -47,23 +47,12 @@ test('search finds a task by its title and says when nothing matches', async ({ 
 test('profiles keep their tasks apart', async ({ page }) => {
   await openApp(page, '#/tasks');
   await addTask(page, 'Personal task');
-  await sidebar(page).getByRole('button', { name: 'Profile Personal' }).click();
-  await page.getByText('Add or manage profiles…').click();
-  const dialog = page.getByRole('dialog', { name: 'Profiles' });
-  await dialog.getByRole('textbox', { name: 'New profile name' }).fill('Work');
-  await dialog.getByRole('button', { name: 'Add profile' }).click();
-  await expect(dialog.getByRole('listitem').filter({ hasText: 'Work' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close profiles' }).click();
-
-  await sidebar(page).getByRole('button', { name: 'Profile Personal' }).click();
-  await page.getByLabel('Profiles', { exact: true }).getByText('Work', { exact: true }).click();
-  await expect(sidebar(page).getByRole('button', { name: 'Profile Work' })).toBeVisible();
+  await createProfile(page, 'Work');
+  await switchProfile(page, 'Work');
   await goTo(page, 'Tasks');
   await expect(row(page, 'Personal task')).toBeHidden();
 
-  await sidebar(page).getByRole('button', { name: 'Profile Work' }).click();
-  await page.getByLabel('Profiles', { exact: true }).getByText('Personal', { exact: true }).click();
-  await expect(sidebar(page).getByRole('button', { name: 'Profile Personal' })).toBeVisible();
+  await switchProfile(page, 'Personal');
   await goTo(page, 'Tasks');
   await expect(row(page, 'Personal task')).toBeVisible();
 });

@@ -12,7 +12,8 @@
 -- What a missing or ended plan means: the account cannot read, save or change snapshots, so nothing syncs. Nothing is
 -- deleted, and the person can still delete all their saved data with `delete_own_snapshots()` below. The data comes back when a
 -- plan is added again.
--- The app only asks `has_sync_plan()` (to show "Syncing needs a monthly plan" instead of a sync error); it can never write a plan.
+-- The app only asks `has_sync_plan()` (to show "Syncing needs a monthly plan" instead of a sync error, and to know whether a
+-- profile it deleted is really gone from the server); it can never write a plan.
 
 create table if not exists public.sync_plans (
   user_id            uuid        primary key references auth.users (id) on delete cascade,

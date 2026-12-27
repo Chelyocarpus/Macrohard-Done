@@ -49,3 +49,25 @@ export async function createList(page: Page, name: string): Promise<void> {
   await panel.getByRole('button', { name: 'Create list' }).click();
   await expect(panel).toBeHidden();
 }
+
+/** Adds a profile in the profile manager. You stay in the one you are in. */
+export async function createProfile(page: Page, name: string): Promise<void> {
+  const dialog = await openProfiles(page);
+  await dialog.getByRole('textbox', { name: 'New profile name' }).fill(name);
+  await dialog.getByRole('button', { name: 'Add profile' }).click();
+  await expect(dialog.getByRole('listitem').filter({ hasText: name })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close profiles' }).click();
+}
+
+export async function openProfiles(page: Page): Promise<Locator> {
+  await sidebar(page).getByRole('button', { name: /^Profile / }).click();
+  await page.getByText('Add or manage profiles…').click();
+  return page.getByRole('dialog', { name: 'Profiles' });
+}
+
+/** Opens another profile, which reloads the page */
+export async function switchProfile(page: Page, name: string): Promise<void> {
+  await sidebar(page).getByRole('button', { name: /^Profile / }).click();
+  await page.getByLabel('Profiles', { exact: true }).getByText(name, { exact: true }).click();
+  await expect(sidebar(page).getByRole('button', { name: `Profile ${name}` })).toBeVisible();
+}
