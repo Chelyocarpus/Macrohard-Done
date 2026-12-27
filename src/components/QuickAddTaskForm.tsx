@@ -1,11 +1,11 @@
-import { useState, useRef, useEffect, useId } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import { Plus, X } from 'lucide-react';
 import { useToastStore } from '../stores/toastStore.ts';
 import { Button } from './ui/Button.tsx';
 import { Input } from './ui/Input.tsx';
 import { addTaskFromText } from '../utils/addTaskFromText.ts';
-import { useEscapeKey } from '../hooks/useEscapeKey.ts';
+import { useQuickAddHelp } from '../hooks/useQuickAddHelp.ts';
 import { QuickAddHelpButton, QuickAddPreview } from './QuickAddPreview.tsx';
 
 interface QuickAddTaskFormProps {
@@ -22,12 +22,8 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, isOpen);
-  const [helpWanted, setHelpWanted] = useState(false);
-  const helpId = useId();
-  // The next time the window opens, it starts without the help
-  if (helpWanted && !isOpen) setHelpWanted(false);
-  const helpOpen = helpWanted && isOpen;
-  useEscapeKey(helpOpen, () => setHelpWanted(false));
+  // Back closes this window (TaskView), so with the help open it has to close the help first, or the typed title is lost
+  const help = useQuickAddHelp(isOpen, { back: true });
 
   useEffect(() => {
     if (isOpen) {
@@ -65,8 +61,8 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    // With the help open, Escape closes only the help (useEscapeKey above)
-    if (e.key === 'Escape' && !helpOpen) {
+    // With the help open, Escape closes only the help (useQuickAddHelp)
+    if (e.key === 'Escape' && !help.open) {
       onClose();
     }
   };
@@ -126,11 +122,11 @@ export function QuickAddTaskForm({ isOpen, onClose, onFullFormRequested, initial
                   aria-describedby="quick-add-hint"
                 />
               </div>
-              <QuickAddHelpButton open={helpOpen} controls={helpId} onToggle={() => setHelpWanted(!helpOpen)} />
+              <QuickAddHelpButton open={help.open} controls={help.id} onToggle={help.toggle} />
             </div>
-            <QuickAddPreview text={title} helpOpen={helpOpen} helpId={helpId} className="mt-3" />
+            <QuickAddPreview text={title} helpOpen={help.open} helpId={help.id} className="mt-3" />
             {/* Seen while the field is empty; always there for screen readers */}
-            <p id="quick-add-hint" className={title.trim() || helpOpen ? 'sr-only' : 'mt-2 text-sm text-muted'}>
+            <p id="quick-add-hint" className={title.trim() || help.open ? 'sr-only' : 'mt-2 text-sm text-muted'}>
               Tip: add #tag, @list, ! for important, or a day such as &ldquo;friday&rdquo;. The ? button lists them all.
             </p>
           </div>

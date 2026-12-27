@@ -1,9 +1,9 @@
-import { useState, useRef, useEffect, useId } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Plus, X } from 'lucide-react';
 import { cn } from '../utils/cn.ts';
 import { QUICK_ADD_EVENT } from '../hooks/useKeyboardShortcuts.ts';
 import { useModalOpen } from '../hooks/useModalOpen.ts';
-import { useEscapeKey } from '../hooks/useEscapeKey.ts';
+import { useQuickAddHelp } from '../hooks/useQuickAddHelp.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { QuickAddHelpButton, QuickAddPreview } from './QuickAddPreview.tsx';
 
@@ -35,12 +35,7 @@ export function FloatingActionButton({
   // unmounted, so a half-typed task is still there when the panel closes.
   const hideBar = isAnySidebarOpening || modalOpen;
 
-  const [helpWanted, setHelpWanted] = useState(false);
-  const helpId = useId();
-  // Closing the bar closes its help too, however it is closed
-  if (helpWanted && !isQuickAddMode) setHelpWanted(false);
-  const helpOpen = helpWanted && isQuickAddMode;
-  useEscapeKey(helpOpen && !hideBar, () => setHelpWanted(false)); // hidden help must not use up an Escape
+  const help = useQuickAddHelp(isQuickAddMode, { hidden: hideBar });
 
   // Tells the messages how much room the chips and the help take, so a message about the last task does not cover
   // the chips of the next one. A hidden bar (a panel is open) measures 0.
@@ -91,8 +86,8 @@ export function FloatingActionButton({
 
   // Handle keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    // With the help open, Escape closes only the help (useEscapeKey above)
-    if (e.key === 'Escape' && !helpOpen) {
+    // With the help open, Escape closes only the help (useQuickAddHelp)
+    if (e.key === 'Escape' && !help.open) {
       setIsQuickAddMode(false);
       setQuickAddText('');
     }
@@ -130,7 +125,7 @@ export function FloatingActionButton({
       className={cn(
         // The strip itself lets taps through (on a phone it is as wide as the screen but only the button is solid)
         "absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 z-50 pointer-events-none",
-        hideBar ? "hidden" : "flex flex-col gap-2", // Spans the full available width when shown
+        hideBar ? "hidden" : "flex flex-col gap-2", // Spans the full available width when shown (toastBottom in utils/layout.ts counts on this gap)
         className
       )}
       onKeyDown={handleKeyDown}
@@ -153,8 +148,8 @@ export function FloatingActionButton({
         <div ref={trayRef} onClick={() => inputRef.current?.focus()}>
           <QuickAddPreview
             text={quickAddText}
-            helpOpen={helpOpen}
-            helpId={helpId}
+            helpOpen={help.open}
+            helpId={help.id}
             className="pointer-events-auto max-h-[min(24rem,45dvh)] rounded-xl border border-line bg-canvas p-3 shadow-lg"
           />
         </div>
@@ -205,7 +200,7 @@ export function FloatingActionButton({
               aria-label="New task name"
               className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-muted border-none outline-none"
             />
-            <QuickAddHelpButton open={helpOpen} controls={helpId} onToggle={() => setHelpWanted(!helpOpen)} />
+            <QuickAddHelpButton open={help.open} controls={help.id} onToggle={help.toggle} />
             <button
               type="button"
               onClick={(e) => {

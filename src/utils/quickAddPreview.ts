@@ -61,7 +61,7 @@ export const QUICK_ADD_HELP: readonly { typed: string; does: string }[] = [
   { typed: '!', does: 'Marks it important' },
   { typed: 'friday', does: 'Sets the due day, at the end of the title. Also today, tomorrow, next week or in 3 days' },
   { typed: '15:00', does: 'Sets the due time, on the 24-hour clock' },
-  { typed: '~30m', does: 'Reminds you before the due time. Use m, h, d or w for minutes, hours, days or weeks' },
+  { typed: '~30m', does: 'Reminds you before the due time. Needs a typed time such as 15:00. Use m, h, d or w for minutes, hours, days or weeks' },
 ];
 
 export const QUICK_ADD_HELP_EXAMPLE = 'Ship invoice #work ! friday 15:00 ~30m @Clients';

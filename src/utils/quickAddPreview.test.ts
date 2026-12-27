@@ -57,9 +57,11 @@ describe('quickAddChips', () => {
       '! @nope > No list with this name, stays in the title',
     ]);
     expect(chips('Call #ho now')).toEqual(['! #ho > Fits several tags, stays in the title']);
-    expect(chips('Call @Clients @Groceries now')[1]).toBe('! @Groceries > Only one list counts, stays in the title');
-    expect(chips('Call 15:00 16:00 now')[1]).toBe('! 16:00 > Only one time counts, stays in the title');
-    expect(chips('Call 15:00 ~5m ~10m now')[2]).toBe('! ~10m > Only one reminder counts, stays in the title');
+    expect(chips('Call @Clients @Groceries now')).toEqual(['@Clients > List Clients', '! @Groceries > Only one list counts, stays in the title']);
+    expect(chips('Call 15:00 16:00 now')).toEqual(['15:00 > Due today 3:00 PM', '! 16:00 > Only one time counts, stays in the title']);
+    expect(chips('Call 15:00 ~5m ~10m now')).toEqual([
+      '15:00 > Due today 3:00 PM', '~5m > Reminder 5 min before', '! ~10m > Only one reminder counts, stays in the title',
+    ]);
     expect(chips('Call ~30m now')).toEqual(['! ~30m > Needs a time such as 15:00, stays in the title']);
   });
 
@@ -69,11 +71,13 @@ describe('quickAddChips', () => {
   });
 
   it('warns about a reminder whose time is over', () => {
-    expect(chips('Call today 10:10 ~30m')[2]).toBe('! ~30m > Reminder 30 min before (that time has already passed)');
+    expect(chips('Call today 10:10 ~30m')).toEqual([
+      'today > Due today', '10:10 > 10:10 AM', '! ~30m > Reminder 30 min before (that time has already passed)',
+    ]);
   });
 
   it('lists a repeated shortcut once', () => {
-    expect(chips('Call ! ! #work #Work')).toEqual(['! > Important', '#work > Tag work']);
+    expect(chips('Call ! ! #work #Work @Clients @cli')).toEqual(['! > Important', '#work > Tag work', '@Clients > List Clients']);
   });
 
   it('shows nothing for a plain title', () => {

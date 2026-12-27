@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If the app stays open past midnight, due dates, My Day, Planned and their counts now move on to the new day by themselves. Before, they could show the day before until you reloaded the page.
 - The unfinished part of a task's step bar no longer disappears when the task is selected in the light theme.
 - The details of completed tasks are easier to read, and the empty circles in front of steps are easier to see.
+- Naming the same list twice in a new task (`@Clients @Clients`) no longer leaves the second one in the title.
 
 ## [0.2.13] - 2026-12-08
 

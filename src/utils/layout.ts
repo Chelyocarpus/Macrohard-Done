@@ -49,6 +49,7 @@ export function contentInsets(mode: LayoutMode, storedCollapsed: boolean, detail
  */
 export function toastBottom(sheetFooterHeight: number, trayHeight = 0): string {
   if (sheetFooterHeight > 0) return `calc(env(safe-area-inset-bottom, 0px) + ${sheetFooterHeight}px + 0.75rem)`;
+  // The usual 4.5rem, plus the 0.5rem gap (gap-2) between the chips and the bar in FloatingActionButton.tsx
   if (trayHeight > 0) return `calc(max(1rem, env(safe-area-inset-bottom)) + 5rem + ${trayHeight}px)`;
   return 'calc(max(1rem, env(safe-area-inset-bottom)) + 4.5rem)';
 }

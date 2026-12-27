@@ -39,6 +39,7 @@ import { minutesFromClock, nextOccurrenceDay, offsetFromParts, type OffsetUnit }
  * - Only the user's own lists can be named (and the default "Tasks"): the smart views (My Day, Important, Planned) are
  *   filters, not places to store a task.
  * - Two lists named in one title: the first wins, the other stays in the title and is reported as left.
+ *   The same list named twice counts once, like a repeated tag.
  * - The preview while typing (utils/quickAddPreview.ts) is drawn from `tokens`, which this parser fills in as it takes each
  *   word, so what is shown before adding can't drift from what adding does.
  */
@@ -70,7 +71,7 @@ export type QuickAddEffect =
   | { kind: 'unused'; reason: UnusedReason };
 
 export type QuickAddToken = QuickAddEffect & {
-  /** As typed: "#work", "by friday" */
+  /** As typed: "#work", "by friday". A day phrase leaves out a shortcut typed inside it: "in 3 #work days" is "in 3 days". */
   typed: string;
   /** Place of its first word in the text, counted in words */
   index: number;
@@ -95,7 +96,10 @@ export interface ParsedQuickAdd {
   unmatched: string[];
   /** True when anything was taken out of the title */
   recognised: boolean;
-  /** What each shortcut does, in the order typed. A repeated one ("! !", "#work #work") is listed once. */
+  /**
+   * What each shortcut does, in the order typed. A repeated `!`, tag or list ("! !", "#work #work", "@Clients @Clients") is
+   * listed once. An `unused` word stays in the title, so it is listed each time it was typed.
+   */
   tokens: QuickAddToken[];
   /** Only shortcuts were typed, so none of them count and the text itself is the title */
   needsTitle: boolean;
@@ -206,6 +210,10 @@ export function parseQuickAdd(
           }
         } else {
           const found = matchName(targets, name);
+          if (found && found.id === list?.id) { // the same list again adds nothing, like a repeated tag
+            removed++;
+            continue;
+          }
           secondList = !!found && !!list;
           if (found && !list) {
             list = found;
