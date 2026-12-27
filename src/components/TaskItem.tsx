@@ -565,7 +565,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                         e.stopPropagation();
                         handleToggleStep(step.id);
                       }}
-                      className="rounded accent-accent focus:ring-accent h-5 w-5 flex-shrink-0"
+                      className="rounded accent-done focus:ring-accent h-5 w-5 flex-shrink-0"
                     />
                     <span className={cn(
                       'text-sm flex-1 leading-snug',

@@ -32,8 +32,9 @@ import {
 } from '@dnd-kit/sortable';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 
-// Tasks are cards (see TaskItem); this puts an 8px gap between them.
-const FEED_CLASSES = 'space-y-2';
+// Tasks are cards (see TaskItem); this puts an 8px gap between them. A gap, not `space-y-2`: that is a margin, which would
+// also push down the open task's details panel (drawn beside its row, but fixed to the window).
+const FEED_CLASSES = 'flex flex-col gap-2';
 
 // Section titles line up with the edge of the cards, with a little inset
 const SECTION_LABEL_PADDING = 'px-1';

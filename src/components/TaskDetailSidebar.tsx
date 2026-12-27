@@ -57,7 +57,7 @@ interface TaskDetailSidebarProps {
 }
 
 /** One of the four quick actions in the footer: icon over a short label, sharing a rounded bar */
-const QUICK_ACTION_CLASS = 'flex w-full flex-col items-center justify-center gap-1.5 px-1 py-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(pointer:coarse)]:min-h-14';
+const QUICK_ACTION_CLASS = 'flex w-full flex-col items-center justify-center gap-1 px-1 py-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(pointer:coarse)]:min-h-14';
 
 /** The four values that describe how a task repeats. They are shown and saved together. */
 const REPEAT_KEYS = ['repeat', 'repeatDays', 'repeatInterval', 'repeatAnchor'];
@@ -723,8 +723,8 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     'hit-area mt-3 w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all duration-200 flex-shrink-0',
                     'hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2',
                     task.completed
-                      ? 'bg-accent border-accent text-on-accent shadow-md hover:bg-accent-hover'
-                      : 'border-field hover:border-accent hover:bg-accent/10'
+                      ? 'bg-done border-done text-on-accent shadow-md'
+                      : 'border-field hover:border-done hover:bg-done/10'
                   )}
                 >
                   {task.completed && (
@@ -1106,7 +1106,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                 <Tooltip label="Duplicate task" shortcut={shortcutLabel('D')} className="w-full [&>button]:flex-1">
                   <button type="button" onClick={handleDuplicate} aria-label="Duplicate task" className={QUICK_ACTION_CLASS}>
                     <Copy size={18} aria-hidden="true" />
-                    <span className="max-w-full truncate leading-none">Duplicate</span>
+                    <span className="max-w-full truncate">Duplicate</span>
                   </button>
                 </Tooltip>
 
@@ -1119,7 +1119,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     className={cn(QUICK_ACTION_CLASS, task.pinned && 'bg-accent/10 text-accent hover:bg-accent/15 hover:text-accent')}
                   >
                     <Pin size={18} className={task.pinned ? 'fill-current' : ''} aria-hidden="true" />
-                    <span className="max-w-full truncate leading-none">{task.pinned ? 'Unpin' : 'Pin'}</span>
+                    <span className="max-w-full truncate">{task.pinned ? 'Unpin' : 'Pin'}</span>
                   </button>
                 </Tooltip>
 
@@ -1131,14 +1131,14 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     className={cn(QUICK_ACTION_CLASS, task.completed && 'bg-done/10 text-done hover:bg-done/15 hover:text-done')}
                   >
                     {task.completed ? <RotateCcw size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
-                    <span className="max-w-full truncate leading-none">{task.completed ? 'Restore' : 'Complete'}</span>
+                    <span className="max-w-full truncate">{task.completed ? 'Restore' : 'Complete'}</span>
                   </button>
                 </Tooltip>
 
                 <Tooltip label="Move to a different list" className="w-full [&>button]:flex-1">
                   <button type="button" onClick={() => setShowListSelector(true)} aria-label="Move to different list" className={QUICK_ACTION_CLASS}>
                     <List size={18} aria-hidden="true" />
-                    <span className="max-w-full truncate leading-none">Move</span>
+                    <span className="max-w-full truncate">Move</span>
                   </button>
                 </Tooltip>
               </div>
