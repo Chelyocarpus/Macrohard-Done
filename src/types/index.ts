@@ -96,8 +96,8 @@ export type ViewType = 'my-day' | 'important' | 'planned' | 'all' | 'list' | 'ca
 export type ThemePreference = 'system' | 'light' | 'dark';
 
 /**
- * How task cards look (compact is the default). Comfortable is a roomier card; minimal keeps the card but folds
- * the details into one muted line under the title, like Microsoft To Do.
+ * How much a task card shows (compact is the default). Minimal: the title and due date on one line. Compact: all details
+ * on one line under the title. Comfortable: also the note and the next open step. See components/TaskMeta.tsx.
  */
 export type RowDensity = 'compact' | 'comfortable' | 'minimal';
 

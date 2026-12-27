@@ -73,7 +73,7 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 
 Open Settings from the bottom of the sidebar:
 
-- **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and task rows (compact, comfortable, minimal).
+- **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and how much each task row shows (minimal: title and due date; compact: all details on one line when they fit; comfortable: also the note and the next step).
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
 - **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, shows a **Sign in** button that opens the sign-in dialog; the sidebar and the Welcome card open it too). Once you are signed in, your name in the sidebar opens your account: your plan and when it ends, sync status, what syncs, and signing out.

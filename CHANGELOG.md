@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - You can now have as many profiles as you like. In a copy with a monthly plan, this needs the plan; without one, or signed out, you can have 2. If you already have more, you keep them all.
+- The three sizes for task rows (**Settings > Appearance > Task rows**) now each show a different amount:
+  - **Compact** (the default) puts all details on one line under the title when they fit. The list name no longer takes a line of its own, and a note shows as "Note".
+  - **Comfortable** also shows two lines of the note and the next step, which you can tick off right there.
+  - **Minimal** shows only the title and the due date, with the My Day, important and "more" buttons. If you used it before and miss steps, tags or the list name, choose **Compact**.
+- Completed tasks take one line, with just their title and list. Everything else is in the menu: right-click the task, or use the "more" button on touch screens and with the Tab key.
+- On wide screens, tasks no longer stretch across the whole window, so the buttons stay close to the titles.
+- The filters in Search look alike, and one that is set stands out.
 
 ### Fixed
 - Changes you make during a longer time offline now upload by themselves when the connection is back. Before, they could wait until you changed something else or pressed **Sync now**.
@@ -29,7 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tasks due today are in My Day by themselves, but their sun button said "Add to My Day" and did nothing you could see. It now says why the task is there. The same goes for the "more" menu, swiping, the `M` key, the task details and the bar for several selected tasks. Suggestions in My Day no longer lists tasks that are already there.
 - If the app stays open past midnight, due dates, My Day, Planned and their counts now move on to the new day by themselves. Before, they could show the day before until you reloaded the page.
 - The unfinished part of a task's step bar no longer disappears when the task is selected in the light theme.
-- The details of completed tasks are easier to read, and the empty circles in front of steps are easier to see.
+- The empty circles in front of steps are easier to see.
+- The task details now reach the top of the window. Before, a thin strip above them stayed bright on tablets and phones.
+- In the task details, the labels under the buttons (such as "Duplicate") are no longer cut off, also with extra large text, and steps line up with their circles and with the title.
+- With large text on a phone, there is enough room again to see what you type in the add bar: **?** and **Add** move to a second line.
+- Everything you tick off is now green. Before, finished steps and the circle in the task details were blue.
+- The name at the top of the sidebar is now "Done", like everywhere else in the app.
+- The star of an important task is gold in the light theme. Before, it looked brown.
+- The "Completed" heading in lists now looks like the other headings, and its arrow points the right way.
+- In Search, a filter for a tag or list you delete no longer hides all your tasks.
+- **Settings > Account** no longer asks you to sign in when you already are, and no longer says it twice when you are not.
 - Naming the same list twice in a new task (`@Clients @Clients`) no longer leaves the second one in the title.
 
 ## [0.2.13] - 2026-12-08

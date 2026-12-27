@@ -246,7 +246,7 @@ export function Sidebar({
               </Tooltip>
             )}
             <h1 className="text-xl font-bold text-ink">
-              To Do
+              Done
             </h1>
           </div>
           

@@ -85,7 +85,7 @@ export function MyDaySuggestions() {
                     </>
                   ) : (
                     <>
-                      <Star size={12} className="fill-current text-important" aria-hidden="true" />
+                      <Star size={12} className="fill-star text-star-edge" aria-hidden="true" />
                       Important
                     </>
                   )}

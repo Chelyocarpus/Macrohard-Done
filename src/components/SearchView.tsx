@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Search, X, Star, StickyNote, SquareCheck, Tag } from 'lucide-react';
+import { ChevronDown, Search, X, Star, StickyNote, SquareCheck, Tag } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useToday } from '../stores/todayStore.ts';
@@ -35,7 +35,37 @@ const DATE_OPTIONS: { value: DateFilter; label: string }[] = [
   { value: 'none', label: 'No due date' },
 ];
 
-const SELECT_CLASSES = 'h-9 max-w-full rounded-md border border-field bg-canvas px-2 text-sm text-ink';
+/** The look every filter shares; one that is set stands out */
+const filterClasses = (active: boolean) => cn(
+  'h-9 rounded-md border text-sm transition-colors',
+  active ? 'border-accent bg-accent/10 text-ink' : 'border-line bg-canvas text-muted hover:bg-hover hover:text-ink',
+);
+
+/** A filter with several choices: still the browser's own list (best on phones), drawn like the "Important" button */
+function FilterSelect({ id, label, value, active, onChange, children }: {
+  id: string;
+  label: string;
+  value: string;
+  active: boolean;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative min-w-0 max-w-full">
+      <label className="sr-only" htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        // The choices get colours of their own: a see-through background would not carry over to the open list
+        className={cn(filterClasses(active), 'block max-w-full cursor-pointer appearance-none truncate pl-3 pr-8 [&>option]:bg-canvas [&>option]:text-ink')}
+      >
+        {children}
+      </select>
+      <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
+    </div>
+  );
+}
 
 /** Text with the search words marked */
 function Marked({ text, terms }: { text: string; terms: readonly string[] }) {
@@ -95,7 +125,14 @@ export function SearchView() {
   const lists = useTaskStore((state) => state.lists);
   const categories = useTaskStore((state) => state.categories);
   const holdPhases = useCompletionHoldStore((state) => state.phases);
-  const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
+  const [chosen, setFilters] = useState<SearchFilters>(NO_FILTERS);
+  // A list or tag that was deleted meanwhile no longer filters: its box could only show "All tags" while hiding every task.
+  // The choice itself is kept, in case a sync brings the list or tag back.
+  const filters = useMemo<SearchFilters>(() => ({
+    ...chosen,
+    listId: lists.some((list) => list.id === chosen.listId) ? chosen.listId : null,
+    tagId: categories.some((category) => category.id === chosen.tagId) ? chosen.tagId : null,
+  }), [chosen, lists, categories]);
   const today = useToday(); // for the due date filters
   const selectedTaskId = useUiStore((state) => state.selectedTaskId);
   // Clicking a tag in a result's details sets the tag filter here instead of filtering a list
@@ -168,7 +205,7 @@ export function SearchView() {
   }
 
   return (
-    <div className="px-3 py-3 md:px-4 md:py-4">
+    <div className="page-column px-3 py-3 md:px-4 md:py-4">
       <div>
         {/* Search box (not when the sidebar has one) */}
         {!sidebarHasBox && <div className="relative">
@@ -216,56 +253,33 @@ export function SearchView() {
 
         {/* Filters */}
         <div className={cn(sidebarHasBox ? 'mt-1' : 'mt-3', 'flex flex-wrap items-center gap-2')} role="group" aria-label="Filters">
-          <label className="sr-only" htmlFor="search-filter-list">List</label>
-          <select
-            id="search-filter-list"
-            value={filters.listId ?? ''}
-            onChange={(event) => update({ listId: event.target.value || null })}
-            className={SELECT_CLASSES}
-          >
+          <FilterSelect id="search-filter-list" label="List" value={filters.listId ?? ''} active={filters.listId !== null} onChange={(value) => update({ listId: value || null })}>
             <option value="">All lists</option>
             {selectableLists.map((list) => (
               <option key={list.id} value={list.id}>{list.id === 'all' ? 'Tasks' : list.name}</option>
             ))}
-          </select>
+          </FilterSelect>
 
-          <label className="sr-only" htmlFor="search-filter-tag">Tag</label>
-          <select
-            id="search-filter-tag"
-            value={filters.tagId ?? ''}
-            onChange={(event) => update({ tagId: event.target.value || null })}
-            className={SELECT_CLASSES}
-          >
+          <FilterSelect id="search-filter-tag" label="Tag" value={filters.tagId ?? ''} active={filters.tagId !== null} onChange={(value) => update({ tagId: value || null })}>
             <option value="">All tags</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>#{category.name}</option>
             ))}
-          </select>
+          </FilterSelect>
 
-          <label className="sr-only" htmlFor="search-filter-date">Due date</label>
-          <select
-            id="search-filter-date"
-            value={filters.date}
-            onChange={(event) => update({ date: event.target.value as DateFilter })}
-            className={SELECT_CLASSES}
-          >
+          <FilterSelect id="search-filter-date" label="Due date" value={filters.date} active={filters.date !== 'any'} onChange={(value) => update({ date: value as DateFilter })}>
             {DATE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
-          </select>
+          </FilterSelect>
 
           <button
             type="button"
             aria-pressed={filters.importantOnly}
             onClick={() => update({ importantOnly: !filters.importantOnly })}
-            className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors',
-              filters.importantOnly
-                ? 'border-accent bg-accent/10 text-ink'
-                : 'border-line bg-canvas text-muted hover:bg-hover hover:text-ink',
-            )}
+            className={cn(filterClasses(filters.importantOnly), 'inline-flex items-center gap-1.5 px-3')}
           >
-            <Star size={14} className={filters.importantOnly ? 'fill-current text-important' : ''} aria-hidden="true" />
+            <Star size={14} className={filters.importantOnly ? 'fill-star text-star-edge' : ''} aria-hidden="true" />
             Important
           </button>
 
@@ -295,7 +309,7 @@ export function SearchView() {
           <p className="mt-1 text-sm">{filtersOn ? 'Try clearing a filter or using fewer words.' : 'Check the spelling or try fewer words.'}</p>
         </div>
       ) : (
-        <div className="space-y-2" role="list" aria-label="Search results">
+        <div className="flex flex-col gap-2" role="list" aria-label="Search results">
           {hits.map((hit) => (
             <TaskItem
               key={hit.task.id}

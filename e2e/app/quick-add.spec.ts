@@ -197,3 +197,37 @@ for (const [held, size] of [['upright', { width: 360, height: 640 }], ['sideways
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);
   }
 });
+
+for (const width of [390, 320]) test(`with extra large text on a ${width}px phone the field keeps room for the text`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await openApp(page, '#/settings');
+  await page.getByRole('radio', { name: /^Extra large/ }).click();
+  await page.goto('./#/tasks');
+  await addTask(page, 'First task');
+  const add = page.getByRole('main').getByRole('button', { name: 'Add', exact: true });
+  const typed = (await field(page).boundingBox())!;
+  expect(typed.width).toBeGreaterThanOrEqual(140); // 6rem
+  for (const button of [helpButton(page), add]) {
+    const box = (await button.boundingBox())!;
+    expect(box.y, 'under the field').toBeGreaterThanOrEqual(typed.y + typed.height);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  }
+  // The message sits above the whole bar, although that is higher now
+  const bar = field(page).locator('xpath=..');
+  const toast = message(page, 'Added to Tasks');
+  await expect(async () => {
+    const above = (await toast.boundingBox())!;
+    expect(above.y + above.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  }).toPass({ timeout: 3_000 });
+});
+
+test('with standard text the add bar stays one line on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openApp(page, '#/tasks');
+  await page.getByRole('main').getByRole('button', { name: /^Add a task/ }).click();
+  const typed = (await field(page).boundingBox())!;
+  const help = (await helpButton(page).boundingBox())!;
+  expect(help.x).toBeGreaterThanOrEqual(typed.x + typed.width);
+  expect(Math.abs(help.y + help.height / 2 - typed.y - typed.height / 2)).toBeLessThanOrEqual(1);
+});

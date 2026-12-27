@@ -23,7 +23,7 @@ import { DUE_TODAY_NOTE, isDueToday, isInMyDay, myDayLabel } from '../utils/myDa
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { useToday } from '../stores/todayStore.ts';
 import { TaskDetailSidebar } from './TaskDetailSidebar.tsx';
-import { TaskMeta, TaskMinimalMeta, TaskFooter, TaskDescription } from './TaskMeta.tsx';
+import { TaskDescription, TaskDue, TaskListLink, TaskMeta } from './TaskMeta.tsx';
 import { useContextMenuHandler, useContextMenuButtonHandler } from './ui/useContextMenu.ts';
 import { createTaskContextMenu } from './ui/contextMenus.tsx';
 
@@ -280,7 +280,20 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
 
   // The list name only helps where tasks from several lists are mixed (My Day, Planned, ...), not inside a list
   const showListTag = !!taskList && (showListName || (currentView !== 'list' && !taskList.isSystem));
+  // A completed task is one quiet line in every density: title and list. While it is held in place after being ticked it
+  // keeps its full look, so the rows below it do not jump before it moves away.
+  const quiet = completed && !held;
   const minimal = rowDensity === 'minimal';
+  const oneLine = quiet || minimal;
+  const listLink = showListTag && taskList ? <TaskListLink list={taskList} emoji={displayEmoji} className="max-w-[40%] flex-shrink-0" /> : null;
+
+  // The next open step in a comfortable row, ticked from the row itself
+  // Pitfall guarded against: the circle goes away with the last step, and the keyboard focus with it, so the row takes it.
+  const handleTickStep = (stepId: string, viaKeyboard: boolean) => {
+    const last = !steps.some((step) => !step.completed && step.id !== stepId);
+    handleToggleStep(stepId);
+    if (last && viaKeyboard) focusTaskRowSoon(taskId);
+  };
 
   // "due tomorrow" but "due Nov 21, 2026": only the relative words are lower-cased
   const dueText = dueDate ? formatDate(dueDate) : '';
@@ -294,7 +307,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   const handlePinClick = () => (pinnedGlobally ? handleToggleGlobalPin() : handleTogglePin());
   const pinLabel = pinnedGlobally ? 'Unpin from all views' : pinned ? 'Unpin from the top of the list' : 'Pin to the top of the list';
 
-  // The buttons are always shown, so a card looks the same whether or not it is selected or hovered, and nothing
+  // Which buttons a row has depends on its density: minimal rows leave out the pin (it is in the "more" menu), and
+  // completed ones keep only "more" (see there).
+  // The ones a row has are always shown, so a card looks the same whether or not it is selected or hovered, and nothing
   // appears or disappears as you move through the list with the arrow keys. A button that is set (in My Day,
   // important, pinned) is drawn in its colour; one that is off is drawn quiet.
   // Touch screens have no hover, and narrow screens (under 640px) work like them even with a mouse: a sun or pin that
@@ -410,13 +425,17 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
           </button>
           </Tooltip>
 
-          {/* Title */}
+          {/* Title, and beside it what a one-line row shows: the due date (minimal) or the list (completed). In a minimal
+              row that is too narrow for both, such as on a phone, the date goes under the title (.task-line in index.css). */}
+          {/* The space on top puts the first line at the middle of the circle */}
+          <div className={cn('pt-[0.2rem]', oneLine ? 'task-line' : 'min-w-0 flex-1')}>
+          <div className={cn(oneLine && 'task-line-parts', quiet && 'task-line-done')}>
           <div className="task-content min-w-0 flex-1">
             <div
               className={cn(
-                // Minimal cards keep the title to one line (cut with an ellipsis; the full title is in the tooltip and the details panel)
+                // One-line rows cut the title with an ellipsis; all of it is in the tooltip and the details panel
                 'text-sm leading-[1.4] font-normal',
-                minimal ? 'line-clamp-1' : 'line-clamp-2',
+                oneLine ? 'line-clamp-1' : 'line-clamp-2',
                 completed ? 'line-through text-muted' : 'text-ink'
               )}
               style={{
@@ -435,11 +454,15 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 : title}
             </div>
           </div>
+          {quiet ? listLink : minimal && <TaskDue task={task} />}
+          </div>
+          </div>
 
-          {/* Actions on the right: sun (My Day), pin, star, and "more". Always shown; set ones are in colour. */}
+          {/* Actions on the right: sun (My Day), pin, star, and "more"; see above for which rows have which. Set ones are in colour. */}
           {/* The negative top and bottom margins cancel the buttons' extra height, so the note and details start right
               under the title instead of under the taller buttons. */}
           <div className="flex items-center gap-0.5 self-start -my-1.5 -mr-1 [@media(pointer:coarse)]:-my-[11px] [@media(pointer:coarse)]:gap-1">
+            {!quiet && (
             <Tooltip label={sunLabel}>
             <Button
               variant="ghost"
@@ -462,7 +485,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               <Sun size={16} className={inMyDay ? 'fill-current' : ''} />
             </Button>
             </Tooltip>
+            )}
 
+            {!oneLine && (
             <Tooltip label={pinLabel}>
             <Button
               variant="ghost"
@@ -482,7 +507,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               <Pin size={16} className={pinned || pinnedGlobally ? 'fill-current' : ''} />
             </Button>
             </Tooltip>
+            )}
 
+            {!quiet && (
             <Tooltip label={important ? 'Remove importance' : 'Mark as important'}>
             <Button
               variant="ghost"
@@ -493,14 +520,16 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 e.stopPropagation();
                 handleToggleImportant();
               }}
-              className={cn(ACTION_BUTTON, important ? 'text-important' : 'text-muted hover:text-important')}
+              className={cn(ACTION_BUTTON, important ? 'text-star-edge' : 'text-muted hover:text-star-edge')}
             >
-              <Star size={16} className={important ? 'fill-current' : ''} />
+              <Star size={16} className={important ? 'fill-star' : ''} />
             </Button>
             </Tooltip>
+            )}
 
             {/* More - same menu as right-click, so touch screens can reach every task action.
-                Always shown, like the buttons beside it. */}
+                On a completed task the sun, pin and star are gone, and without a touch screen this one is out of sight too, as a
+                right-click opens the same menu. It stays there for screen readers, and shows when Tab reaches it. */}
             <Tooltip label="More actions">
             <Button
               variant="ghost"
@@ -510,7 +539,8 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               onClick={handleMenuButtonClick}
               className={cn(
                 ACTION_BUTTON,
-                'text-muted hover:text-ink'
+                'text-muted hover:text-ink',
+                quiet && '[@media_not_all_and_(any-pointer:coarse)]:[&:not(:focus-visible)]:sr-only'
               )}
             >
               <Ellipsis size={16} />
@@ -523,32 +553,26 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               matters on a phone): the note as a description, the date pills, the steps, and the tags and list. The left
               margin lines it up with the title: the 24px check plus the 12px gap (both in rem, so it follows the text size). */}
           <div className="ml-9 min-w-0">
-            {/* The note, as a description right under the title (minimal rows fold everything into one line below) */}
-            {!minimal && <TaskDescription task={task} density={rowDensity} />}
+            {!oneLine && rowDensity === 'comfortable' && <TaskDescription task={task} />}
 
             {extra}
 
-            {minimal ? (
-              <TaskMinimalMeta
+            {!quiet && rowDensity !== 'minimal' && (
+              <TaskMeta
                 task={task}
+                density={rowDensity}
                 list={taskList}
                 listEmoji={displayEmoji}
                 showList={showListTag}
                 categories={categories}
                 stepsOpen={showSteps}
                 onToggleSteps={() => setShowSteps((open) => !open)}
-              />
-            ) : (
-              <TaskMeta
-                task={task}
-                density={rowDensity}
-                stepsOpen={showSteps}
-                onToggleSteps={() => setShowSteps((open) => !open)}
+                onTickStep={handleTickStep}
               />
             )}
 
             {/* Steps - expandable if they exist */}
-            {steps.length > 0 && showSteps && (
+            {!oneLine && steps.length > 0 && showSteps && (
               <div className="mt-2 w-full min-w-0 overflow-hidden space-y-1">
                 {steps.map((step) => (
                   // The whole line is the label, so tapping the words ticks the step too (a 14px box was hard to hit)
@@ -565,7 +589,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                         e.stopPropagation();
                         handleToggleStep(step.id);
                       }}
-                      className="rounded accent-accent focus:ring-accent h-5 w-5 flex-shrink-0"
+                      className="rounded accent-done focus:ring-accent h-5 w-5 flex-shrink-0"
                     />
                     <span className={cn(
                       'text-sm flex-1 leading-snug',
@@ -579,8 +603,6 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 ))}
               </div>
             )}
-
-            {!minimal && <TaskFooter task={task} list={taskList} listEmoji={displayEmoji} showList={showListTag} categories={categories} density={rowDensity} />}
           </div>
         </div>
       </div>
