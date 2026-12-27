@@ -118,9 +118,9 @@ const THEMES: { value: ThemePreference; label: string; icon: ReactNode; hint: st
 ];
 
 const DENSITIES: { value: RowDensity; label: string; hint: string }[] = [
-  { value: 'compact', label: 'Compact', hint: 'More tasks on screen' },
-  { value: 'comfortable', label: 'Comfortable', hint: 'A little more room around each task' },
-  { value: 'minimal', label: 'Minimal', hint: 'One line of details under each title, like Microsoft To Do' },
+  { value: 'compact', label: 'Compact', hint: 'All details on one line, when they fit' },
+  { value: 'comfortable', label: 'Comfortable', hint: 'Also shows notes and the next step' },
+  { value: 'minimal', label: 'Minimal', hint: 'Only the title and due date, to see more tasks' },
 ];
 
 const TEXT_SIZE_HINTS: Record<string, string> = { standard: 'The usual size', large: '25% bigger', xlarge: '50% bigger' };

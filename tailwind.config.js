@@ -34,6 +34,11 @@ export default {
         'md': '700px',
         'lg': '1100px',
       },
+      maxWidth: {
+        // The column that holds a page's title, its tasks and the add bar, so on a wide screen a row's buttons stay near its title
+        page: '60rem',        // 960px, with the space at its sides
+        'page-inner': '58rem', // 928px: the task cards themselves (without the 16px at each side), for the bar over them
+      },
       spacing: {
         '68': '17rem', // 272px (w-64 + padding)
         '20': '5rem',  // 80px (w-16 + padding)

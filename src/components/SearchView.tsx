@@ -168,7 +168,7 @@ export function SearchView() {
   }
 
   return (
-    <div className="px-3 py-3 md:px-4 md:py-4">
+    <div className="page-column px-3 py-3 md:px-4 md:py-4">
       <div>
         {/* Search box (not when the sidebar has one) */}
         {!sidebarHasBox && <div className="relative">

@@ -261,7 +261,7 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
   };
 
   return (
-    <div className="px-3 py-3 md:px-4 md:py-4 w-full relative">
+    <div className="page-column px-3 py-3 md:px-4 md:py-4 relative">
       {/* My Day: overdue and important tasks that can be added with one click */}
       {currentView === 'my-day' && <MyDaySuggestions />}
 

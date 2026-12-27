@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTaskStore } from './stores/taskStore.ts';
 import { Sidebar } from './components/Sidebar.tsx';
 import { TaskView } from './components/TaskView.tsx';
@@ -209,7 +209,8 @@ function App() {
               'flex-1 flex flex-col min-w-0 relative transition-[margin] duration-200',
               isMobile && phoneShowsLists && 'hidden'
             )}
-            style={{ marginLeft: insets.left, marginRight: insets.right }}
+            // --page-space: the width that is left for the page (.page-column in index.css centres the tasks in it)
+            style={{ marginLeft: insets.left, marginRight: insets.right, '--page-space': `calc(100vw - ${insets.left + insets.right}px)` } as CSSProperties}
           >
             <TaskView onBack={goToLists} />
           </main>

@@ -93,6 +93,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await addSteps(details, ['Clothes']);
     await details.getByRole('checkbox', { name: 'Mark step "Clothes" as done' }).click();
     await details.getByRole('button', { name: 'Done', exact: true }).click();
+
+    // The same step, ticked in the row itself (a completed row no longer shows its steps)
+    await row(page, 'Pack bags').getByRole('button', { name: /steps done/ }).click();
+    const inRow = await row(page, 'Pack bags').getByRole('checkbox', { name: 'Step: Clothes' }).evaluate((element) => getComputedStyle(element).accentColor);
     await row(page, 'Pack bags').getByRole('button', { name: /^Complete task/ }).click();
     await expect(page.getByRole('list', { name: 'Completed tasks' }).getByText('Pack bags', { exact: true })).toBeVisible();
 
@@ -101,11 +105,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(green).not.toBe('rgba(0, 0, 0, 0)');
     await expect.poll(() => backgroundOf(details.getByRole('button', { name: 'Mark as not done' }))).toBe(green);
     await expect.poll(() => backgroundOf(details.getByRole('checkbox', { name: 'Mark step "Clothes" as not done' }))).toBe(green);
-
-    // The same step, ticked in the row itself
-    await row(page, 'Pack bags').getByRole('button', { name: /steps done/ }).click();
-    const inRow = row(page, 'Pack bags').getByRole('checkbox', { name: 'Step: Clothes' });
-    expect(await inRow.evaluate((element) => getComputedStyle(element).accentColor)).toBe(green);
+    expect(inRow).toBe(green);
   });
 }
 

@@ -200,10 +200,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await readable.poll(() => contrastOnPage(openStep, 'backgroundColor')).toBeGreaterThan(1.4);
 
     await panel.getByRole('button', { name: 'Done', exact: true }).click();
+    await readable.poll(() => contrastOnPage(row(page, 'Pack bags').getByRole('button', { name: /steps done/ }), 'color')).toBeGreaterThanOrEqual(4.5);
     await row(page, 'Pack bags').getByRole('button', { name: /^Complete task/ }).click();
     const done = page.getByRole('list', { name: 'Completed tasks' });
     await readable.poll(() => contrastOnPage(done.getByText('Pack bags', { exact: true }), 'color')).toBeGreaterThanOrEqual(4.5);
-    await readable.poll(() => contrastOnPage(done.getByRole('button', { name: /steps done/ }), 'color')).toBeGreaterThanOrEqual(4.5);
   });
 }
 
