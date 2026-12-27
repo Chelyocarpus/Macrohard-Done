@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../support/test.ts';
-import { addTask, details, goTo, message, openApp, openDetails, row, sidebar } from '../support/app.ts';
+import { addTask, createList, details, goTo, message, openApp, openDetails, row, sidebar } from '../support/app.ts';
 
 test('the first run shows the welcome card, and the example task survives a reload', async ({ page }) => {
   await openApp(page);
@@ -239,4 +239,76 @@ test('the keyboard adds, selects, completes and undoes', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Completed tasks' }).getByText('First', { exact: true })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.getByRole('list', { name: 'Tasks', exact: true }).getByText('First', { exact: true })).toBeVisible();
+});
+
+test('every click on a task opens or closes its details, also fast clicks on the title', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Water the plants');
+  const title = row(page, 'Water the plants').getByText('Water the plants', { exact: true });
+  const selectedText = () => page.evaluate(() => window.getSelection()?.toString() ?? '');
+
+  // Two and three clicks in a row are what a browser uses to select a word or a line
+  await title.click({ clickCount: 3 });
+  await expect(details(page)).toBeVisible();
+  expect(await selectedText()).toBe('');
+  await title.dblclick();
+  await expect(details(page)).toBeVisible();
+  await title.click();
+  await expect(details(page)).toBeHidden();
+  expect(await selectedText()).toBe('');
+});
+
+test('a hand that moves a little during the click still opens the task', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Water the plants');
+  const box = (await row(page, 'Water the plants').getByText('Water the plants', { exact: true }).boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 27, y, { steps: 4 }); // under the 8px that start a drag
+  await page.mouse.up();
+  await expect(details(page)).toBeVisible();
+});
+
+test('dragging a task and letting go over it again does not open its details', async ({ page }) => {
+  await openApp(page);
+  await createList(page, 'Garden');
+  await goTo(page, 'Garden'); // only in a list can tasks be dragged
+  await addTask(page, 'Water the plants');
+  const box = (await row(page, 'Water the plants').getByText('Water the plants', { exact: true }).boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, y, { steps: 8 });
+  await expect(page.getByText('Water the plants', { exact: true })).toHaveCount(2); // the row and the copy being dragged
+  await page.mouse.up();
+  await expect(page.getByText('Water the plants', { exact: true })).toHaveCount(1);
+  await expect(details(page)).toBeHidden();
+});
+
+test('text selected elsewhere on the page does not stop a click on a task', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Water the plants');
+  await page.evaluate(() => window.getSelection()?.selectAllChildren(document.querySelector('main h2')!));
+  await row(page, 'Water the plants').getByText('Water the plants', { exact: true }).click();
+  await expect(details(page)).toBeVisible();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
+});
+
+test('clicks between two tasks select nothing, and text in the details can still be selected', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Water the plants');
+  await addTask(page, 'Buy stamps');
+  const panel = await openDetails(page, 'Water the plants');
+  const selectedText = () => page.evaluate(() => window.getSelection()?.toString() ?? '');
+
+  const boxes = [(await row(page, 'Water the plants').boundingBox())!, (await row(page, 'Buy stamps').boundingBox())!].sort((a, b) => a.y - b.y);
+  const gap = (boxes[0].y + boxes[0].height + boxes[1].y) / 2;
+  await page.mouse.click(boxes[0].x + 150, gap, { clickCount: 3 });
+  expect(await selectedText()).toBe('');
+  await page.mouse.click(boxes[1].x + 150, boxes[1].y + boxes[1].height + 60, { clickCount: 3 }); // the empty page below
+  expect(await selectedText()).toBe('');
+
+  await panel.getByRole('heading', { name: 'Task details' }).dblclick();
+  expect((await selectedText()).trim()).not.toBe('');
 });

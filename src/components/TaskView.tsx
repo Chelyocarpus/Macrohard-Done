@@ -2,6 +2,7 @@ import { Sun, Star, Calendar, CreditCard, SquareCheck, Tag, Search, Settings, Li
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ViewHeader } from './ViewHeader.tsx';
 import { isPageView } from '../utils/routes.ts';
+import { cn } from '../utils/cn.ts';
 import { headerSubtitle } from '../utils/headerSubtitle.ts';
 import { filterTasksByTag } from '../utils/tagFilter.ts';
 import { getListDisplayInfo, groupIconOverride } from '../utils/emojiUtils.ts';
@@ -287,7 +288,9 @@ export function TaskView({ onBack }: TaskViewProps) {
         <div
           // `relative` makes this box the containing block for the screen-reader-only elements inside it (they are absolutely
           // positioned). Without it they sit outside the box's clipping and make the whole window scroll a second time.
-          className="relative flex-1 overflow-y-auto w-full"
+          // Around the tasks nothing can be selected: a quick double click between two cards would otherwise select the
+          // nearest text, which is in the open details. (The details allow it again, see TaskDetailSidebar.)
+          className={cn('relative flex-1 overflow-y-auto w-full', currentView !== 'search' && !isPageView(currentView) && 'select-none')}
           // The page itself takes a whisper of the list's colour (rows are see-through, so it shows behind them)
           style={themeVars ? { backgroundColor: 'rgb(var(--c-list) / var(--list-wash))' } : undefined}
           onContextMenu={handleEmptyAreaContextMenu}

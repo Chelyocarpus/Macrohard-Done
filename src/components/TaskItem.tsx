@@ -195,11 +195,14 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   // Clicking or tapping the row opens the task details (the steps have their own toggle button).
   // Ctrl/Cmd+click ticks the task and Shift+click ticks everything from the selected row to this one (see
   // utils/bulkTasks.ts). Once any task is ticked a plain click ticks too, so a touch screen can pick several.
-  // Pitfalls guarded against: clicks on links, buttons and inputs inside the row keep their own
-  // behaviour, and finishing a text selection by dragging across the title must not open the panel.
+  // Pitfalls guarded against: clicks on links, buttons and inputs inside the row keep their own behaviour. Whether
+  // text is selected somewhere must not matter: a quick second click or a hand that moves a little used to select the
+  // title, and the click was then ignored. The row's text can't be selected (`select-none`); the details have it to copy.
+  // A click on text that can't be selected leaves an older selection standing, so the row clears it itself.
   const handleTaskClick = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('a, button, input, textarea, label, select')) return;
     if (swipe.consumeClick()) return; // the tap a browser sends when a swipe ends
+    window.getSelection()?.removeAllRanges();
     if (!isOverlay) {
       if (e.shiftKey) {
         checkRangeTo(taskId);
@@ -214,7 +217,6 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
         return;
       }
     }
-    if (window.getSelection()?.toString()) return;
     // Clicking the row whose details are already open closes them again and lets go of the task (no selection,
     // no focus). The panel saves what was typed when it closes, so nothing is lost.
     if (!isOverlay && useUiStore.getState().openTask?.id === taskId) {
@@ -349,7 +351,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
           // (red), today (accent) and important (star).
           // The card keeps an opaque background; hover and selected tints are laid over it as a gradient, so the page's
           // faint list colour never shows through and the copy shown while dragging needs no extra background.
-          'task-item group relative cursor-pointer transition-[background-color,border-color,box-shadow] px-4 py-2 rounded-xl border border-line bg-canvas shadow-sm [@media(pointer:coarse)]:touch-pan-y',
+          'task-item group relative cursor-pointer select-none transition-[background-color,border-color,box-shadow] px-4 py-2 rounded-xl border border-line bg-canvas shadow-sm [@media(pointer:coarse)]:touch-pan-y',
           'hover:bg-[image:linear-gradient(var(--row-hover),var(--row-hover))] hover:shadow-md',
           // Selected: a border in the list's colour plus a stronger tint than hover, so the two never look alike.
           // Only for a mouse or keyboard: they use the selection (arrow keys, shortcuts). On a touch screen a tap
