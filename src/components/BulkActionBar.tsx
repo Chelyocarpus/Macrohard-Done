@@ -3,6 +3,7 @@ import { addDays, nextMonday, startOfDay } from 'date-fns';
 import { CircleCheck, Circle, Star, Sun, Calendar, Tag, FolderInput, Trash2, X, Check } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { useContextMenu } from './ui/useContextMenu.ts';
 import type { ContextMenuItem } from './ui/ContextMenu.tsx';
 import { bulkMyDayLabel, isInMyDay } from '../utils/myDay.ts';
@@ -46,6 +47,7 @@ function BarButton({ label, onClick, icon, text, pressed, menu, destructive }: B
  * actions, so there is one Undo message per action, the same as for the keyboard.
  */
 export function BulkActionBar() {
+  useToday(); // draws from today's date, so draw again on a new day
   const checkedIds = useUiStore((state) => state.checkedTaskIds);
   const tasks = useTaskStore((state) => state.tasks);
   const categories = useTaskStore((state) => state.categories);

@@ -6,6 +6,7 @@ import { isSidebarCollapsed, type LayoutMode } from '../utils/layout.ts';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { HOVER_TINT_CLASS, hoverTintStyle, selectionStyle } from '../utils/accentTheme.ts';
 import { SidebarSearch } from './SidebarSearch.tsx';
 import { TagGlyph, SIDEBAR_ICON_SIZE } from './SidebarGlyphs.tsx';
@@ -87,6 +88,7 @@ export function Sidebar({
   const [showAllCategories, setShowAllCategories] = useState(false);
 
   // Selected: only what is used here. `tasks and listGroups` is listed too because the getters below read it; without it a change would not re-render.
+  useToday(); // draws from today's date, so draw again on a new day
   const { lists, currentView, currentListId, currentCategoryId, sidebarCollapsed: storedCollapsed, categories, darkMode, setView: setViewInStore, toggleSidebar, getTaskCountForList, getTaskCountForCategory, getGroupedLists, moveListToGroup, moveListToPosition } = useTaskStore(useShallow((state) => ({ lists: state.lists, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, sidebarCollapsed: state.sidebarCollapsed, categories: state.categories, darkMode: state.darkMode, setView: state.setView, toggleSidebar: state.toggleSidebar, getTaskCountForList: state.getTaskCountForList, getTaskCountForCategory: state.getTaskCountForCategory, getGroupedLists: state.getGroupedLists, moveListToGroup: state.moveListToGroup, moveListToPosition: state.moveListToPosition, tasks: state.tasks, listGroups: state.listGroups })));
 
   const setView: typeof setViewInStore = (...args) => {

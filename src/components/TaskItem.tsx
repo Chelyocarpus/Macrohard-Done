@@ -21,6 +21,7 @@ import { formatDate } from '../utils/dateUtils.ts';
 import { dueTimeLabel } from '../utils/taskMeta.ts';
 import { DUE_TODAY_NOTE, isDueToday, isInMyDay, myDayLabel } from '../utils/myDay.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { TaskDetailSidebar } from './TaskDetailSidebar.tsx';
 import { TaskMeta, TaskMinimalMeta, TaskFooter, TaskDescription } from './TaskMeta.tsx';
 import { useContextMenuHandler, useContextMenuButtonHandler } from './ui/useContextMenu.ts';
@@ -44,6 +45,7 @@ interface TaskItemProps {
 
 function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIsDragging = false, isOverlay = false, activeTaskId = null, tabbable = false, highlight, extra, showListName = false }: TaskItemProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
+  useToday(); // draws from today's date, so draw again on a new day
   // Select only what this item needs (actions are stable; lists/groups change rarely) so
   // unrelated store updates, such as editing another task, don't re-render every item.
   const {

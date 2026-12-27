@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { cn } from '../../utils/cn.ts';
 import { ContextMenuContext } from './ContextMenuContext.ts';
 import { useEscapeKey } from '../../hooks/useEscapeKey.ts';
+import { useTodayStore } from '../../stores/todayStore.ts';
 
 // Context Menu Types
 export interface ContextMenuItem {
@@ -47,6 +48,12 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
 
   // Escape closes the menu first: as the newest layer it is asked before a panel or dialog behind it
   useEscapeKey(isVisible, hide);
+
+  // A menu is built when it opens. One left open past midnight would offer yesterday's "Today", so it closes.
+  useEffect(() => useTodayStore.subscribe(() => {
+    setIsVisible(false);
+    setMenuData(null);
+  }), []);
 
   // Handle clicks outside the menu
   useEffect(() => {

@@ -30,6 +30,7 @@ import { useToastStore } from '../stores/toastStore.ts';
 import { dueMoment, effectiveReminder, remindBeforeLabel } from '../utils/reminderTime.ts';
 import { dueTimeLabel } from '../utils/taskMeta.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { shortcutLabel } from '../utils/platform.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { StepList } from './StepList.tsx';
@@ -73,6 +74,7 @@ function normalizeForSave(values: Record<string, unknown>): Record<string, unkno
 
 export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode, initialListId, initialCategoryId, initialMyDay, initialImportant, initialDueDate, panelRequest }: TaskDetailSidebarProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
+  useToday(); // draws from today's date, so draw again on a new day
   // Wide screens show an existing task's details as a permanent pane beside the list; everything else
   // (other screen sizes, and the New Task form) opens them over the page: a side panel, or on a phone a bottom sheet
   const layout = useLayoutMode();

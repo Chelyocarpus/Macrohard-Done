@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../support/test.ts';
-import { addTask, details, goTo, message, openApp, openDetails, row } from '../support/app.ts';
+import { addTask, details, goTo, message, openApp, openDetails, row, sidebar } from '../support/app.ts';
 
 test('the first run shows the welcome card, and the example task survives a reload', async ({ page }) => {
   await openApp(page);
@@ -111,6 +111,38 @@ test('a task due today is in My Day by itself, and its sun says so instead of of
 
   const panel = await openDetails(page, 'Pay rent');
   await expect(panel.getByRole('button', { name: /^My Day/ })).toContainText('Due today');
+});
+
+test('a page left open past midnight shows the new day, and saves nothing for it', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-27T23:58:00+01:00') });
+  await openApp(page, '#/tasks');
+  await addTask(page, 'First today');
+  await addTask(page, 'Second tomorrow');
+  await page.clock.runFor(2000);
+  const saved = () => page.evaluate(() => localStorage.getItem('todo-clone-data'));
+  const before = await saved();
+  expect(before).toContain('Second');
+  const myDay = sidebar(page).getByRole('button', { name: 'My Day, 1 open' });
+  await expect(myDay).toBeVisible();
+  await expect(row(page, 'First')).toContainText('Due Today');
+
+  // A menu opened before midnight was made for the day before
+  await row(page, 'First').getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByText('In My Day: due today', { exact: true })).toBeVisible();
+  await page.clock.runFor('02:05');
+
+  await expect(page.getByText('In My Day: due today', { exact: true })).toBeHidden();
+  await expect(row(page, 'First')).toContainText('Overdue');
+  await expect(row(page, 'First').getByRole('button', { name: 'Add to My Day' })).toHaveCount(1);
+  await expect(row(page, 'Second')).toContainText('Due Today');
+  await expect(row(page, 'Second').getByRole('button', { name: 'In My Day: due today' })).toHaveCount(1);
+  await goTo(page, 'My Day');
+  await expect(row(page, 'Second')).toBeVisible();
+  await expect(row(page, 'First')).toBeHidden();
+  await expect(myDay).toBeVisible();
+  await page.clock.runFor(5000);
+  const tasksOf = (text: string | null) => JSON.parse(text ?? '{}').tasks;
+  expect(tasksOf(await saved())).toEqual(tasksOf(before));
 });
 
 /** What is really seen: the element's colour over the first solid colour behind it, with every see-through layer applied */
