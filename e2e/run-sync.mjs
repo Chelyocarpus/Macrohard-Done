@@ -1,4 +1,5 @@
 // Runs the sign-in, sync and plan tests against a real Supabase on this computer: npm run test:e2e:sync
+// It also runs Supabase's own security check on the database those tests use.
 //   --keep       leave Supabase running afterwards, so the next run starts in seconds
 //   --no-build   use the apps built by the last run
 //   anything else goes to Playwright, for example: npm run test:e2e:sync -- -g "GitHub"
@@ -66,6 +67,33 @@ function resetDatabase() {
   runSqlFile('supabase/schema.sql');
 }
 
+/** Warnings of the database check that are known and allowed, as "<rule> <schema>.<name>", each with its issue */
+const KNOWN_WARNINGS = new Set([
+  'function_search_path_mutable public.user_snapshots_bump_version', // #129
+]);
+
+/**
+ * Supabase's own security check on the test database, for example for a table without access rules. It can't tell whether a
+ * rule lets the right people in: the sync and plan tests do that.
+ * A check that fails, stops halfway or answers in another form does not count as passed.
+ */
+function databaseIsSafe(setup) {
+  const result = supabase('issues --type security --severity warning --output-format json');
+  let found;
+  try {
+    const { issues, checks } = JSON.parse(result.stdout);
+    if (result.status !== 0 || !checks.some((check) => check.type === 'security' && check.status === 'complete')) throw new Error('incomplete');
+    found = issues.flatMap(({ id, affected }) => affected.map(({ resource, detail }) => ({ key: `${id} ${resource.schema}.${resource.name}`, detail })));
+  } catch {
+    console.error(`The database check (${setup}) did not finish:\n${String(result.stderr || result.error || result.stdout).slice(0, 1000)}`);
+    return false;
+  }
+  const unknown = found.filter(({ key }) => !KNOWN_WARNINGS.has(key));
+  for (const { key, detail } of unknown) console.error(`Database check (${setup}): ${detail}\n  ${key}`);
+  if (unknown.length === 0) console.log(`Database check (${setup}): no new warnings`);
+  return unknown.length === 0;
+}
+
 /** Builds one variant of the app. Every VITE_ value is set, also the empty ones, so a developer's .env.local never gets in. */
 function buildApp({ dist }, stack) {
   const own = dist === 'own-server';
@@ -104,7 +132,8 @@ function runTests(project, stack) {
  * - Something else on a port: every server uses its port strictly and the run stops, instead of testing another app.
  * - Interrupted or failed anywhere: the servers are closed, and Supabase is stopped, in `finally`. It is stopped only when this run
  *   started it. A run that was killed leaves it running; the next run uses it and empties it first.
- * - A failure hidden by a later success: the run passes only when all groups of tests pass, and all always run.
+ * - A failure hidden by a later success: the run passes only when both database checks and all groups of tests pass, and all
+ *   always run.
  */
 async function main() {
   let stack = stackStatus();
@@ -129,6 +158,7 @@ async function main() {
     servers.push(await startFakeGitHub({ port: GITHUB_PORT, callback: `${API}/auth/v1/callback` }));
 
     resetDatabase();
+    const safe = databaseIsSafe('schema.sql');
     const syncPassed = await runTests('sync', stack);
     // The plan rules change what the whole table allows, so they are added only now, in the order the README gives
     runSqlFile('supabase/optional/hosted-plan.sql');
@@ -137,8 +167,9 @@ async function main() {
     // Last, because from here on every new account has a plan
     runSqlFile('supabase/optional/free-first-month.sql');
     runSqlFile('supabase/optional/free-first-month.sql');
+    const safeWithPlans = databaseIsSafe('with the plan files');
     const freeMonthPassed = await runTests('free-month', stack);
-    passed = syncPassed && planPassed && freeMonthPassed;
+    passed = safe && safeWithPlans && syncPassed && planPassed && freeMonthPassed;
   } finally {
     await Promise.allSettled(servers.map((server) => server.close()));
     if (startedHere && !has('--keep')) supabase('stop --no-backup', { stdio: 'ignore' });

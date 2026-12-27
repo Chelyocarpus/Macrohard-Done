@@ -335,7 +335,7 @@ npx playwright install chromium
 
 `npm run test:e2e` covers the app without a server: adding and completing tasks, lists, profiles, search, backups, add links, two windows, offline use and the phone layout.
 
-`npm run test:e2e:sync` covers sign-in, sync and the plan check. It needs [Docker](https://www.docker.com/) running, and downloads about 2.5 GB of Supabase images the first time. It starts Supabase Auth, Postgres and the REST service on your computer, sets the database up with the files in `supabase/`, and stops them afterwards. Only github.com is replaced, by `e2e/support/fakeGitHub.mjs`.
+`npm run test:e2e:sync` covers sign-in, sync and the plan check. It needs [Docker](https://www.docker.com/) running, and downloads about 2.5 GB of Supabase images the first time. It starts Supabase Auth, Postgres and the REST service on your computer, sets the database up with the files in `supabase/`, and stops them afterwards. It also runs Supabase's own security check on that database, and fails on any warning that is not on the list of known ones in `e2e/run-sync.mjs`. Only github.com is replaced, by `e2e/support/fakeGitHub.mjs`.
 
 - Add `-- --keep` to leave Supabase running, so the next run starts sooner. Stop it with `npx supabase@3.8.0 stop --no-backup --workdir e2e/stack`.
 - Neither run uses your `.env.local`, and the test browser cannot reach any address outside your computer.
