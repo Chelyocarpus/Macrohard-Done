@@ -56,6 +56,56 @@ test('compact rows put every detail on one line, with the list beside the tags',
   await expect(button(page, 'Plant bulbs', /^Mark step/)).toHaveCount(0);
 });
 
+test('compact details wrap in a narrow row, and none is lost', async ({ page }) => {
+  await openApp(page);
+  await addFullTask(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const task = row(page, 'Plant bulbs');
+  const details = [button(page, 'Plant bulbs', /steps done/), button(page, 'Plant bulbs', /#outside/), button(page, 'Plant bulbs', 'Open list: Garden')];
+  // Again until the page has settled into the small window
+  await expect(async () => {
+    const due = await box(task.getByText('Due Today', { exact: true }));
+    expect((await box(details[2])).y).toBeGreaterThan(due.y + due.height - 1);
+    const card = await box(task);
+    for (const detail of details) {
+      const place = await box(detail);
+      expect(place.x).toBeGreaterThanOrEqual(card.x);
+      expect(place.right).toBeLessThanOrEqual(card.right);
+    }
+  }).toPass({ timeout: 5_000 });
+});
+
+test('the note and the tags: a word and two tags in compact rows, two lines and three tags in comfortable ones', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await sidebar(page).getByRole('button', { name: 'Manage tags' }).click();
+  for (const tag of ['one', 'two', 'three', 'four', 'five']) {
+    await page.getByRole('button', { name: 'New tag', exact: true }).click();
+    await page.getByPlaceholder('Enter tag name').fill(tag);
+    await page.getByRole('button', { name: 'Create tag', exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await addTask(page, 'Plant bulbs #one #two #three #four #five');
+  const panel = await openDetails(page, 'Plant bulbs');
+  const text = 'Tulips go by the fence and crocuses under the tree. '.repeat(8).trim();
+  await panel.getByRole('textbox', { name: /^Add a detailed description/ }).fill(text);
+  await panel.getByRole('button', { name: 'Done', exact: true }).click();
+
+  const task = row(page, 'Plant bulbs');
+  const note = task.getByText(/Tulips go by the fence/);
+  await expect(task.getByText('Note', { exact: true })).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await expect(task.getByRole('button', { name: /^Show only tasks tagged/ })).toHaveCount(2);
+  await expect(task.getByText('+3')).toBeVisible();
+
+  await chooseSize(page, 'Comfortable');
+  await page.goto('./#/tasks');
+  await expect(task.getByText('Note', { exact: true })).toHaveCount(0);
+  const lines = await note.evaluate((element) => element.clientHeight / parseFloat(getComputedStyle(element).lineHeight));
+  expect(Math.round(lines)).toBe(2);
+  await expect(task.getByRole('button', { name: /^Show only tasks tagged/ })).toHaveCount(3);
+  await expect(task.getByText('+2')).toBeVisible();
+});
+
 test('minimal rows show the title and due date on one line, with the My Day button but no other details', async ({ page }) => {
   await openApp(page);
   await addFullTask(page);

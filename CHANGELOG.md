@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The unfinished part of a task's step bar no longer disappears when the task is selected in the light theme.
 - The empty circles in front of steps are easier to see.
 - The task details now reach the top of the window. Before, a thin strip above them stayed bright on tablets and phones.
-- In the task details, the labels under the buttons (such as "Duplicate") are no longer cut off at the bottom, and steps line up with their circles and with the title.
+- In the task details, the labels under the buttons (such as "Duplicate") are no longer cut off, also with extra large text, and steps line up with their circles and with the title.
 - Everything you tick off is now green. Before, finished steps and the circle in the task details were blue.
 - The name at the top of the sidebar is now "Done", like everywhere else in the app.
 - The star of an important task is gold in the light theme. Before, it looked brown.

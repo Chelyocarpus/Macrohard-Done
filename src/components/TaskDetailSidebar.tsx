@@ -57,7 +57,7 @@ interface TaskDetailSidebarProps {
 }
 
 /** One of the four quick actions in the footer: icon over a short label, sharing a rounded bar */
-const QUICK_ACTION_CLASS = 'flex w-full flex-col items-center justify-center gap-1 px-1 py-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(pointer:coarse)]:min-h-14';
+const QUICK_ACTION_CLASS = 'flex w-full flex-col items-center justify-center gap-1 px-px py-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(pointer:coarse)]:min-h-14';
 
 /** The four values that describe how a task repeats. They are shown and saved together. */
 const REPEAT_KEYS = ['repeat', 'repeatDays', 'repeatInterval', 'repeatAnchor'];
@@ -1101,8 +1101,10 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
           {/* Edit mode: one row of quick actions, then Remove on the left and Done on the right (changes are saved as you make them) */}
           {mode === 'edit' && task && (
             <div className="space-y-3">
-              {/* The four quick actions share one rounded bar instead of four boxes */}
-              <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl border border-line bg-canvas">
+              {/* The four quick actions share one rounded bar instead of four boxes. Equally wide, unless a label needs more
+                  (large text on a phone): then "Pin" and "Move" give it some of their room. If even
+                  that is not enough (a wide font on a very small phone), the bar scrolls, so that no button is out of reach */}
+              <div className="grid grid-cols-[repeat(4,minmax(max-content,1fr))] divide-x divide-line overflow-x-auto overflow-y-hidden rounded-xl border border-line bg-canvas">
                 <Tooltip label="Duplicate task" shortcut={shortcutLabel('D')} className="w-full [&>button]:flex-1">
                   <button type="button" onClick={handleDuplicate} aria-label="Duplicate task" className={QUICK_ACTION_CLASS}>
                     <Copy size={18} aria-hidden="true" />

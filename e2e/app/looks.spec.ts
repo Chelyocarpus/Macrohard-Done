@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../support/test.ts';
-import { addTask, openApp, row, sidebar } from '../support/app.ts';
+import { addTask, createList, goTo, openApp, row, sidebar } from '../support/app.ts';
 
 // Things only a drawn page can show: where parts sit, whether text is cut off, which colour is used.
 
@@ -31,6 +31,14 @@ const textBox = (target: Locator) => target.evaluate((element) => {
   const { left, top, height } = range.getBoundingClientRect();
   return { left, middle: top + height / 2 };
 });
+
+/** The labels under the four buttons of a task's details: none is cut off, at the side or at the bottom */
+async function expectWholeLabels(details: Locator, labels = ['Duplicate', 'Pin', 'Complete', 'Move']): Promise<void> {
+  for (const label of labels) {
+    const cut = await details.getByText(label, { exact: true }).evaluate((element) => Math.max(element.scrollHeight - element.clientHeight, element.scrollWidth - element.clientWidth));
+    expect(cut, `${label}: pixels cut off`).toBeLessThanOrEqual(0);
+  }
+}
 
 const backgroundOf = (target: Locator) => target.evaluate((element) => getComputedStyle(element).backgroundColor);
 
@@ -76,11 +84,39 @@ for (const [name, width, height] of [['wide', 1280, 800], ['tablet', 900, 800], 
       const circle = (await details.getByRole('checkbox', { name: 'Mark step "Clothes" as done' }).boundingBox())!;
       expect(Math.abs(circle.y + circle.height / 2 - step.middle)).toBeLessThanOrEqual(1);
 
-      for (const label of ['Duplicate', 'Pin', 'Complete', 'Move']) {
-        const cut = await details.getByText(label, { exact: true }).evaluate((element) => element.scrollHeight - element.clientHeight);
-        expect(cut, `${label}: pixels cut off`).toBeLessThanOrEqual(0);
-      }
+      await expectWholeLabels(details);
     });
+  });
+}
+
+for (const width of [390, 360, 320]) {
+  test(`the buttons show their whole label with extra large text on a ${width}px phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openApp(page, '#/settings');
+    await page.getByRole('radio', { name: /^Extra large/ }).click();
+    await page.goto('./#/tasks');
+    await addTask(page, 'Pack bags');
+    const details = await open(page, 'Pack bags');
+    // Nor is "Move" out of reach: the four fit in their bar, or (a wide font, 320px) the bar scrolls. Which of the two it is
+    // depends on the fonts of the computer that runs this.
+    const bar = details.getByRole('button', { name: 'Duplicate task' }).locator('xpath=ancestor::div[contains(@class, "grid")][1]');
+    const reachable = () => bar.evaluate((element) => {
+      const scrollable = getComputedStyle(element).overflowX === 'auto'; // "hidden" can be scrolled by a script, but not by a person
+      if (scrollable) element.scrollLeft = element.scrollWidth;
+      const whole = element.lastElementChild!.getBoundingClientRect().right <= element.getBoundingClientRect().right + 0.5;
+      element.scrollLeft = 0;
+      return whole;
+    });
+    await expectWholeLabels(details);
+    expect(await reachable()).toBe(true);
+    // The longest labels there can be at once
+    await details.getByRole('button', { name: 'Pin to list' }).click();
+    await expectWholeLabels(details, ['Duplicate', 'Unpin', 'Complete', 'Move']);
+    expect(await reachable()).toBe(true);
+    // The widest font there is likely to be: still whole, and still reachable
+    await bar.evaluate((element) => { element.style.fontFamily = 'Verdana, "DejaVu Sans", sans-serif'; });
+    await expectWholeLabels(details, ['Duplicate', 'Unpin', 'Complete', 'Move']);
+    expect(await reachable()).toBe(true);
   });
 }
 
@@ -156,11 +192,19 @@ test('"Completed" looks like the other headings and opens and closes its tasks',
   expect(await look(toggle)).toEqual(await look(page.getByRole('heading', { level: 3, name: 'Pinned 1' })));
 
   const done = page.getByRole('list', { name: 'Completed tasks' });
+  // The arrow is drawn pointing down; turned a quarter to the left it points right
+  const arrow = () => toggle.locator('svg').evaluate((element) => {
+    const { transform } = getComputedStyle(element);
+    const { a, b } = new DOMMatrix(transform === 'none' ? '' : transform);
+    return Math.round(Math.atan2(b, a) * 180 / Math.PI);
+  });
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(done).toBeVisible();
+  await expect.poll(arrow).toBe(0);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(done).toHaveCount(0);
+  await expect.poll(arrow).toBe(-90);
 });
 
 test('the filters in Search look alike, unset and set', async ({ page }) => {
@@ -211,6 +255,26 @@ test('a tag that is deleted while Search filters by it stops filtering', async (
   await expect(tag).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
   await expect(page.getByText('Search all your tasks')).toBeVisible();
+});
+
+test('a list that is deleted while Search filters by it stops filtering', async ({ page }) => {
+  await openApp(page);
+  await addTask(page, 'Elsewhere today');
+  await createList(page, 'Garden');
+  await goTo(page, 'Garden');
+  await addTask(page, 'Plant bulbs');
+
+  await page.goto('./#/search');
+  const list = page.getByRole('combobox', { name: 'List', exact: true });
+  await list.selectOption('Garden');
+  await page.getByRole('combobox', { name: 'Due date' }).selectOption('Today');
+  await expect(page.getByText('No tasks match these filters')).toBeVisible();
+
+  await sidebar(page).getByText('Garden', { exact: true }).click({ button: 'right' });
+  await page.getByRole('button', { name: 'Remove list' }).click();
+  await expect(list).toHaveValue('');
+  // The other filter still counts
+  await expect(row(page, 'Elsewhere')).toBeVisible();
 });
 
 test('Settings > Account says once how to sync', async ({ page }) => {
