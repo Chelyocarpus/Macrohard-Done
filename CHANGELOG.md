@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.14] - 2026-12-27
 
 ### Added
+- While you type a new task, the add bar now shows what each shortcut will do: `~30m` says "Reminder 30 min before", `@Clients` says "List Clients". A tag or list that doesn't exist is pointed out before you add the task. The Quick Add window shows the same.
+- A **?** button next to the add bar and in the Quick Add window lists everything you can type. The keyboard shortcuts window has the same list, now with times and reminders.
 - Your account now shows an overview: your plan and when it ends, what syncs, and when you created the account. A new account sees it once right after signing in. You find it again under your name in the sidebar, and **Settings > Account** shows the plan too.
 - A new **Plans** page, for copies with a monthly plan. It shows what is free, what a plan adds and costs, and which one you have now. Open it with **See all plans** in your account, in **Settings > Account** or in the sign-in window.
 - If you run a hosted copy with a monthly plan: new accounts can now start with a free month. Run `supabase/optional/free-first-month.sql` to turn this on. It also shows how to give an account a plan that never ends. If you ran the plan files before, run both again: accounts made from then on see "Free month" instead of "Sync plan". Set `VITE_SYNC_PLAN_PRICE` to show your price on the Plans page (see the README).
@@ -28,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If the app stays open past midnight, due dates, My Day, Planned and their counts now move on to the new day by themselves. Before, they could show the day before until you reloaded the page.
 - The unfinished part of a task's step bar no longer disappears when the task is selected in the light theme.
 - The details of completed tasks are easier to read, and the empty circles in front of steps are easier to see.
+- Naming the same list twice in a new task (`@Clients @Clients`) no longer leaves the second one in the title.
 
 ## [0.2.13] - 2026-12-08
 

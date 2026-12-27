@@ -3,6 +3,9 @@ import { Plus, X } from 'lucide-react';
 import { cn } from '../utils/cn.ts';
 import { QUICK_ADD_EVENT } from '../hooks/useKeyboardShortcuts.ts';
 import { useModalOpen } from '../hooks/useModalOpen.ts';
+import { useQuickAddHelp } from '../hooks/useQuickAddHelp.ts';
+import { useUiStore } from '../stores/uiStore.ts';
+import { QuickAddHelpButton, QuickAddPreview } from './QuickAddPreview.tsx';
 
 interface FloatingActionButtonProps {
   onQuickAdd: () => void;
@@ -25,6 +28,29 @@ export function FloatingActionButton({
   const modalOpen = useModalOpen();
   const inputRef = useRef<HTMLInputElement>(null);
   const fabContainerRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
+
+  // While a side panel (task details, list or group editor) is open the bar is hidden: the panel has its
+  // own buttons, and the bar would only sit on top of the dimmed page. Hidden with CSS rather than
+  // unmounted, so a half-typed task is still there when the panel closes.
+  const hideBar = isAnySidebarOpening || modalOpen;
+
+  const help = useQuickAddHelp(isQuickAddMode, { hidden: hideBar });
+
+  // Tells the messages how much room the chips and the help take, so a message about the last task does not cover
+  // the chips of the next one. A hidden bar (a panel is open) measures 0.
+  useEffect(() => {
+    const tray = trayRef.current;
+    if (!isQuickAddMode || !tray) return;
+    const report = () => useUiStore.getState().setAddBarTrayHeight(tray.offsetHeight);
+    report();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
+    observer?.observe(tray);
+    return () => {
+      observer?.disconnect();
+      useUiStore.getState().setAddBarTrayHeight(0);
+    };
+  }, [isQuickAddMode]);
 
   // The "N" shortcut: open the bar and put the cursor in it (or just focus it when already open)
   useEffect(() => {
@@ -60,7 +86,8 @@ export function FloatingActionButton({
 
   // Handle keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
+    // With the help open, Escape closes only the help (useQuickAddHelp)
+    if (e.key === 'Escape' && !help.open) {
       setIsQuickAddMode(false);
       setQuickAddText('');
     }
@@ -92,18 +119,13 @@ export function FloatingActionButton({
     }
   };
 
-  // While a side panel (task details, list or group editor) is open the bar is hidden: the panel has its
-  // own buttons, and the bar would only sit on top of the dimmed page. Hidden with CSS rather than
-  // unmounted, so a half-typed task is still there when the panel closes.
-  const hideBar = isAnySidebarOpening || modalOpen;
-
   return (
     <div
       ref={fabContainerRef}
       className={cn(
         // The strip itself lets taps through (on a phone it is as wide as the screen but only the button is solid)
         "absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 right-4 z-50 pointer-events-none",
-        hideBar ? "hidden" : "flex", // Spans the full available width when shown
+        hideBar ? "hidden" : "flex flex-col gap-2", // Spans the full available width when shown (toastBottom in utils/layout.ts counts on this gap)
         className
       )}
       onKeyDown={handleKeyDown}
@@ -118,6 +140,19 @@ export function FloatingActionButton({
         >
           <Plus size={26} strokeWidth={2.5} aria-hidden="true" />
         </button>
+      )}
+
+      {/* While typing: the help (after a press on "?") and what each shortcut will do. No height while there is neither. */}
+      {isQuickAddMode && (
+        // A click in it puts the cursor back in the field, like a click on the bar
+        <div ref={trayRef} onClick={() => inputRef.current?.focus()}>
+          <QuickAddPreview
+            text={quickAddText}
+            helpOpen={help.open}
+            helpId={help.id}
+            className="pointer-events-auto max-h-[min(24rem,45dvh)] rounded-xl border border-line bg-canvas p-3 shadow-lg"
+          />
+        </div>
       )}
 
       {/* A plain surface bar: it reads as an input field, with the one accent colour only on the plus, the
@@ -161,10 +196,11 @@ export function FloatingActionButton({
               onChange={(e) => setQuickAddText(e.target.value)}
               onKeyDown={handleQuickAddKeyDown}
               placeholder='e.g. "Call Mom tomorrow #home !"'
-              aria-description="Add #tag, @list, ! for important, or a day such as friday at the end"
+              aria-description="Add #tag, @list, ! for important, a time such as 15:00, ~30m for a reminder, or a day such as friday at the end"
               aria-label="New task name"
               className="flex-1 min-w-0 bg-transparent text-base text-ink placeholder:text-muted border-none outline-none"
             />
+            <QuickAddHelpButton open={help.open} controls={help.id} onToggle={help.toggle} />
             <button
               type="button"
               onClick={(e) => {
