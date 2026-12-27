@@ -75,8 +75,8 @@ const ANON_KEY = process.env.E2E_SUPABASE_ANON_KEY ?? '';
 
 export interface Rest {
   userId: string;
-  get: (path: string, extraHeaders?: Record<string, string>) => Promise<unknown>;
-  send: (method: 'POST' | 'PATCH' | 'DELETE', path: string, data?: object, extraHeaders?: Record<string, string>) => Promise<{ status: number; body: unknown }>;
+  get: (path: string) => Promise<unknown>;
+  send: (method: 'POST' | 'PATCH' | 'DELETE', path: string, data?: object) => Promise<{ status: number; body: unknown }>;
 }
 
 /** Signs in with plain requests and returns a way to call the tables as that account */
@@ -87,9 +87,9 @@ export async function restAs(request: APIRequestContext, email: string): Promise
   const headers = { apikey: ANON_KEY, Authorization: `Bearer ${token}`, Prefer: 'return=representation' };
   return {
     userId: user.id,
-    get: async (path, extraHeaders) => (await request.get(`${SERVER}/rest/v1/${path}`, { headers: { ...headers, ...extraHeaders } })).json(),
-    send: async (method, path, data, extraHeaders) => {
-      const response = await request.fetch(`${SERVER}/rest/v1/${path}`, { method, headers: { ...headers, ...extraHeaders }, data });
+    get: async (path) => (await request.get(`${SERVER}/rest/v1/${path}`, { headers })).json(),
+    send: async (method, path, data) => {
+      const response = await request.fetch(`${SERVER}/rest/v1/${path}`, { method, headers, data });
       const body = await response.text();
       return { status: response.status(), body: body ? (JSON.parse(body) as unknown) : null };
     },

@@ -86,11 +86,15 @@ test('an account whose plan ended can delete its own saved data, but not read or
   expect(await api.get('user_snapshots?select=payload')).toEqual([]);
   expect((await api.send('PATCH', `user_snapshots?user_id=eq.${api.userId}`, { profile_name: 'Changed' })).body).toEqual([]);
   expect(savedVersion(email)).toBe('1');
-  // Only a real delete request may see the row: not one that merely claims to be, and none that is undone afterwards
-  expect(await api.get('user_snapshots?select=payload', { 'X-HTTP-Method-Override': 'DELETE' })).toEqual([]);
-  const deleted = await api.send('DELETE', `user_snapshots?user_id=eq.${api.userId}`, undefined, { Prefer: 'return=representation, tx=rollback' });
-  expect(deleted.body).toHaveLength(1);
+  // A delete that fails on purpose must not show the data in its error either: the ordinary delete does not see the row at all
+  for (const columns of ['*', 'payload', 'payload::int', 'profile_name::date']) {
+    expect(await api.send('DELETE', `user_snapshots?user_id=eq.${api.userId}&select=${columns}`)).toEqual({ status: 200, body: [] });
+  }
+  expect(savedVersion(email)).toBe('1');
+
+  expect((await api.send('POST', 'rpc/delete_own_snapshots')).body).toBe(1);
   expect(savedVersion(email)).toBe('');
+  expect((await api.send('POST', 'rpc/delete_own_snapshots')).body, 'a second time there is nothing left').toBe(0);
 });
 
 test('running schema.sql again keeps the plan rules', async ({ page, request }) => {
@@ -115,9 +119,13 @@ test('someone else\'s saved data cannot be deleted, with or without a plan', asy
   expect(made.ok()).toBe(true);
   const asBen = await restAs(request, ben);
   const adaId = sql(`select id from auth.users where email = '${ada}'`);
-  expect((await asBen.send('DELETE', `user_snapshots?user_id=eq.${adaId}`)).body).toEqual([]);
-  setPlan(ben, '1 month');
-  expect((await asBen.send('DELETE', `user_snapshots?user_id=eq.${adaId}`)).body).toEqual([]);
+  for (const plan of ['-1 minute', '1 month']) {
+    setPlan(ben, plan);
+    expect((await asBen.send('DELETE', `user_snapshots?user_id=eq.${adaId}`)).body).toEqual([]);
+    expect((await asBen.send('POST', 'rpc/delete_own_snapshots')).body).toBe(0);
+  }
+  const signedOut = await request.post(`${process.env.E2E_SUPABASE_URL}/rest/v1/rpc/delete_own_snapshots`, { headers: { apikey: process.env.E2E_SUPABASE_ANON_KEY ?? '' } });
+  expect(signedOut.status()).toBe(401);
   expect(savedVersion(ada)).toBe('1');
 });
 

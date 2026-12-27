@@ -10,7 +10,8 @@
 -- A payment provider's webhook can write the same table later; nothing in the app needs to change.
 --
 -- What a missing or ended plan means: the account cannot read, save or change snapshots, so nothing syncs. Nothing is
--- deleted, and the person can still delete their own rows. The data comes back when a plan is added again.
+-- deleted, and the person can still delete all their saved data with `delete_own_snapshots()` below. The data comes back when a
+-- plan is added again.
 -- The app only asks `has_sync_plan()` (to show "Syncing needs a monthly plan" instead of a sync error); it can never write a plan.
 
 create table if not exists public.sync_plans (
@@ -39,17 +40,15 @@ $$;
 revoke all on function public.has_sync_plan() from public, anon;
 grant execute on function public.has_sync_plan() to authenticated;
 
--- The same own-rows rules as schema.sql, plus "and has a plan". Delete stays plan-free.
--- Postgres only deletes rows the read rule lets the caller see, so the read rule also lets a DELETE request find the caller's
--- own rows. The REST service sets `request.method` itself for every request; a caller can't choose it. The answer to a delete
--- request can hold the rows it removed, with their data. They are gone from the server then, so this is a last copy, not a way to
--- sync: reading without deleting, saving and changing still need a plan.
+-- The same own-rows rules as schema.sql, plus "and has a plan". The delete rule has no plan in it, but Postgres only deletes rows
+-- the read rule lets the caller see, so without a plan an ordinary delete removes nothing: `delete_own_snapshots()` does it.
+-- Do not loosen the read rule for delete requests: one that fails can show the data in its error text and leave the row in place.
 drop policy if exists "read own snapshot"   on public.user_snapshots;
 drop policy if exists "insert own snapshot" on public.user_snapshots;
 drop policy if exists "update own snapshot" on public.user_snapshots;
 
 create policy "read own snapshot" on public.user_snapshots
-  for select using (auth.uid() = user_id and (public.has_sync_plan() or current_setting('request.method', true) = 'DELETE'));
+  for select using (auth.uid() = user_id and public.has_sync_plan());
 
 create policy "insert own snapshot" on public.user_snapshots
   for insert with check (auth.uid() = user_id and version = 1 and public.has_sync_plan());
@@ -58,10 +57,31 @@ create policy "update own snapshot" on public.user_snapshots
   for update using (auth.uid() = user_id and public.has_sync_plan())
   with check (auth.uid() = user_id and public.has_sync_plan());
 
+-- Deletes everything the caller has saved here, with or without a plan, and answers only how many rows that were.
+--
+-- Robustness / pitfalls guarded against (it runs with the owner's rights, past the row rules):
+-- - Another account's rows: it takes no arguments and only ever uses the caller's own id. Signed-out callers may not run it, and
+--   without an id it matches nothing.
+-- - Reading without a plan: the answer is a number, and no value of a row is ever converted or returned.
+-- - A look-alike table or function: `search_path` is empty and every name is written out in full.
+-- - Called twice, or the answer lost: the second call finds nothing and answers 0.
+create or replace function public.delete_own_snapshots() returns integer
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  removed integer;
+begin
+  delete from public.user_snapshots where user_id = auth.uid();
+  get diagnostics removed = row_count;
+  return removed;
+end $$;
+revoke all on function public.delete_own_snapshots() from public, anon;
+grant execute on function public.delete_own_snapshots() to authenticated;
+
 -- Running supabase/schema.sql again leaves these three policies alone while `sync_plans` exists, so an upgrade keeps the gate.
 -- To go back to free sync for everyone, run this, then supabase/schema.sql (it recreates the plain policies):
 --   drop policy "read own snapshot" on public.user_snapshots;
 --   drop policy "insert own snapshot" on public.user_snapshots;
 --   drop policy "update own snapshot" on public.user_snapshots;
 --   drop function public.has_sync_plan();
+--   drop function public.delete_own_snapshots();
 --   drop table public.sync_plans;

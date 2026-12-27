@@ -60,7 +60,7 @@ const runSqlFile = (path) => runSql(readFileSync(new URL(`../${path}`, import.me
 function resetDatabase() {
   runSql(`set client_min_messages = warning;
     drop table if exists public.user_snapshots, public.sync_plans cascade;
-    drop function if exists public.has_sync_plan(), public.user_snapshots_bump_version() cascade;
+    drop function if exists public.has_sync_plan(), public.delete_own_snapshots(), public.user_snapshots_bump_version() cascade;
     delete from auth.users;`, 'emptying the test database');
   runSqlFile('supabase/schema.sql');
   runSqlFile('supabase/schema.sql');

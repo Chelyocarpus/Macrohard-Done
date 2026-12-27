@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If you cancel signing in with GitHub, you come back to the page you were on.
 - **Sign in** always opens the sign-in form, also after you created an account and signed out.
 - When a monthly sync plan ends while you are signed in, the app now says so, instead of "Last upload not confirmed".
-- If you run a hosted copy with a monthly plan: people without a plan can now delete their saved data from the server. Run `supabase/optional/hosted-plan.sql` again to get this.
+- If you run a hosted copy with a monthly plan: people without a plan can now have their saved data deleted from the server. The app has no button for it yet; the README describes the request. Run `supabase/optional/hosted-plan.sql` again to get this.
 
 ## [0.2.13] - 2026-12-08
 

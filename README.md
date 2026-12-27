@@ -214,7 +214,7 @@ To switch to another server, sign out and press **Use a different server** under
 
 A hosted copy can ask for a monthly plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
 
-1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Such an account can still delete its own rows with a `DELETE` request to the REST service; the app has no button for that. If you ran this file with version 0.2.13 or older, run it again: before that, the delete removed nothing.
+1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Such an account can still delete everything it saved: a signed-in `POST` to `/rest/v1/rpc/delete_own_snapshots` does that and answers with the number of deleted rows. The app has no button for it yet. A device that still holds the tasks uploads them again once the plan is renewed. If you ran an earlier copy of this file, run it again to add this.
 2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
 3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
 
