@@ -40,12 +40,16 @@ revoke all on function public.has_sync_plan() from public, anon;
 grant execute on function public.has_sync_plan() to authenticated;
 
 -- The same own-rows rules as schema.sql, plus "and has a plan". Delete stays plan-free.
+-- Postgres only deletes rows the read rule lets the caller see, so the read rule also lets a DELETE request find the caller's
+-- own rows. The REST service sets `request.method` itself for every request; a caller can't choose it. The answer to a delete
+-- request can hold the rows it removed, with their data. They are gone from the server then, so this is a last copy, not a way to
+-- sync: reading without deleting, saving and changing still need a plan.
 drop policy if exists "read own snapshot"   on public.user_snapshots;
 drop policy if exists "insert own snapshot" on public.user_snapshots;
 drop policy if exists "update own snapshot" on public.user_snapshots;
 
 create policy "read own snapshot" on public.user_snapshots
-  for select using (auth.uid() = user_id and public.has_sync_plan());
+  for select using (auth.uid() = user_id and (public.has_sync_plan() or current_setting('request.method', true) = 'DELETE'));
 
 create policy "insert own snapshot" on public.user_snapshots
   for insert with check (auth.uid() = user_id and version = 1 and public.has_sync_plan());

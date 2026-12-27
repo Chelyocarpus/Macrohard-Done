@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.14] - 2026-12-27
+
+### Fixed
+- Right after signing in, your account says "Syncing…" until your tasks have really been saved. Before, it could say "Up to date" too early.
+- If you cancel signing in with GitHub, you come back to the page you were on.
+- **Sign in** always opens the sign-in form, also after you created an account and signed out.
+- When a monthly sync plan ends while you are signed in, the app now says so, instead of "Last upload not confirmed".
+- If you run a hosted copy with a monthly plan: people without a plan can now delete their saved data from the server. Run `supabase/optional/hosted-plan.sql` again to get this.
+
 ## [0.2.13] - 2026-12-08
 
 ### Added

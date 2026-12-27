@@ -33,14 +33,19 @@ export interface RemoteSnapshot {
   updatedAt: string;
 }
 
-export type PushResult = { ok: true; version: number } | { ok: false; reason: 'conflict' };
+export type PushResult =
+  | { ok: true; version: number }
+  | { ok: false; reason: 'conflict' }
+  /** The cloud answered that it will not take this upload, so it is certain that nothing was saved */
+  | { ok: false; reason: 'refused'; message: string };
 
 export interface RemoteStore {
   /** The cloud copy, or null when there is none yet. Throws when the cloud can't be reached. */
   fetch(): Promise<RemoteSnapshot | null>;
   /**
    * Saves `payload` only if the cloud is still at `baseVersion` (null = there must be no copy yet).
-   * Returns a conflict when it isn't. Throws when the outcome is unknown (timeout, lost connection).
+   * Returns a conflict when it isn't, and 'refused' when the cloud does not allow it (no rights, no plan).
+   * Throws when the outcome is unknown (timeout, lost connection).
    */
   push(payload: string, baseVersion: number | null): Promise<PushResult>;
 }
@@ -137,6 +142,9 @@ export interface SyncEngine {
  * - Lost acknowledgement: if a push throws, it may still have committed. The sent payload is remembered (in memory)
  *   and, when the next fetch shows version base+1 with exactly that payload, it is recognised as our own save
  *   instead of a conflict. A push is never repeated blindly.
+ * - A refused upload (the cloud answered "not allowed") is certain, so it is an 'error', never 'unknown': the caller can say
+ *   why and stop, instead of retrying something that can't succeed. Only the remote decides what is certain; anything it
+ *   throws still counts as unknown.
  * - A bad cloud copy (unreadable, newer format) is parsed and validated BEFORE anything local is replaced; the local
  *   apply reports failed/unknown and the sync state only advances on a confirmed 'ok'.
  * - Size: payloads over MAX_SNAPSHOT_CHARS characters or MAX_SNAPSHOT_BYTES bytes are refused before any request is
@@ -233,7 +241,11 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
       return { kind: 'unknown', message: `Could not confirm the upload (${describe(error)}). It will be checked on the next sync.` };
     }
     inflight = null;
-    if (!result.ok) return { kind: 'conflict', cloudUpdatedAt: '' };
+    if (!result.ok) {
+      return result.reason === 'refused'
+        ? { kind: 'error', message: `The cloud refused the upload (${result.message}).` }
+        : { kind: 'conflict', cloudUpdatedAt: '' };
+    }
     remember({ userId, baseVersion: result.version, syncedFingerprint: fingerprint(payload), lastSyncedAt: now() });
     return { kind: 'pushed' };
   };
@@ -337,7 +349,8 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
           }
           if (cancelled) return SIGNED_OUT;
           if (choice === 'cloud') {
-            return remote ? pull(remote, true) : { kind: 'error', message: 'There is no cloud copy to use.' };
+            // Not "there is none": the server also hides a copy it does not let this account read (its plan ended)
+            return remote ? pull(remote, true) : { kind: 'error', message: 'The account copy can\'t be read right now. Nothing was changed.' };
           }
           // This device wins: overwrite, but only the version we just read
           return push(remote ? remote.version : null);

@@ -158,11 +158,7 @@ test.describe('a copy of the app with no server built in', () => {
   });
 });
 
-// Known problems. Each test says what should happen and is expected to fail until its issue is fixed; Playwright then reports
-// that it passes, and the `test.fail` line has to go.
-
 test('"Sign in" opens the sign-in form after an account was made on this page', async ({ page }) => {
-  test.fail(true, 'https://github.com/Chelyocarpus/Macrohard-Done/issues/116');
   const email = newEmail('form');
   await openApp(page);
   await signUp(page, email);
@@ -170,11 +166,10 @@ test('"Sign in" opens the sign-in form after an account was made on this page', 
   await (await openAccount(page, email)).getByRole('button', { name: 'Sign out', exact: true }).click();
   await accountEntry(page, 'Sign in').click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toHaveText('Sign in', { timeout: 2_000 });
+  await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toHaveText('Sign in');
 });
 
 test('"Up to date" waits for the first upload', async ({ page }) => {
-  test.fail(true, 'https://github.com/Chelyocarpus/Macrohard-Done/issues/117');
   const email = newEmail('early');
   await page.route('**/rest/v1/user_snapshots**', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 3_000));
@@ -183,6 +178,8 @@ test('"Up to date" waits for the first upload', async ({ page }) => {
   await openApp(page);
   await signUp(page, email);
   await expect(accountEntry(page, email)).toBeVisible();
+  await expect(accountEntry(page, email)).toContainText('Syncing');
   expect(savedData(email)).toBe('');
-  await expect(accountEntry(page, email)).not.toContainText('Up to date', { timeout: 1_000 });
+  await expectSynced(page, email);
+  expect(savedData(email)).not.toBe('');
 });

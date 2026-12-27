@@ -1,7 +1,7 @@
 import { readText } from '../support/files.ts';
 import { test, expect } from '../support/test.ts';
 import { addTask, openApp, row } from '../support/app.ts';
-import { accountEntry, authorize, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
+import { PASSWORD, accountEntry, authorize, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
 import { savedData, savedVersion, setPlan, sql } from '../support/db.ts';
 
 const NO_PLAN = 'Syncing needs a monthly plan.';
@@ -46,13 +46,13 @@ test('when the plan ends while you are signed in, nothing more is saved until it
 
   setPlan(email, '-1 minute');
   await addTask(page, 'After the plan ended');
-  await expect(accountEntry(page, email)).toContainText(/Last upload not confirmed|Sync plan needed/); // the first until #113 is fixed
+  await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   await expect(row(page, 'After the plan ended')).toBeVisible();
   expect(savedVersion(email)).toBe('1');
   expect(savedData(email)).not.toContain('After the plan ended');
 
   setPlan(email, '1 month');
-  await (await openAccount(page, email)).getByRole('button', { name: /^(Sync now|Check again)$/ }).click();
+  await (await openAccount(page, email)).getByRole('button', { name: 'Check again' }).click();
   await expect.poll(() => savedData(email)).toContain('After the plan ended');
   expect(savedVersion(email)).toBe('2');
 });
@@ -71,8 +71,7 @@ test('the server refuses people without a plan, whatever their app does', async 
   expect(await api.get('rpc/has_sync_plan')).toBe(false);
 });
 
-test('an account whose plan ended can still delete its own saved data', async ({ page, request }) => {
-  test.fail(true, 'https://github.com/Chelyocarpus/Macrohard-Done/issues/114');
+test('an account whose plan ended can delete its own saved data, but not read or change it', async ({ page, request }) => {
   const email = newEmail('delete-own');
   await openApp(page, '#/tasks');
   await signUp(page, email);
@@ -83,7 +82,14 @@ test('an account whose plan ended can still delete its own saved data', async ({
 
   setPlan(email, '-1 minute');
   const api = await restAs(request, email);
-  await api.send('DELETE', `user_snapshots?user_id=eq.${api.userId}`);
+  sql(readText('supabase/schema.sql')); // an upgrade must not take this away
+  expect(await api.get('user_snapshots?select=payload')).toEqual([]);
+  expect((await api.send('PATCH', `user_snapshots?user_id=eq.${api.userId}`, { profile_name: 'Changed' })).body).toEqual([]);
+  expect(savedVersion(email)).toBe('1');
+  // Only a real delete request may see the row: not one that merely claims to be, and none that is undone afterwards
+  expect(await api.get('user_snapshots?select=payload', { 'X-HTTP-Method-Override': 'DELETE' })).toEqual([]);
+  const deleted = await api.send('DELETE', `user_snapshots?user_id=eq.${api.userId}`, undefined, { Prefer: 'return=representation, tx=rollback' });
+  expect(deleted.body).toHaveLength(1);
   expect(savedVersion(email)).toBe('');
 });
 
@@ -97,8 +103,25 @@ test('running schema.sql again keeps the plan rules', async ({ page, request }) 
   expect((await api.send('POST', 'user_snapshots', { user_id: api.userId, payload: '{}', version: 1 })).status).toBe(403);
 });
 
+test('someone else\'s saved data cannot be deleted, with or without a plan', async ({ page, request }) => {
+  const [ada, ben] = [newEmail('ada-plan'), newEmail('ben-plan')];
+  await openApp(page, '#/tasks');
+  await signUp(page, ada);
+  await expect(accountEntry(page, ada)).toContainText('Sync plan needed');
+  setPlan(ada, '1 month');
+  await (await openAccount(page, ada)).getByRole('button', { name: 'Check again' }).click();
+  await expect.poll(() => savedVersion(ada)).toBe('1');
+  const made = await request.post(`${process.env.E2E_SUPABASE_URL}/auth/v1/signup`, { headers: { apikey: process.env.E2E_SUPABASE_ANON_KEY ?? '' }, data: { email: ben, password: PASSWORD } });
+  expect(made.ok()).toBe(true);
+  const asBen = await restAs(request, ben);
+  const adaId = sql(`select id from auth.users where email = '${ada}'`);
+  expect((await asBen.send('DELETE', `user_snapshots?user_id=eq.${adaId}`)).body).toEqual([]);
+  setPlan(ben, '1 month');
+  expect((await asBen.send('DELETE', `user_snapshots?user_id=eq.${adaId}`)).body).toEqual([]);
+  expect(savedVersion(ada)).toBe('1');
+});
+
 test('a save refused because the plan ended shows the plan message', async ({ page }) => {
-  test.fail(true, 'https://github.com/Chelyocarpus/Macrohard-Done/issues/113');
   const email = newEmail('plan-message');
   await openApp(page, '#/tasks');
   await signUp(page, email);
@@ -110,6 +133,6 @@ test('a save refused because the plan ended shows the plan message', async ({ pa
 
   setPlan(email, '-1 minute');
   await addTask(page, 'Refused');
-  await expect(accountEntry(page, email)).not.toContainText(/Up to date|Syncing/);
-  await expect(accountEntry(page, email)).toContainText('Sync plan needed', { timeout: 1_000 });
+  await expect(accountEntry(page, email)).toContainText('Sync plan needed');
+  await expect(await openAccount(page, email)).toContainText(NO_PLAN);
 });

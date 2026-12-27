@@ -28,6 +28,8 @@ class FakeCloud implements RemoteStore {
   fetchError: Error | null = null;
   /** 'before': the request is lost, nothing saved. 'after': saved, but the answer is lost. */
   failNextPush: 'before' | 'after' | null = null;
+  /** While set, the cloud answers every upload with "not allowed" and this reason */
+  refusal: string | null = null;
   pushes = 0;
   fetches = 0;
   /** While set, a fetch waits for it (to test what happens while a request is in the air) */
@@ -45,6 +47,7 @@ class FakeCloud implements RemoteStore {
     this.pushes += 1;
     this.beforePush?.();
     if (this.failNextPush === 'before') { this.failNextPush = null; throw new Error('network down'); }
+    if (this.refusal) return { ok: false, reason: 'refused', message: this.refusal };
     const current = this.row?.version ?? null;
     if (current !== base) return { ok: false, reason: 'conflict' };
     this.row = { payload, version: (base ?? 0) + 1, updatedAt: '2026-02-02T00:00:00Z' };
@@ -197,6 +200,20 @@ describe('failures', () => {
     expect(cloud.row.version).toBe(2);
   });
 
+  it('upload refused by the cloud: a certain error that says why, and the change goes up once it is allowed again', async () => {
+    const { cloud, device, engine } = setup(['a', 'b'], { meta: synced() });
+    cloud.row = { payload: backupOf(['a']), version: 1, updatedAt: 'x' };
+    cloud.refusal = 'new row violates row-level security policy';
+    expect(await engine.sync()).toEqual({ kind: 'error', message: 'The cloud refused the upload (new row violates row-level security policy).' });
+    expect(cloud.pushes).toBe(1);
+    expect(cloud.row.version).toBe(1);
+    expect(device.meta?.baseVersion).toBe(1);
+    expect(engine.isDirty()).toBe(true);
+    cloud.refusal = null;
+    expect(await engine.sync()).toEqual({ kind: 'pushed' });
+    expect(cloud.row.version).toBe(2);
+  });
+
   it('upload saved but the answer was lost: recognised as our own save, not a conflict, not repeated', async () => {
     const { cloud, device, engine } = setup(['a', 'b'], { meta: synced() });
     cloud.row = { payload: backupOf(['a']), version: 1, updatedAt: 'x' };
@@ -264,6 +281,17 @@ describe('failures', () => {
 });
 
 describe('resolving a conflict', () => {
+  it('choosing the account copy when the server hides it (the plan ended meanwhile): nothing changes, and it is not called missing', async () => {
+    const { cloud, device, engine } = setup(['mine']);
+    cloud.otherDeviceSaves(['theirs']);
+    expect((await engine.sync()).kind).toBe('conflict');
+    cloud.row = null;
+    expect(await engine.resolve('cloud')).toEqual({ kind: 'error', message: 'The account copy can\'t be read right now. Nothing was changed.' });
+    expect(device.titles).toEqual(['mine']);
+    expect(device.applied).toEqual([]);
+    expect(cloud.pushes).toBe(0);
+  });
+
   function conflicted() {
     const ctx = setup(['mine']);
     ctx.cloud.otherDeviceSaves(['theirs']);

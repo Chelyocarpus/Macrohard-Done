@@ -6,6 +6,8 @@ import { parseGitHubFlag } from './authFlow.ts';
 const TABLE = 'user_snapshots';
 /** Give up on a request after this long; the result is then "unknown", never "failed" */
 const REQUEST_TIMEOUT_MS = 20_000;
+/** Postgres: "insufficient privilege", also what row-level security answers to a write it does not allow */
+const NOT_ALLOWED = '42501';
 
 // The server built into this copy of the app wins; otherwise the one entered on this device (see serverConfig.ts).
 // Read once at load: changing the server reloads the page, so the client below never sees two servers.
@@ -92,6 +94,8 @@ export interface ProfileLabel {
  *   "Personal". The profile is fixed when this object is made (the page reloads to change profile).
  * - Lost acknowledgement / timeout: the call throws (it does NOT report "conflict" or "ok"), so the engine treats
  *   the outcome as unknown and checks on the next sync instead of retrying blindly.
+ * - Not allowed (error 42501: row-level security, for example an account whose plan ended): the database answered and undid the
+ *   statement, so this is reported as 'refused', not thrown. No other error is treated as certain.
  * - Verifying the effect: an update is only a success when the database returns the row with the new version.
  */
 export function createSupabaseRemote(client: SupabaseClient, userId: string, profileId: string, getLabel: () => ProfileLabel): RemoteStore {
@@ -114,6 +118,7 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string, pro
         const { error } = await withTimeout(client.from(TABLE).insert({ user_id: userId, profile_id: profileId, payload, version: 1, ...labelColumns() }));
         if (!error) return { ok: true, version: 1 };
         if (error.code === '23505') return { ok: false, reason: 'conflict' };
+        if (error.code === NOT_ALLOWED) return { ok: false, reason: 'refused', message: error.message };
         throw new Error(error.message);
       }
       const { data, error } = await withTimeout(
@@ -125,6 +130,7 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string, pro
           .eq('version', baseVersion)
           .select('version'),
       );
+      if (error?.code === NOT_ALLOWED) return { ok: false, reason: 'refused', message: error.message };
       if (error) throw new Error(error.message);
       if (!data || data.length === 0) return { ok: false, reason: 'conflict' };
       const saved = Number((data[0] as { version: unknown }).version);

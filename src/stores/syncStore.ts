@@ -9,7 +9,7 @@ import { checkPlan, isPlanRefusal, type PlanDeps, type PlanStatus } from '../syn
 import { createStartGate } from '../sync/startGate.ts';
 import { isLocalEmpty } from '../sync/localState.ts';
 import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isPlanRequired, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
-import { describeAccount, readAuthReturn, type AccountIdentity } from '../sync/authFlow.ts';
+import { describeAccount, readAuthReturn, returnAddress, type AccountIdentity } from '../sync/authFlow.ts';
 import { createGitHubStarter, settleAuthReturn } from '../sync/githubSignIn.ts';
 import { createSignOutRunner, shouldExplainSignOut, type SignOutScope } from '../sync/signOut.ts';
 import { clearReturnPlace, saveReturnPlace, takeReturnPlace } from '../sync/returnPlace.ts';
@@ -281,7 +281,9 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     });
     failures = 0;
     signOutRunner.forgetOwn(); // a new session: a sign-out that ends it later is not the person's earlier one
-    set({ phase: 'idle', email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
+    // 'syncing', not 'idle': the screens show 'idle' as "Up to date", which is only true once the first sync has finished.
+    // `runSync` below always ends it (a sync never throws, and every request has a time limit)
+    set({ phase: 'syncing', email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
     // The account's profile names first, so this profile has the account's name before its data row is made
     // (the name is read when the row is written, not now)
     await reconcileProfiles();
@@ -369,8 +371,9 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       // Back from GitHub: open the page the person was on. Applied before the first screen is drawn (this runs before the app
       // renders), so the router reads it like any shared link. Taken (and so forgotten) on every start, used only for a return.
       const place = takeReturnPlace(tabStorage(), Date.now());
-      if (arrival.kind !== 'none' && place && window.location.hash === '') {
-        try { window.history.replaceState(window.history.state, '', window.location.href + place); } catch { /* the app opens where it normally would */ }
+      const address = returnAddress(window.location.href, arrival.kind, place);
+      if (address) {
+        try { window.history.replaceState(window.history.state, '', address); } catch { /* the app opens where it normally would */ }
       }
       // Back from GitHub restores this page from memory with its old state: end any wait so the dialog is usable
       window.addEventListener('pageshow', (event) => {

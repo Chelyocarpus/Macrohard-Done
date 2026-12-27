@@ -13,6 +13,9 @@ const fake = vi.hoisted(() => {
     session: null as null | { user: { id: string; email: string; app_metadata: object; identities: unknown[] } },
     getSessionThrows: false,
     listener: null as null | ((event: string, session: unknown) => void),
+    pushes: 0,
+    push: null as null | (() => Promise<unknown>),
+    list: null as null | (() => Promise<unknown[]>),
   };
   return state;
 });
@@ -24,8 +27,8 @@ vi.mock('../sync/supabaseRemote.ts', () => ({
   syncServerSource: 'build',
   syncServerUrl: 'https://example.supabase.co',
   canChooseSyncServer: false,
-  createSupabaseRemote: () => ({ pull: async () => null, push: async () => ({ ok: true, version: 1 }) }),
-  createCloudProfiles: () => ({ list: async () => [], updateLabel: async () => {}, remove: async () => {} }),
+  createSupabaseRemote: () => ({ fetch: async () => null, push: () => { fake.pushes += 1; return fake.push!(); } }),
+  createCloudProfiles: () => ({ list: () => fake.list!(), updateLabel: async () => {}, remove: async () => {} }),
   getSupabase: async () => ({
     rpc: () => { fake.rpcCalls += 1; return fake.rpc!(); },
     from: () => { fake.fromCalls += 1; throw new Error('no table access expected'); },
@@ -61,6 +64,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fake.rpcCalls = 0; fake.fromCalls = 0; fake.session = null; fake.getSessionThrows = false; fake.listener = null;
   fake.rpc = answer({ data: true, error: null });
+  fake.pushes = 0; fake.push = async () => ({ ok: true, version: 1 }); fake.list = async () => [];
   vi.stubGlobal('localStorage', memory());
   vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('document', { addEventListener() {}, getElementById: () => null, visibilityState: 'visible' });
@@ -120,6 +124,44 @@ describe('sync plan in the store', () => {
     expect(store.getState().phase).toBe('needs-plan');
     expect(store.getState().message).toMatch(/Could not check right now/);
     expect(store.getState().authBusy).toBe(false);
+  });
+
+  it('an upload refused because the plan ended: the plan message, and no more tries', async () => {
+    fake.push = async () => ({ ok: false, reason: 'refused', message: 'new row violates row-level security policy for table "user_snapshots"' });
+    const { store, signIn } = await boot();
+    await signIn();
+    expect(store.getState().phase).toBe('needs-plan');
+    expect(store.getState().identity).not.toBeNull();
+    expect(fake.pushes).toBe(1);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fake.pushes).toBe(1);
+  });
+
+  it('an upload whose answer was lost is not called a missing plan: it is unconfirmed, and checked again', async () => {
+    fake.push = async () => { throw new Error('The request timed out.'); };
+    const { store, signIn } = await boot();
+    await signIn();
+    expect(store.getState().phase).toBe('unknown');
+    fake.push = async () => ({ ok: true, version: 1 });
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(fake.pushes).toBe(2);
+    expect(store.getState().phase).toBe('idle');
+  });
+
+  it('is "syncing" from the sign-in until the first sync has finished, never "up to date" before', async () => {
+    let release: (rows: unknown[]) => void = () => {};
+    fake.list = () => new Promise((resolve) => { release = resolve; });
+    const { store, signIn } = await boot();
+    const phases: string[] = [];
+    store.subscribe((state) => { phases.push(state.phase); });
+    await signIn();
+    expect(store.getState().phase).toBe('syncing');
+    expect(fake.pushes).toBe(0);
+    release([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().phase).toBe('idle');
+    expect(store.getState().lastSyncedAt).not.toBeNull();
+    expect(phases.slice(0, phases.indexOf('idle')).every((phase) => phase === 'syncing')).toBe(true);
   });
 
   it('signing out while the lookup is still waiting leaves the person signed out when the answer arrives', async () => {

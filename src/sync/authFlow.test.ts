@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildRedirectUrl, cleanAuthAddress, describeAccount, mapAuthError, mapSignInError, parseGitHubFlag, passwordStrength, readAuthReturn,
+  buildRedirectUrl, cleanAuthAddress, describeAccount, mapAuthError, mapSignInError, parseGitHubFlag, passwordStrength, readAuthReturn, returnAddress,
   CANCELLED_MESSAGE, OFFLINE_MESSAGE, STALE_LINK_MESSAGE,
 } from './authFlow.ts';
 
@@ -27,6 +27,29 @@ describe('buildRedirectUrl', () => {
     expect(buildRedirectUrl('https://user:secret@done.example.com/x/')).toBe('https://done.example.com/x/');
     expect(buildRedirectUrl('file:///C:/app/index.html')).toBeNull();
     expect(buildRedirectUrl('not an address')).toBeNull();
+  });
+});
+
+describe('returnAddress', () => {
+  const app = 'https://x.io/app/';
+
+  it('puts the place after a code, and leaves the code for the client', () => {
+    expect(returnAddress(`${app}?code=abc`, 'code', '#/settings')).toBe(`${app}?code=abc#/settings`);
+    expect(returnAddress(`${app}?code=abc#`, 'code', '#/settings')).toBe(`${app}?code=abc#/settings`);
+  });
+
+  it('replaces an error, which Supabase writes before and after the #, and keeps other values', () => {
+    const error = 'error=access_denied&error_code=x&error_description=denied';
+    expect(returnAddress(`${app}?${error}#${error}&sb=`, 'error', '#/list/a')).toBe(`${app}#/list/a`);
+    expect(returnAddress(`${app}?keep=1&${error}`, 'error', '#/list/a')).toBe(`${app}?keep=1#/list/a`);
+    expect(returnAddress(`${app}#${error}`, 'error', '#/list/a')).toBe(`${app}#/list/a`);
+  });
+
+  it('leaves the address alone without a return or a kept place, and never replaces tokens or another place', () => {
+    expect(returnAddress(app, 'none', '#/settings')).toBeNull();
+    expect(returnAddress(`${app}?code=abc`, 'code', null)).toBeNull();
+    expect(returnAddress(`${app}#access_token=abc`, 'code', '#/settings')).toBeNull();
+    expect(returnAddress(`${app}?error=x#/search`, 'error', '#/settings')).toBeNull();
   });
 });
 

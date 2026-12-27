@@ -132,12 +132,24 @@ test.describe('an email account and a GitHub account', () => {
   });
 });
 
-test('cancelling on GitHub comes back to Settings when the sign-in started there', async ({ page }) => {
-  test.fail(true, 'https://github.com/Chelyocarpus/Macrohard-Done/issues/115');
-  await openApp(page, '#/settings');
-  await goToGitHub(page);
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('dialog', { name: 'Sign in' }).getByRole('alert')).toContainText('GitHub sign-in was cancelled');
-  await page.getByRole('dialog', { name: 'Sign in' }).getByRole('button', { name: 'Close sign in' }).click();
-  await expect(pageTitle(page)).toHaveText('Settings', { timeout: 2_000 });
-});
+for (const { on, options } of [
+  { on: 'a computer', options: {} },
+  { on: 'a phone', options: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+]) {
+  test.describe(`on ${on}`, () => {
+    test.use(options);
+
+    test('cancelling on GitHub comes back to Settings when the sign-in started there', async ({ page }) => {
+      await openApp(page, '#/settings');
+      await page.getByRole('region', { name: 'Account' }).getByRole('button', { name: 'Sign in' }).click();
+      await goToGitHub(page);
+      await page.getByRole('button', { name: 'Cancel' }).click();
+
+      const dialog = page.getByRole('dialog', { name: 'Sign in' });
+      await expect(dialog.getByRole('alert')).toContainText('GitHub sign-in was cancelled');
+      await expect(page).toHaveURL('http://localhost:4181/#/settings');
+      await dialog.getByRole('button', { name: 'Close sign in' }).click();
+      await expect(pageTitle(page)).toHaveText('Settings');
+    });
+  });
+}

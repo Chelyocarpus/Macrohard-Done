@@ -214,13 +214,13 @@ To switch to another server, sign out and press **Use a different server** under
 
 A hosted copy can ask for a monthly plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
 
-1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Until [#114](https://github.com/Chelyocarpus/Macrohard-Done/issues/114) is fixed, such an account cannot delete its own rows either.
+1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Such an account can still delete its own rows with a `DELETE` request to the REST service; the app has no button for that. If you ran this file with version 0.2.13 or older, run it again: before that, the delete removed nothing.
 2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
 3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
 
 Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock. Running `schema.sql` again keeps the gate while `sync_plans` exists.
 
-If a plan ends while someone is signed in, the server refuses the next save and the app says "Last upload not confirmed" instead of naming the plan ([#113](https://github.com/Chelyocarpus/Macrohard-Done/issues/113)). Their tasks stay on the device and upload after a renewal.
+If a plan ends while someone is signed in, the server refuses the next save, and the app stops syncing and shows the same plan message. Their tasks stay on the device and upload after a renewal, when they press **Check again** or open the app again.
 
 The [browser tests](#browser-tests) check all of this against Supabase's own software running in Docker. Nobody has tried it on a project hosted at supabase.com.
 
@@ -243,7 +243,7 @@ What to know:
 - **Email confirmation links** use the same flow. Open the confirmation link in the same browser where you created the account. Opened somewhere else, the email is still confirmed, but you then sign in by hand.
 - **Changing account.** Press your name in the sidebar (or **Settings > Account**) and choose **Use a different account**. Signing in another way means a different account. The app asks first, signs out, and only then lets you sign in again. Your tasks stay on the device, and the other account's cloud data is not touched. The usual conflict question appears if this device has tasks and the new account already has data.
 - **You come back to the page you were on.** The app keeps your current page in this tab's session storage just before opening GitHub, and opens it again on return (for up to 10 minutes, once). If storage is blocked, you simply land on the default page.
-- **Cancelled, denied, offline or blocked** sign-ins end with a plain message and the dialog stays usable. After a cancelled one you may land on a different page than the one you left ([#115](https://github.com/Chelyocarpus/Macrohard-Done/issues/115)).
+- **Cancelled, denied, offline or blocked** sign-ins end with a plain message and the dialog stays usable.
 
 > [!WARNING]
 > **A GitHub account and an email account are separate only when their email addresses differ. Separation cannot be guaranteed.** Supabase links sign-ins that share the same email address into one user automatically ("Supabase Auth automatically links identities with the same email address to a single user", from its identity documentation). As far as the documentation and this project's settings show, there is no switch to turn that off; the only linking setting Supabase documents is the separate one for manual linking, and this app does not use it. The browser tests confirm it: the same address gives one account, different addresses give two.
