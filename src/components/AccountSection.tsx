@@ -1,9 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useAccountPlan } from '../hooks/useAccountPlan.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
 import { Button } from './ui/Button.tsx';
 import { Input } from './ui/Input.tsx';
-import { canChooseSyncServer, syncServerSource, syncServerUrl } from '../sync/supabaseRemote.ts';
+import { openPlans } from '../utils/openPlans.ts';
+import { canChooseSyncServer, isPlanRequired, syncServerSource, syncServerUrl } from '../sync/supabaseRemote.ts';
+
+const PlansLink = () => <button type="button" className="text-sm text-accent underline" onClick={openPlans}>See all plans</button>;
 
 /** Settings > Account: sign in to keep your tasks in sync across devices (needs the cloud set up, see README). */
 export function AccountSection() {
@@ -25,7 +29,10 @@ export function AccountSection() {
         <p className="text-sm text-muted">
           Signed out. Your tasks are saved on this device only. Sign in to keep them in sync on all your devices; the app works fully without an account.
         </p>
-        <Button onClick={() => useUiStore.getState().setSignInOpen(true)}>Sign in</Button>
+        <div className="flex flex-wrap items-center gap-4">
+          <Button onClick={() => useUiStore.getState().setSignInOpen(true)}>Sign in</Button>
+          {isPlanRequired && <PlansLink />}
+        </div>
         {syncServerSource === 'device' && <ServerNote />}
       </div>
     );
@@ -34,11 +41,12 @@ export function AccountSection() {
   return <AccountSummary />;
 }
 
-/** Signed in: who and how, one line of status, and the way to the account dialog, where everything is done (no second copy of it here) */
+/** Signed in: who and how, one line each for sync and the plan, and the way to the account dialog, where everything is done (no second copy of it here) */
 function AccountSummary() {
   const phase = useSyncStore((s) => s.phase);
   const email = useSyncStore((s) => s.email);
   const identity = useSyncStore((s) => s.identity);
+  const { text: plan } = useAccountPlan();
   const needsChoice = phase === 'conflict';
   const status = needsChoice
     ? 'This device and your account have different data. Open your account to choose which copy to keep.'
@@ -54,9 +62,13 @@ function AccountSummary() {
         <strong>{identity?.label ?? email}</strong>
       </p>
       <p className={needsChoice || phase === 'error' ? 'text-sm text-overdue' : 'text-sm text-muted'} role={needsChoice ? 'alert' : 'status'}>{status}</p>
-      <Button size="sm" variant="secondary" onClick={() => useUiStore.getState().setSignInOpen(true)}>
-        {needsChoice ? 'Choose which copy to keep' : 'Manage account'}
-      </Button>
+      <p className="text-sm text-muted"><span className="font-medium text-ink">{plan.title}.</span> {plan.line}</p>
+      <div className="flex flex-wrap items-center gap-4">
+        <Button size="sm" variant="secondary" onClick={() => useUiStore.getState().setSignInOpen(true)}>
+          {needsChoice ? 'Choose which copy to keep' : 'Manage account'}
+        </Button>
+        {isPlanRequired && <PlansLink />}
+      </div>
     </div>
   );
 }

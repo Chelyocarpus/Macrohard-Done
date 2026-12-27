@@ -4,8 +4,10 @@ import { useSyncStore, CHECK_EMAIL_MESSAGE } from '../stores/syncStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
-import { isGitHubLoginEnabled } from '../sync/supabaseRemote.ts';
+import { isGitHubLoginEnabled, isPlanRequired } from '../sync/supabaseRemote.ts';
 import { PASSWORD_MIN_LENGTH, passwordStrength } from '../sync/authFlow.ts';
+import { openPlans } from '../utils/openPlans.ts';
+import { hasFreeMonth } from '../sync/planOffer.ts';
 import { cn } from '../utils/cn.ts';
 import { Button } from './ui/Button.tsx';
 import { Input } from './ui/Input.tsx';
@@ -105,6 +107,12 @@ function WhatItDoes() {
         <h3 id="signin-know-title" className="font-medium text-ink">Good to know</h3>
         <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted">
           <li>The app works fully without an account.</li>
+          {isPlanRequired && (
+            <li>
+              Syncing needs a monthly plan.{hasFreeMonth ? ' New accounts start with a free month.' : ''} Everything else is free.{' '}
+              <button type="button" className="text-accent underline" onClick={openPlans}>See all plans</button>
+            </li>
+          )}
           <li>Signing out keeps your data on this device.</li>
           {isGitHubLoginEnabled && (
             <li>
@@ -123,7 +131,8 @@ function WhatItDoes() {
  * The sign-in dialog: email and password (sign in or create an account) and, when the build turns it on, "Continue with GitHub".
  * The one place for the account. Opened from Settings > Account, the sidebar and the Welcome card (`uiStore.signInOpen`).
  * Signed out it is the sign-in form; signed in it shows the account (sync, conflict choices, sign out, a different account).
- * It closes by itself when someone signs in.
+ * It closes by itself when someone signs in, except for a new account: that one gets its first look here (`showFirstLook` in
+ * syncStore.ts).
  */
 export function SignInDialog() {
   const open = useUiStore((s) => s.signInOpen);
@@ -154,8 +163,8 @@ export function SignInDialog() {
   useEffect(() => {
     if (!open) { wasSignedOut.current = false; return; }
     if (!signedIn && phase !== 'off') wasSignedOut.current = true;
-    else if (phase === 'off' || (wasSignedOut.current && phase !== 'needs-plan')) close(); // no plan: stay open, the account view says so
-  }, [open, phase, signedIn]);
+    else if (phase === 'off' || (wasSignedOut.current && phase !== 'needs-plan' && view !== 'welcome')) close(); // no plan: stay open, the account view says so
+  }, [open, phase, signedIn, view]);
 
   // Every opening starts clean (the typed password is never kept)
   useEffect(() => {
@@ -226,7 +235,7 @@ export function SignInDialog() {
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 id="signin-title" tabIndex={-1} data-view-heading className="text-xl font-semibold text-ink focus:outline-none">
-            {!signedOut ? (view === 'switch' ? 'Use a different account' : 'Account') : mode === 'sign-in' ? 'Sign in' : 'Create an account'}
+            {!signedOut ? (view === 'switch' ? 'Use a different account' : view === 'welcome' ? 'Your account is ready' : 'Account') : mode === 'sign-in' ? 'Sign in' : 'Create an account'}
           </h2>
           <button
             type="button"
@@ -246,6 +255,7 @@ export function SignInDialog() {
               <AccountPanel
                 onSwitch={() => useUiStore.getState().setSignInOpen(true, 'switch')}
                 onSignOut={close}
+                firstLook={view === 'welcome' ? { onDone: close } : undefined}
               />
             )
           ) : (

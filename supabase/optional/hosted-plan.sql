@@ -7,7 +7,7 @@
 --   insert into public.sync_plans (user_id, current_period_end)
 --   values ('<the account id from Authentication > Users>', now() + interval '1 month')
 --   on conflict (user_id) do update
---     set current_period_end = greatest(public.sync_plans.current_period_end, now()) + interval '1 month';
+--     set current_period_end = greatest(public.sync_plans.current_period_end, now()) + interval '1 month', is_free_month = false;
 -- That adds a month to a plan that is still running (one without an end stays that way) and starts a new one after it ended.
 -- To end a plan now, set its date to now(). Do not delete the row: free-first-month.sql would then see an account without a
 -- plan and give it a month the next time you run that file.
@@ -16,14 +16,18 @@
 -- What a missing or ended plan means: the account cannot read, save or change snapshots, so nothing syncs. Nothing is
 -- deleted, and the person can still delete all their saved data with `delete_own_snapshots()` below. The data comes back when a
 -- plan is added again.
--- The app only asks `has_sync_plan()` (to show "Syncing needs a monthly plan" instead of a sync error, and to know whether a
--- profile it deleted is really gone from the server); it can never write a plan.
+-- The app asks `has_sync_plan()` (to show "Syncing needs a monthly plan" instead of a sync error, and to know whether a
+-- profile it deleted is really gone from the server), and reads the caller's own row to show the plan and when it ends in the
+-- account window. It can never write a plan.
 
 create table if not exists public.sync_plans (
   user_id            uuid        primary key references auth.users (id) on delete cascade,
   current_period_end timestamptz not null,
   updated_at         timestamptz not null default now()
 );
+-- Only for what the account window calls the plan ("Free month" or "Sync plan"); it decides nothing about syncing. Added
+-- separately, so running this file again also adds it to a table made by an earlier version.
+alter table public.sync_plans add column if not exists is_free_month boolean not null default false;
 
 alter table public.sync_plans enable row level security;
 revoke all on public.sync_plans from anon, authenticated;

@@ -126,6 +126,15 @@ describe('task store saving', () => {
     expect(useTaskStore.getState().currentListId).toBeUndefined();
   });
 
+  it('without keepView the pages without tasks (Settings, Plans) stay open', async () => {
+    const { useTaskStore } = await freshStore();
+    for (const view of ['settings', 'plans'] as const) {
+      useTaskStore.getState().setView(view);
+      useTaskStore.getState().importBackup(emptyBackup, { saveUndoCopy: false });
+      expect(useTaskStore.getState().currentView).toBe(view);
+    }
+  });
+
   it('without keepView an import still starts from My Day', async () => {
     const { useTaskStore } = await freshStore();
     const store = useTaskStore.getState();

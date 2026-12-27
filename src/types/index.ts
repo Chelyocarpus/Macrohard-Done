@@ -90,7 +90,7 @@ export interface TimePreset {
   createdAt: Date;
 }
 
-export type ViewType = 'my-day' | 'important' | 'planned' | 'all' | 'list' | 'category' | 'search' | 'settings';
+export type ViewType = 'my-day' | 'important' | 'planned' | 'all' | 'list' | 'category' | 'search' | 'settings' | 'plans';
 
 /** Light, dark, or follow the device */
 export type ThemePreference = 'system' | 'light' | 'dark';

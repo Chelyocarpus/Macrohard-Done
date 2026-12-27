@@ -1,7 +1,7 @@
 import { readText } from '../support/files.ts';
-import { test, expect } from '../support/test.ts';
+import { firstLook, keepFirstLook, test, expect } from '../support/test.ts';
 import { addTask, createProfile, openApp, openProfiles, row, switchProfile } from '../support/app.ts';
-import { PASSWORD, accountEntry, authorize, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
+import { PASSWORD, accountEntry, authorize, checkAgain, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
 import { savedData, savedVersion, setPlan, sql } from '../support/db.ts';
 
 const NO_PLAN = 'Syncing needs a monthly plan.';
@@ -21,7 +21,22 @@ test('without a plan nothing is uploaded; after one is added, "Check again" star
   await dialog.getByRole('button', { name: 'Check again' }).click();
   await expect.poll(() => savedData(email)).toContain('Waiting for a plan');
   await expectSynced(page, email);
-  await expect(dialog).toBeHidden();
+  await expect(dialog.getByRole('region', { name: 'Plan' })).toContainText('Sync plan');
+});
+
+test('a new account without a plan is told so on its first look, and where an ended plan ended', async ({ page }) => {
+  const email = newEmail('first-look-none');
+  await openApp(page, '#/tasks');
+  await keepFirstLook(page);
+  await signUp(page, email);
+  const plan = firstLook(page).getByRole('region', { name: 'Plan' });
+  await expect(plan).toContainText('The app is free to use without one.');
+  await expect(firstLook(page)).toContainText(NO_PLAN);
+  await firstLook(page).getByRole('button', { name: 'Got it' }).click();
+
+  setPlan(email, '-1 minute');
+  const dialog = await openAccount(page, email);
+  await expect(dialog.getByRole('region', { name: 'Plan' })).toContainText('Sync plan ended');
 });
 
 test('the plan is asked for after a GitHub sign-in too', async ({ page }) => {
@@ -40,7 +55,7 @@ test('when the plan ends while you are signed in, nothing more is saved until it
   await signUp(page, email);
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
-  await (await openAccount(page, email)).getByRole('button', { name: 'Check again' }).click();
+  await checkAgain(page, email);
   await expect.poll(() => savedVersion(email)).toBe('1');
   await expectSynced(page, email);
 
@@ -52,7 +67,7 @@ test('when the plan ends while you are signed in, nothing more is saved until it
   expect(savedData(email)).not.toContain('After the plan ended');
 
   setPlan(email, '1 month');
-  await (await openAccount(page, email)).getByRole('button', { name: 'Check again' }).click();
+  await checkAgain(page, email);
   await expect.poll(() => savedData(email)).toContain('After the plan ended');
   expect(savedVersion(email)).toBe('2');
 });
@@ -77,7 +92,7 @@ test('an account whose plan ended can delete its own saved data, but not read or
   await signUp(page, email);
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
-  await (await openAccount(page, email)).getByRole('button', { name: 'Check again' }).click();
+  await checkAgain(page, email);
   await expect.poll(() => savedVersion(email)).toBe('1');
 
   setPlan(email, '-1 minute');
@@ -113,7 +128,7 @@ test('someone else\'s saved data cannot be deleted, with or without a plan', asy
   await signUp(page, ada);
   await expect(accountEntry(page, ada)).toContainText('Sync plan needed');
   setPlan(ada, '1 month');
-  await (await openAccount(page, ada)).getByRole('button', { name: 'Check again' }).click();
+  await checkAgain(page, ada);
   await expect.poll(() => savedVersion(ada)).toBe('1');
   const made = await request.post(`${process.env.E2E_SUPABASE_URL}/auth/v1/signup`, { headers: { apikey: process.env.E2E_SUPABASE_ANON_KEY ?? '' }, data: { email: ben, password: PASSWORD } });
   expect(made.ok()).toBe(true);
@@ -135,7 +150,7 @@ test('a save refused because the plan ended shows the plan message', async ({ pa
   await signUp(page, email);
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
-  await (await openAccount(page, email)).getByRole('button', { name: 'Check again' }).click();
+  await checkAgain(page, email);
   await expect.poll(() => savedVersion(email)).toBe('1');
   await expectSynced(page, email);
 
@@ -152,7 +167,7 @@ test('a profile deleted right after the plan ended is not called deleted while i
   await signUp(page, email);
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
-  await (await openAccount(page, email)).getByRole('button', { name: 'Check again' }).click();
+  await checkAgain(page, email);
   await expect.poll(copies).toBe('Personal');
   for (const name of ['Garden', 'Work']) {
     await createProfile(page, name);

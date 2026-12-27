@@ -22,6 +22,7 @@ import { useRouteSync } from './hooks/useRouteSync.ts';
 import { useAppLinks } from './hooks/useAppLinks.ts';
 import { routeFromState, routeTitle } from './utils/routes.ts';
 import { getVisibleTaskIds, focusTaskRowSoon } from './utils/taskDom.ts';
+import { OPEN_PAGE_EVENT } from './utils/openPlans.ts';
 import { setDarkClass } from './utils/themeSwitch.ts';
 import { useReminders } from './hooks/useReminders.ts';
 
@@ -96,6 +97,13 @@ function App() {
     lastNavigationKey.current = navigationKey;
     if (previous !== null && previous !== navigationKey) setPhoneShowsLists(false);
   }, [navigationKey]);
+
+  // Opening the page that is already the current one (on a phone, from the Lists screen) changes no key above
+  useEffect(() => {
+    const show = () => setPhoneShowsLists(false);
+    window.addEventListener(OPEN_PAGE_EVENT, show);
+    return () => window.removeEventListener(OPEN_PAGE_EVENT, show);
+  }, []);
 
   // The details of a task belong to the view they were opened in: forget them when the view changes
   useEffect(() => {

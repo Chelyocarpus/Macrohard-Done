@@ -151,8 +151,11 @@ export interface CloudProfileRow {
   updatedAt: string;
 }
 
-/** Never ask for more than this many rows; the app only keeps `MAX_PROFILES` anyway */
-const MAX_LISTED_PROFILES = 50;
+/** Rows per request. A server can be set to answer fewer; the count it sends along says whether there are more. */
+const PROFILES_PER_PAGE = 500;
+const MAX_PROFILE_PAGES = 10;
+/** No further page is asked for after this long: the first upload waits for the list */
+const LIST_TIME_LIMIT_MS = 20_000;
 
 /**
  * The account's list of profiles: who they are, not what is in them.
@@ -166,21 +169,34 @@ const MAX_LISTED_PROFILES = 50;
  *   asked about the plan, and only then is the row looked for. In that order a plan that ends or is renewed in between
  *   can't hide the row: it would have to be renewed and end again between these requests.
  * - Deleting again after a lost answer: nothing is left to delete, which is confirmed the same way and succeeds.
- * - Bounded: a listing is capped at MAX_LISTED_PROFILES rows.
+ * - Bounded: a listing stops after MAX_PROFILE_PAGES pages or LIST_TIME_LIMIT_MS and then says that it is not `complete`. A page starts after the
+ *   last id of the one before, so a profile added or deleted meanwhile can't shift another one out of the list.
+ * - A page cut short by the server's own row limit: not taken for the last one, because the server counts the rows from
+ *   there on in the same request. Without a count, or with an empty page although rows are left, it is not `complete`.
  */
 export function createCloudProfiles(client: SupabaseClient, userId: string) {
   return {
-    async list(): Promise<CloudProfileRow[]> {
-      const { data, error } = await withTimeout(
-        client.from(TABLE).select('profile_id, profile_name, profile_color, profile_updated_at').eq('user_id', userId).limit(MAX_LISTED_PROFILES),
-      );
-      if (error) throw new Error(error.message);
-      return (data ?? []).map((row) => ({
-        id: String(row.profile_id),
-        name: String(row.profile_name),
-        color: String(row.profile_color),
-        updatedAt: String(row.profile_updated_at),
-      }));
+    async list(): Promise<{ profiles: CloudProfileRow[]; complete: boolean }> {
+      const profiles: CloudProfileRow[] = [];
+      const startedAt = Date.now();
+      for (let page = 0; page < MAX_PROFILE_PAGES && Date.now() - startedAt < LIST_TIME_LIMIT_MS; page++) {
+        const all = client.from(TABLE).select('profile_id, profile_name, profile_color, profile_updated_at', { count: 'exact' }).eq('user_id', userId);
+        const rest = page === 0 ? all : all.gt('profile_id', profiles[profiles.length - 1].id);
+        const { data, error, count } = await withTimeout(rest.order('profile_id').limit(PROFILES_PER_PAGE));
+        if (error) throw new Error(error.message);
+        for (const row of data ?? []) {
+          profiles.push({
+            id: String(row.profile_id),
+            name: String(row.profile_name),
+            color: String(row.profile_color),
+            updatedAt: String(row.profile_updated_at),
+          });
+        }
+        const received = (data ?? []).length;
+        if (count !== null && received >= count) return { profiles, complete: true };
+        if (received === 0) break;
+      }
+      return { profiles, complete: false };
     },
 
     /** Sends a newer name/colour. Does nothing (and is not an error) when the cloud already has a newer one or no row yet. */

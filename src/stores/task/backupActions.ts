@@ -1,3 +1,4 @@
+import { isPageView } from '../../utils/routes.ts';
 import type { AppState } from '../../types/index.ts';
 import { STORAGE_KEYS } from '../../utils/storage.ts';
 import { isDarkFor } from '../../utils/theme.ts';
@@ -61,11 +62,11 @@ export const createBackupActions = ({ set, get, flushWrites, freezePersistence, 
       darkMode: isDarkFor(themePreference, prefersDarkTheme()),
       rowDensity: data.settings?.rowDensity ?? current.rowDensity,
       sidebarCollapsed: data.settings?.sidebarCollapsed ?? current.sidebarCollapsed,
-      // Stay on Settings (where the result is shown); anywhere else start from My Day
+      // Stay on Settings (where the result is shown) and Plans, which don't show this data; anywhere else start from My Day
       ...(keepView
         ? {}
         : {
-            currentView: current.currentView === 'settings' ? 'settings' : 'my-day',
+            currentView: isPageView(current.currentView) ? current.currentView : 'my-day',
             currentListId: undefined,
             currentCategoryId: undefined,
             searchQuery: '',

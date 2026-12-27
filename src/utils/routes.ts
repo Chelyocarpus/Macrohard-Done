@@ -32,6 +32,7 @@ const VIEW_SLUGS = {
   all: 'tasks',
   search: 'search',
   settings: 'settings',
+  plans: 'plans',
 } as const;
 
 type PlainView = keyof typeof VIEW_SLUGS;
@@ -39,6 +40,9 @@ type PlainView = keyof typeof VIEW_SLUGS;
 const SLUG_TO_VIEW = new Map<string, PlainView>(
   (Object.entries(VIEW_SLUGS) as [PlainView, string][]).map(([view, slug]) => [slug, view]),
 );
+
+/** True for the views that are a page to read, not a place with tasks: no add bar, no search button, no task count */
+export const isPageView = (view: string): boolean => view === 'settings' || view === 'plans';
 
 export const DEFAULT_ROUTE: Route = { view: 'my-day' };
 
@@ -118,6 +122,7 @@ const VIEW_TITLES: Record<PlainView, string> = {
   all: 'Tasks',
   search: 'Search',
   settings: 'Settings',
+  plans: 'Plans',
 };
 
 /** The page's name, as shown in the tab and in the browser's history list ("Groceries", "#work", "Planned"). */

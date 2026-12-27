@@ -1,6 +1,7 @@
-import { Sun, Star, Calendar, SquareCheck, Tag, Search, Settings, List, Pencil } from 'lucide-react';
+import { Sun, Star, Calendar, CreditCard, SquareCheck, Tag, Search, Settings, List, Pencil } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ViewHeader } from './ViewHeader.tsx';
+import { isPageView } from '../utils/routes.ts';
 import { headerSubtitle } from '../utils/headerSubtitle.ts';
 import { filterTasksByTag } from '../utils/tagFilter.ts';
 import { getListDisplayInfo, groupIconOverride } from '../utils/emojiUtils.ts';
@@ -16,6 +17,7 @@ import { CategoryBadge } from './CategoryBadge.tsx';
 import { TaskList } from './TaskList.tsx';
 import { SearchView } from './SearchView.tsx';
 import { SettingsView } from './SettingsView.tsx';
+import { PlansView } from './PlansView.tsx';
 import { TaskDetailSidebar } from './TaskDetailSidebar.tsx';
 import { ListEditSidebar } from './ListEditSidebar.tsx';
 import { Button } from './ui/Button.tsx';
@@ -107,6 +109,8 @@ export function TaskView({ onBack }: TaskViewProps) {
         return 'Search';
       case 'settings':
         return 'Settings';
+      case 'plans':
+        return 'Plans';
       case 'list': {
         const list = lists.find(l => l.id === currentListId);
         return list?.name || 'List';
@@ -136,6 +140,8 @@ export function TaskView({ onBack }: TaskViewProps) {
         return Search;
       case 'settings':
         return Settings;
+      case 'plans':
+        return CreditCard;
       default:
         return null;
     }
@@ -226,7 +232,7 @@ export function TaskView({ onBack }: TaskViewProps) {
           actions={
             <>
               {/* Phone: search is an icon in the header (there is no bottom bar) */}
-              {currentView !== 'search' && currentView !== 'settings' && (
+              {currentView !== 'search' && !isPageView(currentView) && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -282,12 +288,12 @@ export function TaskView({ onBack }: TaskViewProps) {
           style={themeVars ? { backgroundColor: 'rgb(var(--c-list) / var(--list-wash))' } : undefined}
           onContextMenu={handleEmptyAreaContextMenu}
         >
-          {currentView === 'search' ? <SearchView /> : currentView === 'settings' ? <SettingsView /> : <TaskList emptyGlyph={headerGlyph} />}
+          {currentView === 'search' ? <SearchView /> : currentView === 'settings' ? <SettingsView /> : currentView === 'plans' ? <PlansView /> : <TaskList emptyGlyph={headerGlyph} />}
         </div>
       </div>
 
       {/* Floating Action Button */}
-      {currentView !== 'settings' && (
+      {!isPageView(currentView) && (
       <FloatingActionButton
         onQuickAdd={() => handleQuickAdd()}
         onInlineTaskCreate={handleInlineTaskCreate}
@@ -296,7 +302,7 @@ export function TaskView({ onBack }: TaskViewProps) {
       )}
 
       {/* Selection bar: complete, important, My Day, due date, tag, move and delete for the ticked tasks */}
-      {currentView !== 'settings' && <BulkActionBar />}
+      {!isPageView(currentView) && <BulkActionBar />}
 
       {/* Quick Add Task Modal */}
       <QuickAddTaskForm

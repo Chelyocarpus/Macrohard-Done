@@ -1,4 +1,4 @@
-import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions } from '@playwright/test';
+import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
 
 /**
  * Hosts the tests may reach. The browser cannot find any other host at all, so a test can never talk to a real Supabase
@@ -18,11 +18,21 @@ function watch(context: BrowserContext, problems: string[]): void {
     const url = new URL(request.url());
     if (/^(https?|wss?):$/.test(url.protocol) && !LOCAL_HOSTS.includes(url.hostname)) problems.push(`request to another host: ${request.url()}`);
   });
+  context.on('page', (page) => { void closeFirstLook(page); });
   context.on('weberror', (error) => problems.push(`uncaught error: ${error.error().message}`));
   context.on('console', (message) => {
     if (/Content Security Policy/i.test(message.text())) problems.push(`blocked by the page's own policy: ${message.text()}`);
   });
 }
+
+/** What a new account sees once, on top of the page */
+export const firstLook = (page: Page) => page.getByRole('dialog', { name: 'Your account is ready' });
+
+/** Closes it by itself in every test, except in the ones about it (`keepFirstLook`) */
+async function closeFirstLook(page: Page): Promise<void> {
+  await page.addLocatorHandler(firstLook(page), (dialog) => dialog.getByRole('button', { name: 'Close sign in' }).click());
+}
+export const keepFirstLook = (page: Page): Promise<void> => page.removeLocatorHandler(firstLook(page));
 
 interface Fixtures {
   problems: string[];

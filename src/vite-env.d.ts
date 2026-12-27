@@ -18,6 +18,10 @@ interface ImportMetaEnv {
   readonly VITE_GITHUB_LOGIN?: string;
   /** Sync: "true" asks for a monthly plan on the built-in server (see README, "Sync plan"); your own server is never asked */
   readonly VITE_SYNC_PLAN_REQUIRED?: string;
+  /** Plans page: what the plan costs a month, as you want it written ("€3"); without it no price is shown */
+  readonly VITE_SYNC_PLAN_PRICE?: string;
+  /** Plans page: "true" says that new accounts start with a free month (run free-first-month.sql too, see README) */
+  readonly VITE_SYNC_PLAN_FREE_MONTH?: string;
   /** Bug reports: the address of the report Worker (optional, see README) */
   readonly VITE_BUG_REPORT_URL?: string;
   /** Bug reports: the public Turnstile site key of the Worker's bot check (optional, see README) */
