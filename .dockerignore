@@ -9,6 +9,9 @@ worker/node_modules
 tests
 test-results
 playwright-report
+e2e/.dist
+e2e/.results
+e2e/.report
 .playwright-mcp
 .serena
 .remember

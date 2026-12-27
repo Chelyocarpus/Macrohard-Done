@@ -166,6 +166,11 @@ export function SignInDialog() {
     useSyncStore.getState().clearAuthNotice();
   }, [open]);
 
+  // The form always starts as "Sign in": also after an account was made here, and when signing out leads back to the form
+  useEffect(() => {
+    if (!open || signedIn) setMode('sign-in');
+  }, [open, signedIn]);
+
   // Switching between the account, the question and the form replaces the pressed button: focus goes to the new heading
   const viewKey = `${signedIn ? 'in' : 'out'}-${view}-${mode}`;
   const lastViewKey = useRef(viewKey);

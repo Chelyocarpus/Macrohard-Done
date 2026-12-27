@@ -90,6 +90,21 @@ export function cleanAuthAddress(href: string): string | null {
   }
 }
 
+/**
+ * The address that opens the page the person was on (`place`, such as "#/settings") after a sign-in came back, or null to
+ * leave the address alone.
+ *
+ * - A code stays in the address: the Supabase client still has to swap it for a session.
+ * - An error is taken out, because Supabase writes it a second time after the `#`, where the place belongs. Nothing is lost:
+ *   `readAuthReturn` has read it before this is called.
+ * - Any other text after the `#` (tokens, a place of its own) is never replaced.
+ */
+export function returnAddress(href: string, arrival: AuthReturnKind, place: string | null): string | null {
+  if (arrival === 'none' || !place) return null;
+  const address = (arrival === 'error' ? cleanAuthAddress(href) ?? href : href).replace(/#$/, '');
+  return address.includes('#') ? null : address + place;
+}
+
 export const STALE_LINK_MESSAGE = 'This sign-in link was already used or has expired. Please sign in again.';
 export const OFFLINE_MESSAGE = 'You appear to be offline. Check your connection and try again.';
 export const CANCELLED_MESSAGE = 'GitHub sign-in was cancelled, or GitHub did not give access. Nothing was changed. You can try again.';

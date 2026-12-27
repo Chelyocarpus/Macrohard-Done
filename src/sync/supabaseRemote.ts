@@ -2,10 +2,15 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PushResult, RemoteSnapshot, RemoteStore } from './syncCore.ts';
 import { resolveServer } from './serverConfig.ts';
 import { parseGitHubFlag } from './authFlow.ts';
+import { NoPlanError, PLAN_FUNCTION } from './syncPlan.ts';
 
 const TABLE = 'user_snapshots';
 /** Give up on a request after this long; the result is then "unknown", never "failed" */
 const REQUEST_TIMEOUT_MS = 20_000;
+/** Postgres: "insufficient privilege", also what row-level security answers to a write it does not allow */
+const NOT_ALLOWED = '42501';
+/** The REST service: "there is no such function", so this server has no plans (hosted-plan.sql was never run on it) */
+const NO_SUCH_FUNCTION = 'PGRST202';
 
 // The server built into this copy of the app wins; otherwise the one entered on this device (see serverConfig.ts).
 // Read once at load: changing the server reloads the page, so the client below never sees two servers.
@@ -92,6 +97,8 @@ export interface ProfileLabel {
  *   "Personal". The profile is fixed when this object is made (the page reloads to change profile).
  * - Lost acknowledgement / timeout: the call throws (it does NOT report "conflict" or "ok"), so the engine treats
  *   the outcome as unknown and checks on the next sync instead of retrying blindly.
+ * - Not allowed (error 42501: row-level security, for example an account whose plan ended): the database answered and undid the
+ *   statement, so this is reported as 'refused', not thrown. No other error is treated as certain.
  * - Verifying the effect: an update is only a success when the database returns the row with the new version.
  */
 export function createSupabaseRemote(client: SupabaseClient, userId: string, profileId: string, getLabel: () => ProfileLabel): RemoteStore {
@@ -114,6 +121,7 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string, pro
         const { error } = await withTimeout(client.from(TABLE).insert({ user_id: userId, profile_id: profileId, payload, version: 1, ...labelColumns() }));
         if (!error) return { ok: true, version: 1 };
         if (error.code === '23505') return { ok: false, reason: 'conflict' };
+        if (error.code === NOT_ALLOWED) return { ok: false, reason: 'refused', message: error.message };
         throw new Error(error.message);
       }
       const { data, error } = await withTimeout(
@@ -125,6 +133,7 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string, pro
           .eq('version', baseVersion)
           .select('version'),
       );
+      if (error?.code === NOT_ALLOWED) return { ok: false, reason: 'refused', message: error.message };
       if (error) throw new Error(error.message);
       if (!data || data.length === 0) return { ok: false, reason: 'conflict' };
       const saved = Number((data[0] as { version: unknown }).version);
@@ -152,7 +161,11 @@ const MAX_LISTED_PROFILES = 50;
  * - Another account's or profile's rows: filtered by `user_id` (and by RLS); changes are filtered by `profile_id` too.
  * - Two devices renaming at once: a label update only matches while the cloud's label is OLDER than the one being
  *   sent (`.lt('profile_updated_at', ...)`), in one statement, so the newest change wins no matter who arrives first.
- * - Deleting: the result is verified by reading the row back; "removed" is only reported when it is really gone.
+ * - Deleting: "removed" is only reported when the delete itself returned the row, or when there is certainly none. A delete
+ *   that removed nothing proves little: a server with plans hides the rows of an account whose plan ended. So the server is
+ *   asked about the plan, and only then is the row looked for. In that order a plan that ends or is renewed in between
+ *   can't hide the row: it would have to be renewed and end again between these requests.
+ * - Deleting again after a lost answer: nothing is left to delete, which is confirmed the same way and succeeds.
  * - Bounded: a listing is capped at MAX_LISTED_PROFILES rows.
  */
 export function createCloudProfiles(client: SupabaseClient, userId: string) {
@@ -183,10 +196,18 @@ export function createCloudProfiles(client: SupabaseClient, userId: string) {
       if (error) throw new Error(error.message);
     },
 
-    /** Removes the profile's cloud copy. Throws unless the row is confirmed gone. */
+    /** Removes the profile's cloud copy. Throws unless the row is confirmed gone (`NoPlanError` when only a plan is missing). */
     async remove(profileId: string): Promise<void> {
-      const { error } = await withTimeout(client.from(TABLE).delete().eq('user_id', userId).eq('profile_id', profileId));
+      const { data: removed, error } = await withTimeout(
+        client.from(TABLE).delete().eq('user_id', userId).eq('profile_id', profileId).select('profile_id'),
+      );
       if (error) throw new Error(error.message);
+      if (removed && removed.length > 0) return;
+      const { data: hasPlan, error: planError } = await withTimeout(client.rpc(PLAN_FUNCTION));
+      if (hasPlan === false) throw new NoPlanError();
+      if (planError ? planError.code !== NO_SUCH_FUNCTION : hasPlan !== true) {
+        throw new Error('the server did not say whether its copy is gone');
+      }
       const { data, error: checkError } = await withTimeout(
         client.from(TABLE).select('profile_id').eq('user_id', userId).eq('profile_id', profileId).maybeSingle(),
       );
