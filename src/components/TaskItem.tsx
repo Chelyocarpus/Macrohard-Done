@@ -520,9 +520,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 e.stopPropagation();
                 handleToggleImportant();
               }}
-              className={cn(ACTION_BUTTON, important ? 'text-important' : 'text-muted hover:text-important')}
+              className={cn(ACTION_BUTTON, important ? 'text-star-edge' : 'text-muted hover:text-star-edge')}
             >
-              <Star size={16} className={important ? 'fill-current' : ''} />
+              <Star size={16} className={important ? 'fill-star' : ''} />
             </Button>
             </Tooltip>
             )}

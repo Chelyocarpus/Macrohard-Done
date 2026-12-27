@@ -776,11 +776,11 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                   'p-2.5 rounded-full transition-all duration-200 flex-shrink-0',
                   'hover:scale-105 focus:outline-none focus:ring-2 focus:ring-important focus:ring-offset-2',
                   important 
-                    ? 'text-important bg-important/10 hover:bg-important/15' 
-                    : 'text-muted hover:text-important'
+                    ? 'text-star-edge bg-star/15 hover:bg-star/25' 
+                    : 'text-muted hover:text-star-edge'
                 )}
               >
-                <Star size={20} className={important ? 'fill-current' : ''} />
+                <Star size={20} className={important ? 'fill-star' : ''} />
               </Button>
               </Tooltip>
             </div>

@@ -357,7 +357,7 @@ export function SettingsView() {
         </Section>
       )}
 
-      <Section id="settings-account" title="Account" description="Sign in to keep your tasks in sync on all your devices.">
+      <Section id="settings-account" title="Account">
         <AccountSection />
       </Section>
 

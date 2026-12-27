@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Minimal** shows only the title and the due date, with the My Day, important and "more" buttons. If you used it before and miss steps, tags or the list name, choose **Compact**.
 - Completed tasks take one line, with just their title and list. Everything else is in the menu: right-click the task, or use the "more" button on touch screens and with the Tab key.
 - On wide screens, tasks no longer stretch across the whole window, so the buttons stay close to the titles.
+- The filters in Search look alike, and one that is set stands out.
 
 ### Fixed
 - Changes you make during a longer time offline now upload by themselves when the connection is back. Before, they could wait until you changed something else or pressed **Sync now**.
@@ -38,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the task details, the labels under the buttons (such as "Duplicate") are no longer cut off at the bottom, and steps line up with their circles and with the title.
 - Everything you tick off is now green. Before, finished steps and the circle in the task details were blue.
 - The name at the top of the sidebar is now "Done", like everywhere else in the app.
+- The star of an important task is gold in the light theme. Before, it looked brown.
+- The "Completed" heading in lists now looks like the other headings, and its arrow points the right way.
+- In Search, a filter for a tag or list you delete no longer hides all your tasks.
+- **Settings > Account** no longer asks you to sign in when you already are, and no longer says it twice when you are not.
 
 ## [0.2.13] - 2026-12-08
 

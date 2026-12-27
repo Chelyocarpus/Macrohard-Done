@@ -10,11 +10,12 @@ import { useUiStore } from '../stores/uiStore.ts';
 import { useToday } from '../stores/todayStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { filterTasksByTag } from '../utils/tagFilter.ts';
+import { cn } from '../utils/cn.ts';
 import { sortTasks } from '../utils/taskSort.ts';
 import { getPlannedDate, sortByPlannedDate } from '../utils/planned.ts';
 import { PLANNED_BUCKETS, getPlannedBucket } from '../utils/dateUtils.ts';
 
-import { ChevronDown, ChevronUp, Pin } from 'lucide-react';
+import { ChevronDown, Pin } from 'lucide-react';
 import {
   DndContext,
   closestCenter,
@@ -260,6 +261,28 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
     );
   };
 
+  /** Completed tasks under a heading like the others ("Pinned 1"), which also opens and closes them */
+  const renderCompletedSection = () => {
+    if (!completedSectionAllowed || completedTasks.length === 0) return null;
+    return (
+      <div className="mt-8">
+        <h3 className="mb-2">
+          <button
+            type="button"
+            aria-expanded={showCompleted}
+            onClick={() => setShowCompleted(!showCompleted)}
+            className={`flex items-center gap-1.5 ${SECTION_LABEL_PADDING} text-xs font-semibold uppercase tracking-wide text-muted hover:text-accent transition-colors [@media(pointer:coarse)]:min-h-11`}
+          >
+            <ChevronDown size={14} className={cn('transition-transform duration-200 motion-reduce:transition-none', !showCompleted && '-rotate-90')} aria-hidden="true" />
+            Completed
+            <span className="font-normal normal-case tracking-normal">{completedTasks.length}</span>
+          </button>
+        </h3>
+        {showCompleted && renderTaskItems(completedTasks)}
+      </div>
+    );
+  };
+
   return (
     <div className="page-column px-3 py-3 md:px-4 md:py-4 relative">
       {/* My Day: overdue and important tasks that can be added with one click */}
@@ -280,25 +303,7 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
               {/* Active Tasks */}
               {renderActiveTasks(true)}
           
-              {/* Completed Tasks Section (if any exist) */}
-              {completedSectionAllowed && completedTasks.length > 0 && (
-                <div className="mt-8">
-                  <button 
-                    className={`flex items-center gap-2 text-muted text-sm font-medium mb-2 ${SECTION_LABEL_PADDING} hover:text-accent transition-colors [@media(pointer:coarse)]:min-h-11`}
-                    onClick={() => setShowCompleted(!showCompleted)}
-                  >
-                    {showCompleted ? (
-                      <ChevronDown className="w-4 h-4" />
-                    ) : (
-                      <ChevronUp className="w-4 h-4" />
-                    )}
-                    <span>Completed ({completedTasks.length})</span>
-                  </button>
-
-                  {/* Conditionally render completed tasks */}
-                  {showCompleted && renderTaskItems(completedTasks)}
-                </div>
-              )}
+              {renderCompletedSection()}
             </div>
           
             <DragOverlay>
@@ -321,25 +326,7 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
           {/* Active Tasks */}
           {renderActiveTasks(false)}
 
-          {/* Completed Tasks Section (if any exist) */}
-          {completedSectionAllowed && completedTasks.length > 0 && (
-            <div className="mt-8">
-              <button 
-                className={`flex items-center gap-2 text-muted text-sm font-medium mb-2 ${SECTION_LABEL_PADDING} hover:text-accent transition-colors [@media(pointer:coarse)]:min-h-11`}
-                onClick={() => setShowCompleted(!showCompleted)}
-              >
-                {showCompleted ? (
-                  <ChevronDown className="w-4 h-4" />
-                ) : (
-                  <ChevronUp className="w-4 h-4" />
-                )}
-                <span>Completed ({completedTasks.length})</span>
-              </button>
-              
-              {/* Conditionally render completed tasks */}
-              {showCompleted && renderTaskItems(completedTasks)}
-            </div>
-          )}
+          {renderCompletedSection()}
         </>
       )}
       

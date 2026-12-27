@@ -33,7 +33,9 @@
     --c-accent: 38 92 203;       /* #265CCB */
     --c-accent-hover: 34 85 192; /* #2255C0 */
     --c-on-accent: 255 255 255;  /* text on an accent background */
-    --c-important: 137 89 0;     /* #895900 */
+    --c-important: 137 89 0;     /* #895900: warning text and icons */
+    --c-star: 242 185 59;        /* #F2B93B: the fill of an important star. Too light on its own, so it has an edge */
+    --c-star-edge: 168 114 0;    /* #A87200: at least 3:1 on canvas, sidebar, hover and selected rows */
     --c-overdue: 184 41 47;      /* #B8292F */
     --c-done: 22 113 61;         /* #16713D */
 
@@ -58,6 +60,7 @@
     --c-accent-hover: 139 177 255; /* #8BB1FF */
     --c-on-accent: 11 18 32;     /* dark text: white on the light dark-mode accent would fail contrast */
     --c-important: 242 185 59;   /* #F2B93B */
+    --c-star-edge: 242 185 59;   /* the fill is light enough here to need no darker edge */
     --c-overdue: 255 111 114;    /* #FF6F72 */
     --c-done: 76 195 138;        /* #4CC38A */
   }
