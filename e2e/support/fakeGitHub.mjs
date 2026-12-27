@@ -77,7 +77,8 @@ export function startFakeGitHub({ port, callback }) {
       if (url.pathname === '/api/v3/user/emails') return json(200, [{ email: person.email, primary: true, verified: person.verified }]);
       return json(404, { message: 'Not Found' });
     } catch (error) {
-      return json(500, { message: String(error) });
+      console.error('GitHub stand-in:', error);
+      return json(500, { message: 'Internal error' });
     }
   });
 

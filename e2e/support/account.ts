@@ -39,7 +39,7 @@ export async function signIn(page: Page, email: string, password = PASSWORD): Pr
 }
 
 /** The account's entry in the sidebar: its name, and how sync is doing */
-export const accountEntry = (page: Page, name: string): Locator => sidebar(page).getByRole('button', { name: new RegExp(name.replace(/[.+]/g, '\\$&')) });
+export const accountEntry = (page: Page, name: string): Locator => sidebar(page).getByRole('button', { name: new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
 
 export const expectSynced = (page: Page, name: string): Promise<void> => expect(accountEntry(page, name)).toContainText('Up to date');
 
