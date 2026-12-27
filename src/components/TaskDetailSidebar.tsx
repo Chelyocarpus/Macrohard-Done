@@ -25,9 +25,12 @@ import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import { cn } from '../utils/cn.ts';
 import { formatDate, formatFullDate, formatTime } from '../utils/dateUtils.ts';
+import { DUE_TODAY_NOTE, isDueToday } from '../utils/myDay.ts';
+import { useToastStore } from '../stores/toastStore.ts';
 import { dueMoment, effectiveReminder, remindBeforeLabel } from '../utils/reminderTime.ts';
 import { dueTimeLabel } from '../utils/taskMeta.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { shortcutLabel } from '../utils/platform.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { StepList } from './StepList.tsx';
@@ -71,6 +74,7 @@ function normalizeForSave(values: Record<string, unknown>): Record<string, unkno
 
 export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode, initialListId, initialCategoryId, initialMyDay, initialImportant, initialDueDate, panelRequest }: TaskDetailSidebarProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
+  useToday(); // draws from today's date, so draw again on a new day
   // Wide screens show an existing task's details as a permanent pane beside the list; everything else
   // (other screen sizes, and the New Task form) opens them over the page: a side panel, or on a phone a bottom sheet
   const layout = useLayoutMode();
@@ -494,6 +498,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
   };
 
   // What the tiles say
+  const dueToday = isDueToday({ dueDate }); // then it is in My Day by itself, whatever the tile was set to
   const reminderAt = effectiveReminder({ reminder, dueDate, dueTime, remindBefore });
   const dueClock = dueTimeLabel(dueTime);
   const reminderDetail = remindBefore !== undefined
@@ -719,7 +724,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     'hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2',
                     task.completed
                       ? 'bg-accent border-accent text-on-accent shadow-md hover:bg-accent-hover'
-                      : 'border-line hover:border-accent hover:bg-accent/10'
+                      : 'border-field hover:border-accent hover:bg-accent/10'
                   )}
                 >
                   {task.completed && (
@@ -839,10 +844,11 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
               <QuickActionRow
                 icon={<Sun size={16} />}
                 label="My Day"
-                detail="Added"
-                active={myDay}
-                pressed={myDay}
-                onClick={() => setMyDay(!myDay)}
+                detail={dueToday ? 'Due today' : 'Added'}
+                active={myDay || dueToday}
+                pressed={dueToday ? undefined : myDay}
+                locked={dueToday}
+                onClick={() => (dueToday ? useToastStore.getState().showInfo(...DUE_TODAY_NOTE) : setMyDay(!myDay))}
               />
             </div>
           </div>

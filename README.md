@@ -28,7 +28,7 @@ The Welcome card has three short hints (the add bar, what My Day is, the keyboar
 
 ### Organize
 
-- **My Day** is a short list for today. Tasks due today appear by themselves, and the sun button on any task adds it. It starts empty again the next day.
+- **My Day** is a short list for today. Tasks due today appear by themselves and stay there that day, and the sun button on any other task adds it. It starts empty again the next day.
 - **Important**, **Planned** (grouped by Earlier, Today, Tomorrow, This week, Later; tasks with only a reminder appear here too), **Tasks** (everything) and **Search** are built-in views.
 - **Lists** have a colour and an emoji, can be sorted (manually, by importance, due date, My Day, alphabet or creation date), can hide completed tasks, and can put new tasks at the top. Lists can be put into **groups** that collapse in the sidebar. Reorder by dragging or with "Move up" and "Move down" in a list's menu.
 - **Tags** have a colour and a name and show as `#name`. Click a tag in a task's details to filter the current view by it.

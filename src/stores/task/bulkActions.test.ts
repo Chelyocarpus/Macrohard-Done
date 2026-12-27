@@ -44,6 +44,38 @@ describe('bulk task actions', () => {
     return { s, toasts, work, home, tag, task, undo };
   }
 
+  describe('My Day and tasks due today', () => {
+    it('leaves a task due today alone and says why, one at a time', async () => {
+      const { s, toasts, task } = await setup();
+      s().updateTask(task('A').id, { dueDate: new Date() });
+      toasts.getState().clearAllToasts();
+      const before = task('A');
+      s().toggleMyDay(before.id);
+      expect(task('A')).toBe(before);
+      expect(toasts.getState().toasts.map((t) => t.title)).toEqual(['Already in My Day']);
+    });
+
+    it('adds and counts only the others in a mixed selection, and takes only those out again', async () => {
+      const { s, toasts, task } = await setup();
+      s().updateTask(task('A').id, { dueDate: new Date() });
+      const { bulkToggleFlag } = await import('../../utils/bulkTasks.ts');
+      const { useUiStore } = await import('../uiStore.ts');
+      // The rows are read from the page, which a unit test does not have
+      const ids = [task('A').id, task('B').id];
+      vi.stubGlobal('document', { querySelectorAll: () => ids.map((id) => ({ dataset: { taskId: id }, getAttribute: () => id })), querySelector: () => null, getElementById: () => null, addEventListener: () => {} });
+      useUiStore.getState().setChecked(ids, null);
+      expect(bulkToggleFlag('myDay')).toBe(1);
+      expect([task('A').myDay, task('B').myDay]).toEqual([false, true]);
+      expect(bulkToggleFlag('myDay')).toBe(1);
+      expect([task('A').myDay, task('B').myDay]).toEqual([false, false]);
+
+      toasts.getState().clearAllToasts();
+      useUiStore.getState().setChecked([ids[0]], null);
+      expect(bulkToggleFlag('myDay')).toBe(0);
+      expect(toasts.getState().toasts.map((t) => t.title)).toEqual(['Already in My Day']);
+    });
+  });
+
   describe('updateManyTasks', () => {
     it('changes only the tasks that differ and says how many that was', async () => {
       const { s, toasts, task } = await setup();

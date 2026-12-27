@@ -7,6 +7,7 @@ import { EmptyViewMessage } from './EmptyViewMessage.tsx';
 import { WelcomeCard } from './WelcomeCard.tsx';
 import { useShowWelcome } from '../hooks/useShowWelcome.ts';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { filterTasksByTag } from '../utils/tagFilter.ts';
 import { sortTasks } from '../utils/taskSort.ts';
@@ -38,6 +39,7 @@ const FEED_CLASSES = 'space-y-2';
 const SECTION_LABEL_PADDING = 'px-1';
 
 export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
+  useToday(); // draws from today's date, so draw again on a new day
   // Selected: only what is used here. `tasks` is listed too because the getters below read it; without it a change would not re-render.
   const { getTasksForCurrentView, reorderTasks, currentView, currentListId, lists, categories } = useTaskStore(useShallow((state) => ({ getTasksForCurrentView: state.getTasksForCurrentView, reorderTasks: state.reorderTasks, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, lists: state.lists, categories: state.categories, tasks: state.tasks })));
 
@@ -243,7 +245,8 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
     return sections;
   };
 
-  // Completed tasks are never dragged
+  // Completed tasks are never dragged. They step back through their grey, struck-through text; fading the whole row
+  // would make its details too pale to read.
   const renderTaskItems = (tasks: typeof activeTasks) => {
     if (tasks.length === 0) return null;
 
@@ -292,11 +295,7 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
                   </button>
 
                   {/* Conditionally render completed tasks */}
-                  {showCompleted && (
-                    <div className="opacity-80">
-                      {renderTaskItems(completedTasks)}
-                    </div>
-                  )}
+                  {showCompleted && renderTaskItems(completedTasks)}
                 </div>
               )}
             </div>
@@ -337,11 +336,7 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
               </button>
               
               {/* Conditionally render completed tasks */}
-              {showCompleted && (
-                <div className="opacity-80">
-                  {renderTaskItems(completedTasks)}
-                </div>
-              )}
+              {showCompleted && renderTaskItems(completedTasks)}
             </div>
           )}
         </>

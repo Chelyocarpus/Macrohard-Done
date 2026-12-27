@@ -92,8 +92,9 @@ export function TaskMeta({ task, density, stepsOpen, onToggleSteps }: TaskMetaPr
         className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded transition-colors hover:text-ink', allDone && 'text-done hover:text-done')}
       >
         <span className="inline-flex gap-0.5" aria-hidden="true">
+          {/* A see-through grey, not `line`: that is also the colour of a selected row, where the open steps would vanish */}
           {Array.from({ length: segments }, (_, index) => (
-            <i key={index} className={cn('h-1 w-2 rounded-full', index < filled ? 'bg-done' : 'bg-line')} />
+            <i key={index} className={cn('h-1 w-2 rounded-full', index < filled ? 'bg-done' : 'bg-muted/40')} />
           ))}
         </span>
         {stepsDone} of {steps.length}
@@ -114,7 +115,7 @@ export function TaskMeta({ task, density, stepsOpen, onToggleSteps }: TaskMetaPr
   if (when.length === 0 && progress.length === 0) return null;
 
   return (
-    <div className={cn('mt-1.5 space-y-1 text-xs leading-5 text-muted', completed && 'opacity-70')}>
+    <div className="mt-1.5 space-y-1 text-xs leading-5 text-muted">
       {when.length > 0 && line(when)}
       {progress.length > 0 && line(progress)}
     </div>
@@ -133,8 +134,7 @@ export function TaskDescription({ task, density }: { task: Pick<Task, 'notes' | 
     <p
       className={cn(
         'mt-0.5 text-xs leading-[1.35] text-muted',
-        density === 'comfortable' ? 'line-clamp-2' : 'line-clamp-1',
-        task.completed && 'opacity-70'
+        density === 'comfortable' ? 'line-clamp-2' : 'line-clamp-1'
       )}
       title={task.notes}
     >
@@ -289,7 +289,7 @@ export function TaskMinimalMeta({ task, list, listEmoji, showList, categories, s
   if (items.length === 0) return null;
 
   return (
-    <div className={cn('mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-5 text-muted', completed && 'opacity-70')}>
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-5 text-muted">
       {items.map((item, index) => (
         <Fragment key={index}>
           {index > 0 && <span aria-hidden="true">·</span>}
@@ -320,7 +320,7 @@ export function TaskFooter({ task, list, listEmoji, showList, categories, densit
   if (shown.length === 0 && !showListTag) return null;
 
   return (
-    <div className={cn('mt-2 flex items-center gap-x-3 gap-y-1.5 border-t border-line pt-2 text-xs text-muted', task.completed && 'opacity-70')}>
+    <div className="mt-2 flex items-center gap-x-3 gap-y-1.5 border-t border-line pt-2 text-xs text-muted">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
         {shown.map((category) => (
           <CategoryBadge

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { startOfDay } from 'date-fns';
+import { isNewDay, msUntilTomorrow, showToday } from './todayStore.ts';
 import { saveToStorage } from '../utils/storage.ts';
 import { createWriteScheduler } from '../utils/writeScheduler.ts';
 import type { AppState } from '../types/index.ts';
@@ -80,7 +80,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
   };
 
   // Process repeating tasks on store initialization, then again whenever the calendar day changes
-  // while the app stays open (checked once a minute; the pass is a no-op when nothing is due).
+  // while the app stays open (the pass is a no-op when nothing is due).
   setTimeout(() => {
     store.processRepeatingTasks();
     if (myDayChangedOnLoad) saveState(); // Persist the My Day reset that was applied while loading
@@ -93,15 +93,30 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
       if (document.visibilityState === 'hidden') writer.flush();
     });
 
-    let lastProcessedDay = startOfDay(new Date()).getTime();
+    /**
+     * Brings the tasks and the page to the new day.
+     *
+     * Robustness / pitfalls guarded against:
+     * - Nothing to change in any task: nothing is saved, but `showToday` still makes the page draw the new day.
+     * - Called again on the same day (three things call it): it does nothing.
+     * - Stopped halfway by an error: `showToday` comes last, so the next check tries again. Both passes only change what
+     *   is still out of date, so running them twice does no harm.
+     */
     const processDayChange = () => {
-      const currentDay = startOfDay(new Date()).getTime();
-      if (currentDay !== lastProcessedDay) {
-        lastProcessedDay = currentDay;
-        store.processRepeatingTasks();
-        store.rolloverMyDay();
-      }
+      if (!isNewDay()) return;
+      store.processRepeatingTasks();
+      store.rolloverMyDay();
+      showToday();
     };
+    // Right at midnight, so a button does not say one thing and do another in the first minute of the day
+    const waitForMidnight = () => {
+      setTimeout(() => {
+        waitForMidnight();
+        processDayChange();
+      }, msUntilTomorrow());
+    };
+    waitForMidnight();
+    // And once a minute, for a clock or time zone that was changed and for a computer that slept through midnight
     window.setInterval(processDayChange, 60_000);
     // Timers are throttled or frozen while the tab is hidden or the phone is asleep, so also check
     // the moment the app comes back, otherwise yesterday's My Day would show until the next tick.

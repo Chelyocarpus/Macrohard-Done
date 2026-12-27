@@ -19,7 +19,9 @@ import { Tooltip } from './ui/Tooltip.tsx';
 import { cn } from '../utils/cn.ts';
 import { formatDate } from '../utils/dateUtils.ts';
 import { dueTimeLabel } from '../utils/taskMeta.ts';
+import { DUE_TODAY_NOTE, isDueToday, isInMyDay, myDayLabel } from '../utils/myDay.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { TaskDetailSidebar } from './TaskDetailSidebar.tsx';
 import { TaskMeta, TaskMinimalMeta, TaskFooter, TaskDescription } from './TaskMeta.tsx';
 import { useContextMenuHandler, useContextMenuButtonHandler } from './ui/useContextMenu.ts';
@@ -43,6 +45,7 @@ interface TaskItemProps {
 
 function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIsDragging = false, isOverlay = false, activeTaskId = null, tabbable = false, highlight, extra, showListName = false }: TaskItemProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
+  useToday(); // draws from today's date, so draw again on a new day
   // Select only what this item needs (actions are stable; lists/groups change rarely) so
   // unrelated store updates, such as editing another task, don't re-render every item.
   const {
@@ -299,7 +302,11 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   // set (the "more" menu and swipes reach them); the star and "more" are always shown.
   // In the My Day page every task is in My Day, so a blue sun on each row says nothing and looks like a status, not a
   // button. There it is drawn like the other buttons that are off, still filled to say "in My Day".
-  const sunIsStatus = myDay && currentView !== 'my-day';
+  // A task due today is in My Day by itself: its sun is on too, but it says why and cannot switch it off.
+  const dueToday = isDueToday(task);
+  const inMyDay = isInMyDay(task);
+  const sunLabel = myDayLabel(task);
+  const sunIsStatus = inMyDay && currentView !== 'my-day';
   const NO_TOUCH_WHEN_OFF = 'max-sm:hidden [@media(hover:none)]:hidden';
 
   // Touch screens get larger targets (44px) and no hover-only controls
@@ -360,7 +367,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
             )}
           >
             {swipe.offset > 0
-              ? <span className="flex items-center gap-2"><Sun size={18} />{myDay ? 'Remove from My Day' : 'Add to My Day'}</span>
+              ? <span className="flex items-center gap-2"><Sun size={18} />{dueToday ? DUE_TODAY_NOTE[0] : sunLabel}</span>
               : <span className="flex items-center gap-2">Delete<Trash2 size={18} /></span>}
           </div>
         )}
@@ -433,22 +440,26 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
           {/* The negative top and bottom margins cancel the buttons' extra height, so the note and details start right
               under the title instead of under the taller buttons. */}
           <div className="flex items-center gap-0.5 self-start -my-1.5 -mr-1 [@media(pointer:coarse)]:-my-[11px] [@media(pointer:coarse)]:gap-1">
-            <Tooltip label={myDay ? 'Remove from My Day' : 'Add to My Day'}>
+            <Tooltip label={sunLabel}>
             <Button
               variant="ghost"
               size="sm"
-              aria-label={myDay ? 'Remove from My Day' : 'Add to My Day'}
-              aria-pressed={myDay}
+              aria-label={sunLabel}
+              aria-pressed={dueToday ? undefined : myDay}
+              aria-disabled={dueToday || undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 handleToggleMyDay();
               }}
               className={cn(
                 ACTION_BUTTON,
-                sunIsStatus ? 'text-accent' : cn('text-muted hover:text-ink', NO_TOUCH_WHEN_OFF)
+                sunIsStatus ? 'text-accent' : 'text-muted hover:text-ink',
+                // Only a sun the person set themselves is worth the room on a narrow card
+                !(myDay && sunIsStatus) && NO_TOUCH_WHEN_OFF,
+                dueToday && 'cursor-default'
               )}
             >
-              <Sun size={16} className={myDay ? 'fill-current' : ''} />
+              <Sun size={16} className={inMyDay ? 'fill-current' : ''} />
             </Button>
             </Tooltip>
 

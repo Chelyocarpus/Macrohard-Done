@@ -31,6 +31,7 @@ import { FloatingActionButton } from './FloatingActionButton.tsx';
 import { BulkActionBar } from './BulkActionBar.tsx';
 import { QuickAddTaskForm } from './QuickAddTaskForm.tsx';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
+import { useToday } from '../stores/todayStore.ts';
 
 interface TaskViewProps {
   /** Phone layout only: go back to the Lists screen (the button is hidden on larger screens) */
@@ -38,6 +39,7 @@ interface TaskViewProps {
 }
 
 export function TaskView({ onBack }: TaskViewProps) {
+  useToday(); // draws from today's date, so draw again on a new day
   const { currentView, currentListId, currentCategoryId, lists, categories, listGroups } = useTaskStore(useShallow((state) => ({
     currentView: state.currentView,
     currentListId: state.currentListId,

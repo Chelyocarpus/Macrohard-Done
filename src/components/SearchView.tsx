@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { Search, X, Star, StickyNote, SquareCheck, Tag } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { TaskItem } from './TaskItem.tsx';
 import { cn } from '../utils/cn.ts';
@@ -95,6 +96,7 @@ export function SearchView() {
   const categories = useTaskStore((state) => state.categories);
   const holdPhases = useCompletionHoldStore((state) => state.phases);
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
+  const today = useToday(); // for the due date filters
   const selectedTaskId = useUiStore((state) => state.selectedTaskId);
   // Clicking a tag in a result's details sets the tag filter here instead of filtering a list
   const tagFilter = useUiStore((state) => state.tagFilter);
@@ -110,8 +112,8 @@ export function SearchView() {
   const tagNames = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories]);
 
   const result = useMemo(
-    () => searchTasks(tasks, deferredQuery, filters, tagNames),
-    [tasks, deferredQuery, filters, tagNames],
+    () => searchTasks(tasks, deferredQuery, filters, tagNames, new Date(today)),
+    [tasks, deferredQuery, filters, tagNames, today],
   );
 
   // A task that was just completed stays among the open ones for a moment, like in the lists
