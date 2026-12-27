@@ -19,5 +19,6 @@ export default defineConfig({
   projects: [
     { name: 'sync', testDir: './e2e/sync', use: { baseURL: 'http://localhost:4181/' } },
     { name: 'plan', testDir: './e2e/plan', use: { baseURL: 'http://localhost:4182/' } },
+    { name: 'free-month', testDir: './e2e/free-month', use: { baseURL: 'http://localhost:4182/' } },
   ],
 });

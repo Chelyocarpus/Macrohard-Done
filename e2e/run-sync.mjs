@@ -60,7 +60,7 @@ const runSqlFile = (path) => runSql(readFileSync(new URL(`../${path}`, import.me
 function resetDatabase() {
   runSql(`set client_min_messages = warning;
     drop table if exists public.user_snapshots, public.sync_plans cascade;
-    drop function if exists public.has_sync_plan(), public.delete_own_snapshots(), public.user_snapshots_bump_version() cascade;
+    drop function if exists public.start_free_month(), public.has_sync_plan(), public.delete_own_snapshots(), public.user_snapshots_bump_version() cascade;
     delete from auth.users;`, 'emptying the test database');
   runSqlFile('supabase/schema.sql');
   runSqlFile('supabase/schema.sql');
@@ -102,7 +102,7 @@ function runTests(project, stack) {
  * - Something else on a port: every server uses its port strictly and the run stops, instead of testing another app.
  * - Interrupted or failed anywhere: the servers are closed, and Supabase is stopped, in `finally`. It is stopped only when this run
  *   started it. A run that was killed leaves it running; the next run uses it and empties it first.
- * - A failure hidden by a later success: the run passes only when both groups of tests pass, and both always run.
+ * - A failure hidden by a later success: the run passes only when all groups of tests pass, and all always run.
  */
 async function main() {
   let stack = stackStatus();
@@ -132,7 +132,11 @@ async function main() {
     runSqlFile('supabase/optional/hosted-plan.sql');
     runSqlFile('supabase/optional/hosted-plan.sql');
     const planPassed = await runTests('plan', stack);
-    passed = syncPassed && planPassed;
+    // Last, because from here on every new account has a plan
+    runSqlFile('supabase/optional/free-first-month.sql');
+    runSqlFile('supabase/optional/free-first-month.sql');
+    const freeMonthPassed = await runTests('free-month', stack);
+    passed = syncPassed && planPassed && freeMonthPassed;
   } finally {
     await Promise.allSettled(servers.map((server) => server.close()));
     if (startedHere && !has('--keep')) supabase('stop --no-backup', { stdio: 'ignore' });

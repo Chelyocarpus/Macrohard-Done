@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.14] - 2026-12-27
 
+### Added
+- If you run a hosted copy with a monthly plan: new accounts can now start with a free month. Run `supabase/optional/free-first-month.sql` to turn this on. It also shows how to give an account a plan that never ends.
+
 ### Fixed
 - Right after signing in, your account says "Syncing…" until your tasks have really been saved. Before, it could say "Up to date" too early.
 - If you cancel signing in with GitHub, you come back to the page you were on.

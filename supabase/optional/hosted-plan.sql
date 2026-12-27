@@ -6,7 +6,11 @@
 -- provider yet: you add or extend a row yourself (SQL Editor, which runs with full rights), for example
 --   insert into public.sync_plans (user_id, current_period_end)
 --   values ('<the account id from Authentication > Users>', now() + interval '1 month')
---   on conflict (user_id) do update set current_period_end = excluded.current_period_end;
+--   on conflict (user_id) do update
+--     set current_period_end = greatest(public.sync_plans.current_period_end, now()) + interval '1 month';
+-- That adds a month to a plan that is still running (one without an end stays that way) and starts a new one after it ended.
+-- To end a plan now, set its date to now(). Do not delete the row: free-first-month.sql would then see an account without a
+-- plan and give it a month the next time you run that file.
 -- A payment provider's webhook can write the same table later; nothing in the app needs to change.
 --
 -- What a missing or ended plan means: the account cannot read, save or change snapshots, so nothing syncs. Nothing is
@@ -83,6 +87,7 @@ grant execute on function public.delete_own_snapshots() to authenticated;
 --   drop policy "read own snapshot" on public.user_snapshots;
 --   drop policy "insert own snapshot" on public.user_snapshots;
 --   drop policy "update own snapshot" on public.user_snapshots;
+--   drop function if exists public.start_free_month() cascade;  -- only there if you ran free-first-month.sql
 --   drop function public.has_sync_plan();
 --   drop function public.delete_own_snapshots();
 --   drop table public.sync_plans;

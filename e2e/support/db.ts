@@ -16,7 +16,7 @@ export const sessions = (email: string): number => Number(sql(`select count(*) f
 export const waysIn = (email: string): string => sql(`select string_agg(provider, ',' order by provider) from auth.identities where user_id = ${userOf(email)}`);
 export const accounts = (email: string): number => Number(sql(`select count(*) from auth.users where email = ${text(email)}`));
 
-/** The statement hosted-plan.sql gives for adding or extending a plan. A negative interval ends it. */
+/** Sets when an account's plan ends, counted from now. A negative interval ends it. */
 export function setPlan(email: string, interval: string): void {
   sql(`insert into public.sync_plans (user_id, current_period_end) values (${userOf(email)}, now() + interval ${text(interval)})
     on conflict (user_id) do update set current_period_end = excluded.current_period_end`);
