@@ -243,7 +243,8 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
     return sections;
   };
 
-  // Completed tasks are never dragged
+  // Completed tasks are never dragged. They step back through their grey, struck-through text; fading the whole row
+  // would make its details too pale to read.
   const renderTaskItems = (tasks: typeof activeTasks) => {
     if (tasks.length === 0) return null;
 
@@ -292,11 +293,7 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
                   </button>
 
                   {/* Conditionally render completed tasks */}
-                  {showCompleted && (
-                    <div className="opacity-80">
-                      {renderTaskItems(completedTasks)}
-                    </div>
-                  )}
+                  {showCompleted && renderTaskItems(completedTasks)}
                 </div>
               )}
             </div>
@@ -337,11 +334,7 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
               </button>
               
               {/* Conditionally render completed tasks */}
-              {showCompleted && (
-                <div className="opacity-80">
-                  {renderTaskItems(completedTasks)}
-                </div>
-              )}
+              {showCompleted && renderTaskItems(completedTasks)}
             </div>
           )}
         </>

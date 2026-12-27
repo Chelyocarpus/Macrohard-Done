@@ -21,6 +21,7 @@ import {
   ArrowDown
 } from 'lucide-react';
 import type { Task, TaskList } from '../../types/index.ts';
+import { isDueToday, myDayLabel } from '../../utils/myDay.ts';
 import type { ContextMenuData } from '../ui/ContextMenu.tsx';
 
 // Task Context Menu
@@ -88,8 +89,9 @@ export function createTaskContextMenu(
           },
           {
             id: 'my-day',
-            label: task.myDay ? 'Remove from My Day' : 'Add to My Day',
+            label: myDayLabel(task),
             icon: <Sun size={16} />,
+            disabled: isDueToday(task), // it is there by itself, so there is nothing to add or remove
             onClick: actions.onToggleMyDay,
           },
           {

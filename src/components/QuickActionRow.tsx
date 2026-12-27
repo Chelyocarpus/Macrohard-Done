@@ -19,6 +19,8 @@ interface QuickActionRowProps {
   expanded?: boolean;
   /** For tiles that switch something on and off (My Day). */
   pressed?: boolean;
+  /** Set by something else (My Day for a task due today): announced as unavailable. A click still runs `onClick`, which says why. */
+  locked?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ interface QuickActionRowProps {
  * instead of being cut (a date and time must be readable in full); the X is its own button next to, not
  * inside, the main button.
  */
-export function QuickActionRow({ icon, label, detail, active = false, onClick, onClear, clearLabel, expanded, pressed }: QuickActionRowProps) {
+export function QuickActionRow({ icon, label, detail, active = false, onClick, onClear, clearLabel, expanded, pressed, locked }: QuickActionRowProps) {
   const showClear = active && !!onClear;
   return (
     <div
@@ -46,10 +48,12 @@ export function QuickActionRow({ icon, label, detail, active = false, onClick, o
         onClick={onClick}
         aria-expanded={expanded}
         aria-pressed={pressed}
+        aria-disabled={locked || undefined}
         className={cn(
           'flex w-full min-w-0 items-center gap-2 min-h-14 px-2.5 py-2 text-left rounded-xl transition-colors',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
-          !active && 'hover:bg-hover'
+          !active && 'hover:bg-hover',
+          locked && 'cursor-default'
         )}
       >
         <span

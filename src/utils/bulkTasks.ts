@@ -1,5 +1,7 @@
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useToastStore } from '../stores/toastStore.ts';
+import { DUE_TODAY_NOTE, isDueToday, isInMyDay } from './myDay.ts';
 import type { BulkChange } from '../stores/task/types.ts';
 import { focusTaskRowSoon, getTaskSections, getVisibleTaskIds } from './taskDom.ts';
 import { nextSelectionId, rangeBetween, stepSelection } from './taskNavigation.ts';
@@ -106,12 +108,23 @@ export function bulkChange(change: BulkChange): number {
   return changed;
 }
 
-/** Sets a yes/no property on every ticked task: on, or off when all of them have it already */
+/**
+ * Sets a yes/no property on every ticked task: on, or off when all of them have it already.
+ *
+ * Robustness / pitfalls guarded against:
+ * - Tasks due today are in My Day by themselves. They count as "have it already", are never changed, and when only such
+ *   tasks are ticked a message says why nothing happens.
+ */
 export function bulkToggleFlag(flag: 'important' | 'myDay' | 'pinned'): number {
   const ids = checkedIdsInOrder();
   if (ids.length === 0) return 0;
   const tasks = useTaskStore.getState().tasks;
-  const allSet = ids.every((id) => tasks.find((task) => task.id === id)?.[flag]);
+  const chosen = ids.map((id) => tasks.find((task) => task.id === id));
+  if (flag === 'myDay' && chosen.every((task) => task && isDueToday(task))) {
+    useToastStore.getState().showInfo(...DUE_TODAY_NOTE);
+    return 0;
+  }
+  const allSet = chosen.every((task) => task && (flag === 'myDay' ? isInMyDay(task) : task[flag]));
   return bulkChange({ [flag]: !allSet });
 }
 

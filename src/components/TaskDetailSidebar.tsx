@@ -25,6 +25,8 @@ import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import { cn } from '../utils/cn.ts';
 import { formatDate, formatFullDate, formatTime } from '../utils/dateUtils.ts';
+import { DUE_TODAY_NOTE, isDueToday } from '../utils/myDay.ts';
+import { useToastStore } from '../stores/toastStore.ts';
 import { dueMoment, effectiveReminder, remindBeforeLabel } from '../utils/reminderTime.ts';
 import { dueTimeLabel } from '../utils/taskMeta.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
@@ -494,6 +496,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
   };
 
   // What the tiles say
+  const dueToday = isDueToday({ dueDate }); // then it is in My Day by itself, whatever the tile was set to
   const reminderAt = effectiveReminder({ reminder, dueDate, dueTime, remindBefore });
   const dueClock = dueTimeLabel(dueTime);
   const reminderDetail = remindBefore !== undefined
@@ -719,7 +722,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     'hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2',
                     task.completed
                       ? 'bg-accent border-accent text-on-accent shadow-md hover:bg-accent-hover'
-                      : 'border-line hover:border-accent hover:bg-accent/10'
+                      : 'border-field hover:border-accent hover:bg-accent/10'
                   )}
                 >
                   {task.completed && (
@@ -839,10 +842,11 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
               <QuickActionRow
                 icon={<Sun size={16} />}
                 label="My Day"
-                detail="Added"
-                active={myDay}
-                pressed={myDay}
-                onClick={() => setMyDay(!myDay)}
+                detail={dueToday ? 'Due today' : 'Added'}
+                active={myDay || dueToday}
+                pressed={dueToday ? undefined : myDay}
+                locked={dueToday}
+                onClick={() => (dueToday ? useToastStore.getState().showInfo(...DUE_TODAY_NOTE) : setMyDay(!myDay))}
               />
             </div>
           </div>

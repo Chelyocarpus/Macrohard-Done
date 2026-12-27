@@ -3,6 +3,7 @@ import { Lightbulb, ChevronDown, ChevronRight, Plus, Star, TriangleAlert } from 
 import { startOfDay } from 'date-fns';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { formatDate } from '../utils/dateUtils.ts';
+import { isInMyDay } from '../utils/myDay.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { cn } from '../utils/cn.ts';
 
@@ -32,7 +33,7 @@ export function MyDaySuggestions() {
     const isOverdue = (task: (typeof tasks)[number]) => dueTime(task) < today; // NaN (no date) is never overdue
 
     return tasks
-      .filter((task) => !task.completed && !task.myDay && (isOverdue(task) || task.important))
+      .filter((task) => !task.completed && !isInMyDay(task) && (isOverdue(task) || task.important))
       .sort((a, b) => {
         // Overdue first (oldest first), then the important ones
         const overdueDiff = Number(isOverdue(b)) - Number(isOverdue(a));

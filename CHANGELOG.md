@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The app no longer asks which data to keep when this device and your account hold the same data.
 - If you delete a profile right after your monthly sync plan ended, the app now keeps the profile and says that your account has no sync plan. Before, the profile seemed deleted and came back after a renewal.
 - If you run a hosted copy with a monthly plan: people without a plan can now have their saved data deleted from the server. The app has no button for it yet; the README describes the request. Run `supabase/optional/hosted-plan.sql` again to get this.
+- Tasks due today are in My Day by themselves, but their sun button said "Add to My Day" and did nothing you could see. It now says why the task is there. The same goes for the "more" menu, swiping, the `M` key, the task details and the bar for several selected tasks. Suggestions in My Day no longer lists tasks that are already there.
+- The unfinished part of a task's step bar no longer disappears when the task is selected in the light theme.
+- The details of completed tasks are easier to read, and the empty circles in front of steps are easier to see.
 
 ## [0.2.13] - 2026-12-08
 

@@ -61,7 +61,7 @@ export function StepList({ steps, onAdd, onDelete, onToggle, onConvertToTask, on
 
       {adding ? (
         <div className="flex items-center gap-3 px-3 sm:px-4 min-h-11">
-          <span aria-hidden="true" className="w-5 h-5 rounded-full border-2 border-line flex-shrink-0" />
+          <span aria-hidden="true" className="w-5 h-5 rounded-full border-2 border-field flex-shrink-0" />
           <input
             autoFocus
             value={draft}
@@ -172,7 +172,7 @@ function StepRow({ step, onToggle, onDelete, onConvertToTask, onMove, isFirst, i
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900',
           step.completed
             ? 'bg-accent border-accent text-on-accent'
-            : 'border-line',
+            : 'border-field',
           onToggle && !step.completed && 'hover:border-accent',
           !onToggle && 'cursor-default'
         )}

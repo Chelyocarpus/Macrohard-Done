@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { test, expect } from '../support/test.ts';
 import { addTask, details, goTo, message, openApp, openDetails, row } from '../support/app.ts';
 
@@ -85,6 +86,86 @@ test('My Day and Important show only the tasks put there', async ({ page }) => {
   await expect(row(page, 'Matters')).toBeVisible();
   await expect(row(page, 'For today')).toBeHidden();
 });
+
+test('a task due today is in My Day by itself, and its sun says so instead of offering to add it', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Pay rent ! today');
+  await goTo(page, 'My Day');
+  const rent = row(page, 'Pay rent');
+  await expect(rent.getByRole('button', { name: 'In My Day: due today' })).toBeVisible();
+  await expect(rent.getByRole('button', { name: 'Add to My Day' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Suggestions' })).toHaveCount(0); // important, but already here
+
+  // `force`: Playwright does not click a button that says it is unavailable; a person can, and is told why
+  await rent.getByRole('button', { name: 'In My Day: due today' }).click({ force: true });
+  await expect(message(page, 'Already in My Day')).toBeVisible();
+  await expect(rent).toBeVisible();
+
+  const panel = await openDetails(page, 'Pay rent');
+  await expect(panel.getByRole('button', { name: /^My Day/ })).toContainText('Due today');
+});
+
+/** What is really seen: the element's colour over the first solid colour behind it, with every see-through layer applied */
+async function contrastOnPage(target: Locator, property: 'color' | 'borderTopColor' | 'backgroundColor'): Promise<number> {
+  return target.evaluate((element, prop) => {
+    type Rgba = [number, number, number, number];
+    const parse = (text: string): Rgba => {
+      const [r, g, b, a = 1] = (text.match(/[\d.]+/g) ?? []).map(Number);
+      return [r, g, b, a];
+    };
+    const over = (top: Rgba, under: Rgba): Rgba => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1) as Rgba;
+    const layers: Rgba[] = [];
+    let opacity = 1;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      opacity *= Number(style.opacity);
+      if (node === element && prop === 'backgroundColor') continue;
+      // Hovered and selected rows are tinted with a gradient of one colour
+      const tint = /^linear-gradient\((rgba?\([^)]*\))/.exec(style.backgroundImage);
+      if (tint) layers.push(parse(tint[1]));
+      layers.push(parse(style.backgroundColor));
+    }
+    const behind = layers.reverse().reduce<Rgba>((under, layer) => over(layer, under), [255, 255, 255, 1]);
+    const own = parse(getComputedStyle(element)[prop]);
+    const seen = over([own[0], own[1], own[2], own[3] * opacity], behind);
+    const light = (color: Rgba) => {
+      const [r, g, b] = color.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [a, b] = [light(seen), light(behind)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }, property);
+}
+
+// Soft: one unreadable part does not hide the others from the report
+const readable = expect.configure({ soft: true });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`steps and completed tasks can be read in the ${colorScheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await openApp(page, '#/tasks');
+    await addTask(page, 'Pack bags tomorrow');
+    const panel = await openDetails(page, 'Pack bags');
+    await panel.getByRole('button', { name: 'Add step' }).click();
+    for (const step of ['Clothes', 'Charger']) {
+      await panel.getByRole('textbox', { name: 'New step' }).fill(step);
+      await panel.getByRole('textbox', { name: 'New step' }).press('Enter');
+    }
+    const circle = panel.getByRole('checkbox', { name: 'Mark step "Clothes" as done' });
+    await page.mouse.move(0, 0);
+    await readable.poll(() => contrastOnPage(circle, 'borderTopColor')).toBeGreaterThanOrEqual(3);
+
+    // The task is selected while its details are open: the open part of the step bar must not take the row's own colour
+    const openStep = row(page, 'Pack bags').getByRole('button', { name: /steps done/ }).locator('i').last();
+    await readable.poll(() => contrastOnPage(openStep, 'backgroundColor')).toBeGreaterThan(1.4);
+
+    await panel.getByRole('button', { name: 'Done', exact: true }).click();
+    await row(page, 'Pack bags').getByRole('button', { name: /^Complete task/ }).click();
+    const done = page.getByRole('list', { name: 'Completed tasks' });
+    await readable.poll(() => contrastOnPage(done.getByText('Pack bags', { exact: true }), 'color')).toBeGreaterThanOrEqual(4.5);
+    await readable.poll(() => contrastOnPage(done.getByRole('button', { name: /steps done/ }), 'color')).toBeGreaterThanOrEqual(4.5);
+  });
+}
 
 test('a due date picked in the calendar puts the task into Planned', async ({ page }) => {
   await openApp(page, '#/tasks');

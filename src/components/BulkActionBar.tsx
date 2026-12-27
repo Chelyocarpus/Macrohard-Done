@@ -5,6 +5,7 @@ import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useContextMenu } from './ui/useContextMenu.ts';
 import type { ContextMenuItem } from './ui/ContextMenu.tsx';
+import { bulkMyDayLabel, isInMyDay } from '../utils/myDay.ts';
 import { bulkChange, bulkComplete, bulkDelete, bulkToggleFlag, checkAllVisible } from '../utils/bulkTasks.ts';
 import { getVisibleTaskIds } from '../utils/taskDom.ts';
 import { cn } from '../utils/cn.ts';
@@ -56,7 +57,7 @@ export function BulkActionBar() {
   const count = checked.length;
   const allDone = count > 0 && checked.every((task) => task.completed);
   const allImportant = count > 0 && checked.every((task) => task.important);
-  const allMyDay = count > 0 && checked.every((task) => task.myDay);
+  const allMyDay = count > 0 && checked.every((task) => isInMyDay(task));
 
   // Messages (Undo) sit above this bar instead of behind it, like they do above the add bar and the phone's bottom sheet
   useEffect(() => {
@@ -150,7 +151,7 @@ export function BulkActionBar() {
           onClick={() => bulkToggleFlag('important')}
         />
         <BarButton
-          label={allMyDay ? 'Remove the selected tasks from My Day' : 'Add the selected tasks to My Day'}
+          label={bulkMyDayLabel(checked)}
           icon={<Sun size={18} aria-hidden="true" className={allMyDay ? 'fill-current' : ''} />}
           pressed={allMyDay}
           onClick={() => bulkToggleFlag('myDay')}
