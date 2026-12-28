@@ -55,8 +55,10 @@ function parseAmount(price: string): Amount | null {
 /**
  * The prices from the two build settings. What a year costs per month and what it saves are calculated here, so they always fit
  * the amount that is charged. The month is rounded up: the page never promises less than people pay.
+ * `vatIncluded`: the person who runs this copy says that both prices include VAT. Only then does the page say so.
  */
-export function planPrices(monthText: string | undefined, yearText: string | undefined): PlanPrices {
+export function planPrices(monthText: string | undefined, yearText: string | undefined, vatIncluded = false): PlanPrices {
+  const vat = vatIncluded ? ', incl. VAT' : '';
   const month = parsePrice(monthText);
   const year = parsePrice(yearText);
   const monthAmount = month === null ? null : parseAmount(month);
@@ -68,18 +70,18 @@ export function planPrices(monthText: string | undefined, yearText: string | und
     return `${before}${Math.floor(cents / 100)}${decimals}${after}`;
   };
 
-  const monthly: PriceOption | null = month === null ? null : { price: month, per: '/ month', billed: `Billed ${month} every month` };
+  const monthly: PriceOption | null = month === null ? null : { price: month, per: '/ month', billed: `Billed ${month} every month${vat}` };
   const perMonth = yearAmount && write(Math.ceil(yearAmount.cents / 12), yearAmount);
   const yearly: PriceOption | null = year === null ? null
-    : perMonth ? { price: perMonth, per: '/ month', billed: `Billed ${year} once a year` }
-    : { price: year, per: '/ year', billed: 'Billed once a year' };
+    : perMonth ? { price: perMonth, per: '/ month', billed: `Billed ${year} once a year${vat}` }
+    : { price: year, per: '/ year', billed: `Billed once a year${vat}` };
 
   const lessCents = yearAmount && monthAmount && yearAmount.currency === monthAmount.currency ? monthAmount.cents * 12 - yearAmount.cents : 0;
   const saving = yearAmount && lessCents > 0 ? write(lessCents, yearAmount) : null;
 
   const yearSummary = year && `${year} a year${perMonth ? ` (${perMonth} a month)` : ''}`;
-  const summary = yearSummary && month ? `${yearSummary}, or ${month} month by month` : yearSummary ?? (month ? `${month} a month` : 'A paid plan');
-  return { yearly, monthly, saving, summary };
+  const amounts = yearSummary && month ? `${yearSummary}, or ${month} month by month` : yearSummary ?? (month && `${month} a month`);
+  return { yearly, monthly, saving, summary: amounts ? amounts + vat : 'A paid plan' };
 }
 
 /** How many profiles the app offers without a plan */
@@ -101,6 +103,10 @@ export function profileLimit(planRequired: boolean, { phase, identity, checking 
 export const QUICK_ADD_EXAMPLE = 'Pay rent friday 9:00 !';
 
 /** What the plan of this copy costs, for the Plans page */
-export const offeredPrices = planPrices(import.meta.env.VITE_SYNC_PLAN_PRICE as string | undefined, import.meta.env.VITE_SYNC_PLAN_YEAR_PRICE as string | undefined);
+export const offeredPrices = planPrices(
+  import.meta.env.VITE_SYNC_PLAN_PRICE as string | undefined,
+  import.meta.env.VITE_SYNC_PLAN_YEAR_PRICE as string | undefined,
+  parseGitHubFlag(import.meta.env.VITE_SYNC_PLAN_VAT_INCLUDED as string | undefined),
+);
 /** New accounts start with a free month. Only the text: the month itself is given by the server (free-first-month.sql). */
 export const hasFreeMonth = isPlanRequired && parseGitHubFlag(import.meta.env.VITE_SYNC_PLAN_FREE_MONTH as string | undefined);

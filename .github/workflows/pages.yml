@@ -37,10 +37,11 @@ jobs:
           VITE_GITHUB_LOGIN: ${{ vars.VITE_GITHUB_LOGIN }}
           # Optional sync plan on this server (set to true only after supabase/optional/hosted-plan.sql was run).
           VITE_SYNC_PLAN_REQUIRED: ${{ vars.VITE_SYNC_PLAN_REQUIRED }}
-          # Optional, for the Plans page: the price when paid monthly (€4), the price of a year paid at once (€36), and true if
-          # new accounts get a free month.
+          # Optional, for the Plans page: the price when paid monthly (€4), the price of a year paid at once (€36), true if both
+          # include VAT, and true if new accounts get a free month.
           VITE_SYNC_PLAN_PRICE: ${{ vars.VITE_SYNC_PLAN_PRICE }}
           VITE_SYNC_PLAN_YEAR_PRICE: ${{ vars.VITE_SYNC_PLAN_YEAR_PRICE }}
+          VITE_SYNC_PLAN_VAT_INCLUDED: ${{ vars.VITE_SYNC_PLAN_VAT_INCLUDED }}
           VITE_SYNC_PLAN_FREE_MONTH: ${{ vars.VITE_SYNC_PLAN_FREE_MONTH }}
           # Optional anonymous bug reports (see worker/README.md). Public values only: the Worker's address and the
           # Turnstile SITE key, never its secret key. Same place: Settings > Secrets and variables > Actions > Variables.

@@ -128,20 +128,20 @@ test('the Plans page starts with the yearly price and its total, and the switch 
   const monthly = sync.getByRole('radio', { name: 'Monthly' });
   await expect(yearly).toBeChecked();
   await expect(sync).toContainText('€3/ month');
-  await expect(sync.getByText('Billed €36 once a year')).toBeVisible();
+  await expect(sync.getByText('Billed €36 once a year, incl. VAT')).toBeVisible();
 
   await sync.getByText('Monthly', { exact: true }).click();
   await expect(monthly).toBeChecked();
   await expect(sync).toContainText('€4/ month');
-  await expect(sync.getByText('Billed €4 every month')).toBeVisible();
+  await expect(sync.getByText('Billed €4 every month, incl. VAT')).toBeVisible();
   await expect(sync).not.toContainText('€36');
 
   await monthly.press('ArrowLeft');
   await expect(yearly).toBeChecked();
   await expect(yearly).toBeFocused();
-  await expect(sync.getByText('Billed €36 once a year')).toBeVisible();
+  await expect(sync.getByText('Billed €36 once a year, incl. VAT')).toBeVisible();
   // Both prices are also there without touching the switch
-  await expect(page.getByRole('row', { name: /^Price/ })).toContainText('€36 a year (€3 a month), or €4 month by month');
+  await expect(page.getByRole('row', { name: /^Price/ })).toContainText('€36 a year (€3 a month), or €4 month by month, incl. VAT');
 });
 
 for (const { on, viewport } of [{ on: 'a computer', viewport: { width: 1280, height: 800 } }, { on: 'a phone', viewport: { width: 390, height: 844 } }]) {

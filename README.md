@@ -221,13 +221,14 @@ A hosted copy can ask for a paid plan before it syncs. This is off unless you tu
 
 On a server with accounts, run both files in one go: paste the second below the first and press **Run** once. Otherwise syncing stops for everyone until the second file has run.
 
-The **Plans** page (`#/plans`) sets the choices side by side: the app without a plan, the sync plan, and running your own server. It marks the one the person has now, and is linked from the account window, **Settings > Account** and the sign-in window. Three more build settings fill it in:
+The **Plans** page (`#/plans`) sets the choices side by side: the app without a plan, the sync plan, and running your own server. It marks the one the person has now, and is linked from the account window, **Settings > Account** and the sign-in window. Four more build settings fill it in:
 
 - `VITE_SYNC_PLAN_PRICE`: the price for people who pay every month, as you want it written, for example `€4`.
 - `VITE_SYNC_PLAN_YEAR_PRICE`: the price of a whole year paid at once, for example `€36`. The page then shows "€3 / month" with "Billed €36 once a year" under it. It calculates the price per month (rounded up to a cent) and what people save compared with paying monthly. Write an amount with one currency sign or code, such as `€36`, `36 €` or `CHF 36`, and no thousands separator. The page calculates nothing from other text and shows it as you wrote it, per year.
+- `VITE_SYNC_PLAN_VAT_INCLUDED=true`: adds "incl. VAT" to both prices. Set it only when they include it.
 - `VITE_SYNC_PLAN_FREE_MONTH=true`: says that new accounts start with a free month. This is only the text, so set it together with step 4.
 
-With both prices, the card gets a **Yearly** / **Monthly** switch that starts on Yearly. With one, it shows just that price. With none, it says "Paid plan". A price longer than 20 characters counts as none. Write prices the way your customers pay them, tax included.
+With both prices, the card gets a **Yearly** / **Monthly** switch that starts on Yearly. With one, it shows just that price. With none, it says "Paid plan". A price longer than 20 characters counts as none. Write the full price your customers pay, tax included.
 
 In such a copy, people who are signed out or have no plan can make 2 profiles, and a plan (the free month too) has no limit. Nobody loses a profile: whoever already has more keeps them and only can't add another. This rule is in the app only. Profiles are made on the device, so the server can't enforce it, unlike syncing itself. All profiles on a device share the browser's storage for the app, which is often about 5 MB.
 

@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Width and side are remembered on each device, for all profiles.
 
 - The **Plans** page can now show two prices, in copies with a paid plan: one for a whole year and one for paying every month. A switch changes between them, and the full amount you pay is always right under the price.
-- If you run a hosted copy with a paid plan: set `VITE_SYNC_PLAN_YEAR_PRICE` to the price of a year. `VITE_SYNC_PLAN_PRICE` stays the price for paying monthly (see the README).
+- If you run a hosted copy with a paid plan: set `VITE_SYNC_PLAN_YEAR_PRICE` to the price of a year. `VITE_SYNC_PLAN_PRICE` stays the price for paying monthly. If both include VAT, set `VITE_SYNC_PLAN_VAT_INCLUDED` to `true` and the page says so (see the README).
 
 ### Changed
 - **Manage tags** now lists your tags in the sidebar's order instead of by alphabet.
