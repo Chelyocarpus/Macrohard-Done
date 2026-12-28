@@ -13,7 +13,8 @@ import { CategoryBadge } from './CategoryBadge.tsx';
 
 /**
  * What a row shows besides its title. Each density shows a different amount, not only more or less space:
- *   Minimal      TaskDue: the due date, beside the title. Everything else is in the details panel.
+ *   Minimal      TaskDue: the due date (without one, the reminder), beside the title; in Search also the list
+ *                (TaskListLink). Everything else is in the details panel.
  *   Compact      TaskMeta: every detail on one line, which wraps when it does not fit.
  *   Comfortable  TaskDescription (two lines of the note), then TaskMeta on up to three lines: when, the next open
  *                step, and the tags with the list.
@@ -26,7 +27,7 @@ type DetailedDensity = Exclude<RowDensity, 'minimal'>;
 
 const MAX_TAGS: Record<DetailedDensity, number> = { compact: 2, comfortable: 3 };
 
-/** An icon and its words, side by side, never broken over two lines */
+/** An icon and its words, side by side, never broken over two lines (except in a very narrow minimal row, see .task-line in index.css) */
 const ITEM = 'inline-flex items-center gap-1 whitespace-nowrap';
 
 const isLate = ({ dueDate, completed }: Pick<Task, 'dueDate' | 'completed'>) => !!dueDate && !completed && isOverdue(dueDate);
@@ -43,11 +44,25 @@ function DueWords({ task, overdue }: { task: Task; overdue: boolean }) {
   );
 }
 
-/** Minimal rows: the due date as plain text, for the end of the title's line. Renders nothing without a date. */
+/** A task's reminder: a bell and "Remind at 4:00 PM" */
+function Reminder({ task, className }: { task: Task; className?: string }) {
+  const reminderAt = effectiveReminder(task); // undefined when a "remind before" has no due time to count from
+  return (
+    <span className={cn(ITEM, className)} title={reminderAt ? `Reminder: ${formatLongDateTime(reminderAt)}` : 'Reminder: set a due time to use it'}>
+      <Bell size={12} className="flex-shrink-0" aria-hidden="true" />
+      {reminderLabel(task)}
+    </span>
+  );
+}
+
+/**
+ * Minimal rows: the due date as plain text, for the end of the title's line. A task without one shows its reminder, which
+ * is also what puts it in Planned (see getPlannedDate). Renders nothing when there is neither.
+ */
 export function TaskDue({ task }: { task: Task }) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
   const { completed, dueDate } = task;
-  if (!dueDate) return null;
+  if (!dueDate) return hasReminder(task) ? <Reminder task={task} className="flex-shrink-0 text-xs leading-5 text-muted" /> : null;
   const overdue = isLate(task);
   return (
     <span
@@ -180,15 +195,7 @@ export function TaskMeta({ task, density, list, listEmoji, showList, categories,
       </span>
     );
   }
-  if (hasReminder(task)) {
-    const reminderAt = effectiveReminder(task); // undefined when a "remind before" has no due time to count from
-    when.push(
-      <span key="reminder" className={ITEM} title={reminderAt ? `Reminder: ${formatLongDateTime(reminderAt)}` : 'Reminder: set a due time to use it'}>
-        <Bell size={12} className="flex-shrink-0" aria-hidden="true" />
-        {reminderLabel(task)}
-      </span>
-    );
-  }
+  if (hasReminder(task)) when.push(<Reminder key="reminder" task={task} />);
   const repeat = repeatLabel(task);
   if (repeat) {
     when.push(
