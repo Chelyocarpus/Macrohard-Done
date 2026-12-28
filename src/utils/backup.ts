@@ -179,6 +179,8 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       order: finiteNumber(item.order, index),
       createdAt: requiredDate(item.createdAt, now),
       overrideListIcons: item.overrideListIcons === true ? true : undefined,
+      updatedAt: toDate(item.updatedAt),
+      movedAt: toDate(item.movedAt),
     });
   }
 
@@ -209,6 +211,8 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       sortReverse: item.sortReverse === true ? true : undefined,
       showCompleted: item.showCompleted === false ? false : undefined,
       addToTop: item.addToTop === true ? true : undefined,
+      updatedAt: toDate(item.updatedAt),
+      movedAt: toDate(item.movedAt),
     });
   }
 
@@ -231,6 +235,7 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       description: optionalText(item.description),
       createdAt: requiredDate(item.createdAt, now),
       updatedAt: requiredDate(item.updatedAt, now),
+      movedAt: toDate(item.movedAt),
     });
   }
 

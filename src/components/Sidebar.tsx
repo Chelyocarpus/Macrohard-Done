@@ -1,4 +1,4 @@
-import { Sun, Star, Calendar, SquareCheck, Menu, Settings, Keyboard, Tag, Plus, FolderPlus, LogIn, UserRound } from 'lucide-react';
+import { Sun, Star, Calendar, SquareCheck, Menu, Settings, Keyboard, Plus, FolderPlus, LogIn, UserRound, GripVertical } from 'lucide-react';
 import { useAccountEntry } from '../hooks/useAccountEntry.ts';
 import { SidebarRail } from './SidebarRail.tsx';
 import { ProfileSwitcher } from './ProfileSwitcher.tsx';
@@ -7,9 +7,15 @@ import { useTaskStore } from '../stores/taskStore.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useToday } from '../stores/todayStore.ts';
-import { HOVER_TINT_CLASS, hoverTintStyle, selectionStyle } from '../utils/accentTheme.ts';
 import { SidebarSearch } from './SidebarSearch.tsx';
-import { TagGlyph, SIDEBAR_ICON_SIZE } from './SidebarGlyphs.tsx';
+import { SIDEBAR_ICON_SIZE } from './SidebarGlyphs.tsx';
+import { ROW_CLASSES } from './SidebarRow.tsx';
+import { SidebarTags } from './SidebarTags.tsx';
+import { SidebarResizeHandle } from './SidebarResizeHandle.tsx';
+import { useSidebarMove } from '../hooks/useSidebarMove.ts';
+import { useHeldTap } from '../hooks/useHeldTap.ts';
+import { otherSide } from '../utils/sidebarPrefs.ts';
+import { SIDEBAR_WIDTH_CSS } from '../utils/layout.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { cn } from '../utils/cn.ts';
 import { withCount } from '../utils/accessibleNames.ts';
@@ -19,43 +25,14 @@ import { InstallHint } from './InstallHint.tsx';
 import { GroupEditSidebar } from './GroupEditSidebar.tsx';
 import { CategoryManager } from './CategoryManager.tsx';
 import { ListDragOverlay } from './ListDragOverlay.tsx';
-import { listCollisionDetection, resolveListDrop } from '../utils/listDnd.ts';
+import { groupIdFromOrderId, groupOrderId, listCollisionDetection, resolveListDrop } from '../utils/listDnd.ts';
 import { UngroupDropTarget } from './UngroupDropTarget.tsx';
 import { DndContext, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { TaskList } from '../types/index.ts';
+import { useEffect, useRef, useState } from 'react';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
-
-// Number of categories listed before the "Show more" toggle
-const MAX_VISIBLE_CATEGORIES = 5;
-
-/** One full-width row in the sidebar (a view, a tag, Settings): 32px tall, 44px on touch screens, softly rounded */
-const ROW_CLASSES = 'w-full flex items-center gap-2 px-3 min-h-8 [@media(pointer:coarse)]:min-h-11 rounded-md text-left text-sm transition-colors';
-
-/** "LISTS" / "TAGS" with the actions for that section at the right */
-function SectionHeading({ title, actions }: { title: string; actions?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between pl-3 pr-1 pt-4 pb-1">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h3>
-      <div className="flex items-center">{actions}</div>
-    </div>
-  );
-}
-
-function HeadingAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <Tooltip label={label} side="bottom">
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={label}
-        className="hit-area flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
 
 interface SidebarProps {
   showAddGroupModal: boolean;
@@ -83,13 +60,14 @@ export function Sidebar({
   const account = useAccountEntry();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [editingList, setEditingList] = useState<TaskList | null>(null);
+  const [showAllTags, setShowAllTags] = useState(false);
   const tagManagerRef = useRef<HTMLDivElement>(null);
   useFocusTrap(tagManagerRef, showCategoryManager);
-  const [showAllCategories, setShowAllCategories] = useState(false);
 
   // Selected: only what is used here. `tasks and listGroups` is listed too because the getters below read it; without it a change would not re-render.
   useToday(); // draws from today's date, so draw again on a new day
-  const { lists, currentView, currentListId, currentCategoryId, sidebarCollapsed: storedCollapsed, categories, darkMode, setView: setViewInStore, toggleSidebar, getTaskCountForList, getTaskCountForCategory, getGroupedLists, moveListToGroup, moveListToPosition } = useTaskStore(useShallow((state) => ({ lists: state.lists, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, sidebarCollapsed: state.sidebarCollapsed, categories: state.categories, darkMode: state.darkMode, setView: state.setView, toggleSidebar: state.toggleSidebar, getTaskCountForList: state.getTaskCountForList, getTaskCountForCategory: state.getTaskCountForCategory, getGroupedLists: state.getGroupedLists, moveListToGroup: state.moveListToGroup, moveListToPosition: state.moveListToPosition, tasks: state.tasks, listGroups: state.listGroups })));
+  const { lists, currentView, currentListId, currentCategoryId, sidebarCollapsed: storedCollapsed, categories, darkMode, setView: setViewInStore, toggleSidebar, getTaskCountForList, getTaskCountForCategory, getGroupedLists, moveListToGroup, moveListToPosition, moveGroup, toggleGroupCollapsed } = useTaskStore(useShallow((state) => ({ lists: state.lists, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, sidebarCollapsed: state.sidebarCollapsed, categories: state.categories, darkMode: state.darkMode, setView: state.setView, toggleSidebar: state.toggleSidebar, getTaskCountForList: state.getTaskCountForList, getTaskCountForCategory: state.getTaskCountForCategory, getGroupedLists: state.getGroupedLists, moveListToGroup: state.moveListToGroup, moveListToPosition: state.moveListToPosition, moveGroup: state.moveGroup, toggleGroupCollapsed: state.toggleGroupCollapsed, tasks: state.tasks, listGroups: state.listGroups })));
 
   const setView: typeof setViewInStore = (...args) => {
     setViewInStore(...args);
@@ -105,6 +83,10 @@ export function Sidebar({
   useEffect(() => {
     asideRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }, [currentView, currentListId, currentCategoryId, mobileOpen, sidebarCollapsed]);
+
+  // Only the sidebar with labels has the edge and the grip; Settings > Appearance moves the icon-only one too
+  const movable = layout === 'wide' && !sidebarCollapsed;
+  const { side, target: moveTarget, grip } = useSidebarMove(asideRef, movable);
 
   // MouseSensor (not PointerSensor) so finger touches only start a drag after press-and-hold,
   // which keeps swipe-to-scroll working in the list.
@@ -124,7 +106,9 @@ export function Sidebar({
     })
   );
 
+  const heldTap = useHeldTap();
   const handleDragStart = (event: DragStartEvent) => {
+    heldTap.start(event);
     setActiveId(event.active.id as string);
   };
 
@@ -132,7 +116,18 @@ export function Sidebar({
     const { active, over } = event;
     setActiveId(null);
 
+    const movedGroupId = groupIdFromOrderId(String(active.id));
+    if (heldTap.end(event)) {
+      if (movedGroupId !== null) toggleGroupCollapsed(movedGroupId);
+      else setView('list', String(active.id));
+      return;
+    }
     if (!over) return;
+    if (movedGroupId !== null) {
+      const overGroupId = groupIdFromOrderId(String(over.id));
+      if (overGroupId !== null) moveGroup(movedGroupId, overGroupId);
+      return;
+    }
     const activeRect = active.rect.current.translated;
     const action = resolveListDrop({
       activeId: String(active.id),
@@ -182,11 +177,6 @@ export function Sidebar({
     },
   ];
 
-  // Tags shown before "Show more": the first few, and always the open one, so the sidebar says where you are
-  const visibleCategories = showAllCategories
-    ? categories
-    : categories.filter((category, index) => index < MAX_VISIBLE_CATEGORIES || (currentView === 'category' && category.id === currentCategoryId));
-
   const customLists = lists.filter(list => !list.isSystem);
   const groupedLists = getGroupedLists();
 
@@ -206,8 +196,14 @@ export function Sidebar({
           `fixed top-0 h-full bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]`,
           isMobile
             ? cn('left-0 z-[35] w-full', !mobileOpen && 'invisible')
-            : cn('left-0 z-20 border-r border-line transition-[width] duration-200', sidebarCollapsed ? 'w-16' : 'w-[260px]')
+            : cn(
+                'border-line transition-[width] duration-200',
+                side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
+                moveTarget ? 'z-50 shadow-xl' : 'z-20',
+                sidebarCollapsed && 'w-16'
+              )
         )}
+        style={!isMobile && !sidebarCollapsed ? { width: SIDEBAR_WIDTH_CSS } : undefined}
       >
       {sidebarCollapsed ? (
         <SidebarRail
@@ -248,6 +244,18 @@ export function Sidebar({
             <h1 className="text-xl font-bold text-ink">
               Done
             </h1>
+            {movable && (
+              <Tooltip label={`Move to the ${otherSide(side)}: drag or click`} side="bottom" disabled={moveTarget !== null} className="ml-auto">
+                <button
+                  type="button"
+                  {...grip}
+                  aria-label={`Move sidebar to the ${otherSide(side)}`}
+                  className="flex h-11 w-11 flex-shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted transition-colors hover:bg-hover hover:text-ink active:cursor-grabbing"
+                >
+                  <GripVertical size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            )}
           </div>
           
           {/* Which profile you are in, always visible; the menu switches it */}
@@ -293,81 +301,49 @@ export function Sidebar({
 
           {/* Lists: no heading, a thin line sets them apart from the views. "New list" and "New group" are pinned under the scrolling part. */}
           <div className="my-2 border-t border-line" role="separator" />
-          {customLists.length === 0 ? (
+          {groupedLists.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted">No lists yet. Use "New list" below to make one.</p>
           ) : (
             <DndContext
               sensors={sensors}
               collisionDetection={listCollisionDetection}
               onDragStart={handleDragStart}
+              onDragMove={heldTap.move}
               onDragEnd={handleDragEnd}
-              onDragCancel={() => setActiveId(null)}
+              onDragCancel={() => { heldTap.cancel(); setActiveId(null); }}
             >
               {customLists.find((list) => list.id === activeId)?.groupId && <UngroupDropTarget />}
-              {groupedLists.map((section) => (
-                <GroupedListSection
-                  key={section.group?.id || 'ungrouped'}
-                  group={section.group}
-                  lists={section.lists}
-                  currentView={currentView}
-                  currentListId={currentListId}
-                  onSetView={setView}
-                  activeId={activeId}
-                />
-              ))}
+              <SortableContext items={groupedLists.flatMap(({ group }) => (group ? [groupOrderId(group.id)] : []))} strategy={verticalListSortingStrategy}>
+                {groupedLists.map((section, index) => (
+                  <GroupedListSection
+                    key={section.group?.id || 'ungrouped'}
+                    group={section.group}
+                    lists={section.lists}
+                    currentView={currentView}
+                    currentListId={currentListId}
+                    onSetView={setView}
+                    onEditList={setEditingList}
+                    activeId={activeId}
+                    previousGroupId={groupedLists[index - 1]?.group?.id}
+                    nextGroupId={groupedLists[index + 1]?.group?.id}
+                  />
+                ))}
+              </SortableContext>
               <ListDragOverlay activeId={activeId} lists={customLists} />
             </DndContext>
           )}
 
-          {/* Tags */}
-          <SectionHeading
-            title="Tags"
-            actions={<HeadingAction label="Manage tags" onClick={() => setShowCategoryManager(true)}><Tag size={15} aria-hidden="true" /></HeadingAction>}
+          <SidebarTags
+            tags={categories}
+            openTagId={currentView === 'category' ? currentCategoryId : undefined}
+            darkMode={darkMode}
+            sensors={sensors}
+            getTaskCount={getTaskCountForCategory}
+            showAll={showAllTags}
+            onShowAllChange={setShowAllTags}
+            onOpen={(tagId) => setView('category', undefined, tagId)}
+            onManage={() => setShowCategoryManager(true)}
           />
-          <div className="space-y-0.5">
-            {visibleCategories.map((category) => {
-              const taskCount = getTaskCountForCategory(category.id);
-              const isActive = currentView === 'category' && currentCategoryId === category.id;
-
-              return (
-                <button
-                  key={category.id}
-                  onClick={() => setView('category', undefined, category.id)}
-                  aria-label={withCount(`Tag ${category.name}`, taskCount)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={cn(
-                    ROW_CLASSES,
-                    isActive
-                      ? cn('text-ink font-medium', !selectionStyle(category.color) && 'bg-hover shadow-[inset_3px_0_0_rgb(var(--c-accent))]')
-                      : cn('text-ink', HOVER_TINT_CLASS)
-                  )}
-                  style={isActive ? selectionStyle(category.color) : hoverTintStyle(category.color)}
-                >
-                  <TagGlyph color={category.color} darkMode={darkMode} />
-                  <span className="flex-1 truncate">
-                    {category.emoji && <span className="mr-1.5">{category.emoji}</span>}
-                    {category.name}
-                  </span>
-                  {taskCount > 0 && <span aria-hidden="true" className="text-xs tabular-nums text-muted font-normal">{taskCount}</span>}
-                </button>
-              );
-            })}
-
-            {categories.length > MAX_VISIBLE_CATEGORIES && (
-              <button
-                type="button"
-                onClick={() => setShowAllCategories(prev => !prev)}
-                aria-expanded={showAllCategories}
-                className={cn(ROW_CLASSES, 'text-xs text-muted hover:bg-hover')}
-              >
-                {showAllCategories ? 'Show fewer tags' : `Show ${categories.length - visibleCategories.length} more tag${categories.length - visibleCategories.length === 1 ? '' : 's'}`}
-              </button>
-            )}
-
-            {categories.length === 0 && (
-              <p className="px-3 py-2 text-sm text-muted">No tags yet. Add them in a task's details.</p>
-            )}
-          </div>
         </div>
 
         {/* Always in reach: "New list" with a text label (the main way to make a list), and "New group" as an icon at its right */}
@@ -434,7 +410,18 @@ export function Sidebar({
         </div>
       </div>
       )}
+      {movable && <SidebarResizeHandle />}
     </nav>
+
+      {/* Where the sidebar will be when it is let go now */}
+      {moveTarget && moveTarget !== side && (
+        <div
+          aria-hidden="true"
+          data-sidebar-target={moveTarget}
+          className="pointer-events-none fixed inset-y-0 z-40 border-2 border-dashed border-accent bg-accent/10"
+          style={{ [moveTarget]: 0, width: SIDEBAR_WIDTH_CSS }}
+        />
+      )}
 
       {/* Panels live outside the <nav> so they stay visible when the phone menu slides away */}
       {/* New list and new group open the same kind of side panel */}
@@ -443,6 +430,7 @@ export function Sidebar({
         onClose={() => setShowAddListModal(false)}
         mode="create"
       />
+      {editingList && <ListEditSidebar list={editingList} isOpen mode="edit" onClose={() => setEditingList(null)} />}
       <GroupEditSidebar
         isOpen={showAddGroupModal}
         onClose={() => setShowAddGroupModal(false)}

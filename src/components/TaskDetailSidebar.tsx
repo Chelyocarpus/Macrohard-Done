@@ -17,6 +17,7 @@ import { toggleTaskWithHold } from '../utils/completeTask.ts';
 import { accentVars } from '../utils/accentTheme.ts';
 import { useUiStore, type DetailPanel } from '../stores/uiStore.ts';
 import { useLayoutMode } from '../hooks/useMediaQuery.ts';
+import { useSidebarPrefsStore } from '../stores/sidebarPrefsStore.ts';
 import { CategorySelector } from './CategorySelector.tsx';
 import { AutoSaveIndicator } from './ui/AutoSaveIndicator.tsx';
 import { useAutoSave } from '../hooks/useAutoSave.ts';
@@ -78,6 +79,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
   // Wide screens show an existing task's details as a permanent pane beside the list; everything else
   // (other screen sizes, and the New Task form) opens them over the page: a side panel, or on a phone a bottom sheet
   const layout = useLayoutMode();
+  const onLeft = useSidebarPrefsStore((state) => state.side === 'right'); // always across from the sidebar
   const persistent = layout === 'wide' && mode === 'edit';
   // On a phone the details are a bottom sheet: tell the messages (Undo and so on) how tall its button bar is, so they
   // sit above it instead of covering Duplicate, Pin, Complete and Move
@@ -662,7 +664,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
   return (
     <div
       ref={panelRef}
-      className={persistent ? 'fixed right-0 top-0 bottom-0 z-30 flex w-[360px]' : 'fixed inset-0 z-40 flex flex-col md:flex-row'}
+      className={persistent
+        ? cn('fixed top-0 bottom-0 z-30 flex w-[360px]', onLeft ? 'left-0' : 'right-0')
+        : cn('fixed inset-0 z-40 flex flex-col', onLeft ? 'md:flex-row-reverse' : 'md:flex-row')}
       role={persistent ? 'complementary' : 'dialog'}
       aria-modal={persistent ? undefined : true}
       aria-label="Task details"
@@ -680,8 +684,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
       <div className={cn(
         'w-full bg-canvas flex flex-col border-line pb-[env(safe-area-inset-bottom)]',
         persistent
-          ? 'border-l pt-[env(safe-area-inset-top)]'
-          : 'h-[92dvh] rounded-t-xl shadow-2xl md:h-auto md:w-[400px] md:rounded-none md:border-l md:pt-[env(safe-area-inset-top)]'
+          ? 'pt-[env(safe-area-inset-top)]'
+          : 'h-[92dvh] rounded-t-xl shadow-2xl md:h-auto md:w-[400px] md:rounded-none md:pt-[env(safe-area-inset-top)]',
+        persistent ? (onLeft ? 'border-r' : 'border-l') : (onLeft ? 'md:border-r' : 'md:border-l')
       )}>
         {/* Phone sheet grab handle */}
         {!persistent && <div className="mx-auto mt-2 h-1 w-10 flex-shrink-0 rounded-full bg-line md:hidden" aria-hidden="true" />}

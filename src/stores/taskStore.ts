@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { isNewDay, msUntilTomorrow, showToday } from './todayStore.ts';
-import { saveToStorage } from '../utils/storage.ts';
-import { createWriteScheduler } from '../utils/writeScheduler.ts';
-import type { AppState } from '../types/index.ts';
+import { keepCorruptCopy, removedElsewhere, savedElsewhere, saveToStorage } from '../utils/storage.ts';
+import { createWriteScheduler, SAVE_DELAY_MS } from '../utils/writeScheduler.ts';
+import type { Data } from '../utils/windowSync.ts';
 import type { StoreContext, TaskStore } from './task/types.ts';
 import { loadInitialState, toPersistedState } from './task/initialState.ts';
 import { createTaskActions } from './task/taskActions.ts';
@@ -32,13 +32,51 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
   // The data parts (not the view or look) as they were when last written or loaded. Updates always make new arrays, so a
   // part that is not the same one any more has changed. Used to tell a waiting save of real data from one that only holds
   // a move to another list (see `hasUnsavedData`).
-  const dataParts = (state: AppState) => [state.tasks, state.lists, state.listGroups, state.categories, state.customTimePresets, state.disabledBuiltInPresets];
+  const dataParts = (state: Data): Data => ({
+    tasks: state.tasks,
+    lists: state.lists,
+    listGroups: state.listGroups,
+    categories: state.categories,
+    customTimePresets: state.customTimePresets,
+    disabledBuiltInPresets: state.disabledBuiltInPresets,
+  });
   let savedParts = dataParts(initialState);
-  const markDataSaved = () => { savedParts = dataParts(get()); };
+  const markDataSaved = (data: Data = get()) => { savedParts = dataParts(data); };
 
+  let removalSeenAt: number | null = null;
+  /**
+   * Writes the state to storage.
+   *
+   * Robustness / pitfalls guarded against:
+   * - Another window saved and the browser has not said so yet: that save is taken in first, not written over.
+   * - Another window removed all data and the browser has not said so yet: this save waits a moment longer, so the
+   *   report can stop it (stores/windowSync.ts). Hiding or closing the window asks for a save at once, more than once;
+   *   that does not cut the wait short. If no report comes, the data was cleared in another way and this does save.
+   * - Taking in the other save fails: that save is copied aside, and this window's own changes are still saved.
+   * - A failed write leaves the data marked as unsaved, and a save that a join asked for stays planned as a second try.
+   */
   const writer = createWriteScheduler(() => {
     if (persistenceFrozen) return;
-    if (saveToStorage(toPersistedState(get()))) markDataSaved();
+    if (removedElsewhere()) {
+      removalSeenAt ??= Date.now();
+      if (Date.now() - removalSeenAt < SAVE_DELAY_MS) {
+        writer.schedule();
+        return;
+      }
+    }
+    removalSeenAt = null;
+    if (savedElsewhere()) {
+      try {
+        get().adoptStoredData();
+      } catch (error) {
+        console.error('Could not take in what another window saved:', error);
+        keepCorruptCopy();
+      }
+    }
+    if (saveToStorage(toPersistedState(get()))) {
+      markDataSaved();
+      writer.cancel(); // a join above asked for a save; this was it
+    }
   });
 
   // Save to storage soon after state changes
@@ -61,7 +99,8 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
     freezePersistence,
     toPersistedState,
     // Not tied to a save being queued: a save that failed (storage full) is no longer queued, but its data is still unsaved
-    hasUnsavedData: () => dataParts(get()).some((part, index) => part !== savedParts[index]),
+    hasUnsavedData: () => (Object.keys(savedParts) as (keyof Data)[]).some((part) => get()[part] !== savedParts[part]),
+    savedData: () => savedParts,
     markDataSaved,
     isPersistenceFrozen: () => persistenceFrozen,
   };

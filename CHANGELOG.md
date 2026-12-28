@@ -7,7 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.15] - 2026-12-28
 
+### Added
+- You can now drag more things in the sidebar:
+  - **Groups**: drag a group's heading to move the whole group with its lists, or use **Move up** and **Move down** in its menu.
+  - **Tags**: drag them into the order you want. The first five show before "Show more". The arrows in **Manage tags** do the same.
+  - **Its width**: drag the sidebar's edge. Double-click the edge for the usual width.
+  - **Its side**: drag the dots next to "Done" to the other half of the window, or click them. Task details then open on the opposite side. **Settings > Appearance > Sidebar** has the same choice.
+
+  Width and side are remembered on each device, for all profiles.
+
+### Changed
+- **Manage tags** now lists your tags in the sidebar's order instead of by alphabet.
+
 ### Fixed
+- With the app open in two windows, a change to your lists, groups, tags or times in one window could be lost if you changed something in the other at the same moment. Both changes are now kept; if you change the same thing in both, the later change counts. Something you delete in one window no longer comes back, unless it is a task you were just editing in the other.
+- A new group now shows in the sidebar right away, even if you have no lists yet.
+- On a touch screen, a slow tap in the sidebar now opens the list or tag, or folds the group. Before, holding your finger a little too long did nothing.
+- **Edit list** in a list's menu now also works for lists that are not in a group.
+- The panels for editing a list or group, and for adding a list to a group, no longer open hidden behind the open task details.
+- If a list is deleted in another window while you edit it, its panel now closes and tells you. Before, it stayed open and said "Saved", although nothing was saved.
+- Double-clicking **New list**, **New group** or **Edit** no longer closes the panel right after it opens.
+- Closing a menu with Escape, or a panel opened from a menu, now puts the keyboard back where you were.
 - Typing one digit too many for the year when you set a due date or a reminder no longer turns the page blank. The last real date stays.
 
 ## [0.2.14] - 2026-12-27
