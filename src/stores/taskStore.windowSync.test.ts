@@ -384,7 +384,7 @@ describe('following another window of the app', () => {
     expect(useTaskStore.getState().tasks).toHaveLength(2);
   });
 
-  it('takes the other window\'s version of a task when it is the newer one', async () => {
+  it('keeps what both windows changed in one task, and saves it', async () => {
     const { useTaskStore, STORAGE_KEY, data } = await freshStore();
     data.set(STORAGE_KEY, otherWindowSave({ tasks: [savedTask('t1', 'Old', '2026-11-30T09:00:00.000Z')] }));
     useTaskStore.getState().adoptStoredData();
@@ -392,7 +392,74 @@ describe('following another window of the app', () => {
     data.set(STORAGE_KEY, otherWindowSave({ tasks: [savedTask('t1', 'Edited there, later', '2099-01-01T00:00:00.000Z')] }));
 
     expect(useTaskStore.getState().adoptStoredData()).toBe('merged');
-    expect(useTaskStore.getState().tasks.find((task) => task.id === 't1')?.title).toBe('Edited there, later');
+    const both = { title: 'Edited there, later', notes: 'Edited here, a moment ago' };
+    expect(useTaskStore.getState().tasks.find((task) => task.id === 't1')).toMatchObject(both);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(JSON.parse(data.get(STORAGE_KEY)!).tasks[0]).toMatchObject(both);
+  });
+
+  it('completing one repeating task in both windows leaves one next occurrence', async () => {
+    const { useTaskStore, STORAGE_KEY, data } = await freshStore();
+    const open = { ...savedTask('t1', 'Water the plants'), repeat: 'daily', dueDate: stamp };
+    data.set(STORAGE_KEY, otherWindowSave({ tasks: [open] }));
+    useTaskStore.getState().adoptStoredData();
+    useTaskStore.getState().toggleTask('t1');
+    const later = '2099-01-01T00:00:00.000Z';
+    data.set(STORAGE_KEY, otherWindowSave({ tasks: [
+      { ...open, completed: true, repeatSpawnedId: 'next', updatedAt: later },
+      { ...open, id: 'next', dueDate: '2099-01-02T00:00:00.000Z', createdAt: later, updatedAt: later },
+    ] }));
+
+    expect(useTaskStore.getState().adoptStoredData()).toBe('merged');
+    expect(useTaskStore.getState().tasks.map((task) => task.id).sort()).toEqual(['next', 't1']);
+  });
+
+  it.each([['as it was made', false, ['t1']], ['worked on', true, ['next', 't1']]])('undoing a completion that another window made too: its next occurrence, %s', async (_name, edited, left) => {
+    const { useTaskStore, STORAGE_KEY, data } = await freshStore();
+    const { useToastStore } = await import('./toastStore.ts');
+    const open = { ...savedTask('t1', 'Water the plants'), repeat: 'daily', dueDate: stamp };
+    data.set(STORAGE_KEY, otherWindowSave({ tasks: [open] }));
+    useTaskStore.getState().adoptStoredData();
+    useTaskStore.getState().toggleTask('t1');
+    const undo = useToastStore.getState().toasts.at(-1)!.action!.onClick;
+    const later = '2099-01-01T00:00:00.000Z';
+    data.set(STORAGE_KEY, otherWindowSave({ tasks: [
+      { ...open, completed: true, repeatSpawnedId: 'next', updatedAt: later },
+      { ...open, id: 'next', createdAt: later, updatedAt: edited ? '2099-01-01T00:05:00.000Z' : later },
+    ] }));
+    useTaskStore.getState().adoptStoredData();
+
+    undo();
+    const { tasks } = useTaskStore.getState();
+    expect(tasks.map((task) => task.id).sort()).toEqual(left);
+    expect(tasks.find((task) => task.id === 't1')).toMatchObject({ completed: false, repeatSpawnedId: undefined });
+  });
+
+  it('an open tag that became one with its namesake stays open', async () => {
+    const { useTaskStore, STORAGE_KEY, data } = await freshStore();
+    const mine = useTaskStore.getState().addCategory('Home');
+    useTaskStore.setState({ currentView: 'category', currentCategoryId: mine.id });
+    data.set(STORAGE_KEY, otherWindowSave({ categories: [{ id: 'theirs', name: 'home', createdAt: '2020-01-01T00:00:00.000Z', updatedAt: '2020-01-01T00:00:00.000Z' }] }));
+    useTaskStore.getState().adoptStoredData();
+    expect(useTaskStore.getState().categories.map((tag) => tag.id)).toEqual(['theirs']);
+    expect(useTaskStore.getState()).toMatchObject({ currentView: 'category', currentCategoryId: 'theirs' });
+  });
+
+  it('a tag made with the same name in both windows stays on the tasks of both after a restart', async () => {
+    const { useTaskStore, STORAGE_KEY, data } = await freshStore();
+    const mine = useTaskStore.getState().addCategory('Home');
+    useTaskStore.getState().addTask('Here', 'all', { categoryIds: [mine.id] });
+    data.set(STORAGE_KEY, otherWindowSave({
+      categories: [{ id: 'theirs', name: 'home', createdAt: stamp, updatedAt: stamp }],
+      tasks: [{ ...savedTask('t1', 'There'), categoryIds: ['theirs'] }],
+    }));
+    useTaskStore.getState().adoptStoredData();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const { loadInitialState } = await import('./task/initialState.ts');
+    const { initialState } = loadInitialState();
+    expect(initialState.categories).toHaveLength(1);
+    expect(initialState.tasks.map((task) => task.categoryIds)).toEqual([[initialState.categories[0].id], [initialState.categories[0].id]]);
   });
 
   it('does not ask the cloud sync to upload a copy of the other window\'s save, but does for a join', async () => {

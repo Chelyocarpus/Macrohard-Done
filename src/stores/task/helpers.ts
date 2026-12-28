@@ -32,10 +32,8 @@ export const deduplicateCategoryIds = (categoryIds: string[]): string[] => {
   return Array.from(new Set(categoryIds.filter(id => id && id.trim() !== '')));
 };
 
-// Utility function to normalize category names for comparison
-export const normalizeCategoryName = (name: string): string => {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ');
-};
+// Kept here so existing imports keep working; it lives in utils/tagName.ts (joining two windows uses it too)
+export { normalizeCategoryName } from '../../utils/tagName.ts';
 
 export const REPEAT_VALUES: readonly NonNullable<Task['repeat']>[] = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
 

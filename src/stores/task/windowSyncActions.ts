@@ -1,5 +1,6 @@
 import { loadFromStorage } from '../../utils/storage.ts';
 import { mergeAppData, runAsAdopted } from '../../utils/windowSync.ts';
+import { normalizeCategoryName } from '../../utils/tagName.ts';
 import { loadInitialState } from './initialState.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
@@ -35,7 +36,7 @@ export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, s
    * - After "remove all data" or an undone import (saving is frozen, the page reloads): nothing is changed or saved.
    * - Where this window is looking and how it looks (the open list, search, theme, row height, sidebar) stay as they are:
    *   only the data is taken over. If the open list or tag no longer exists in the new data, the view moves to My Day,
-   *   so it never points at nothing.
+   *   so it never points at nothing. An open tag that became one with another of the same name stays open as that one.
    * - Only memory changes here, and no write is made unless a save was already waiting: following another window can
    *   never write over what that window saved.
    */
@@ -56,10 +57,16 @@ export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, s
       disabledBuiltInPresets: incoming.disabledBuiltInPresets,
     };
 
+    // The open tag, or the one with its name that took its place
+    const openTag = current.categories.find((category) => category.id === current.currentCategoryId);
+    const openName = openTag && normalizeCategoryName(openTag.name);
+    const shownTag = data.categories.find((category) => category.id === current.currentCategoryId)
+      ?? data.categories.find((category) => normalizeCategoryName(category.name) === openName);
     const viewGone =
       (current.currentView === 'list' && !data.lists.some((list) => list.id === current.currentListId))
-      || (current.currentView === 'category' && !data.categories.some((category) => category.id === current.currentCategoryId));
-    const next = viewGone ? { ...data, currentView: 'my-day' as const, currentListId: undefined, currentCategoryId: undefined } : data;
+      || (current.currentView === 'category' && !shownTag);
+    const next = viewGone ? { ...data, currentView: 'my-day' as const, currentListId: undefined, currentCategoryId: undefined }
+      : current.currentView === 'category' ? { ...data, currentCategoryId: shownTag?.id } : data;
     // A copy of what another window saved is not uploaded to the cloud from here (that window does it); a join that holds
     // this window's own waiting change is (its upload was already scheduled when that change was made)
     if (merging) set(next);
