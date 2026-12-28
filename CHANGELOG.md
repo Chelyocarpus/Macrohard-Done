@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If a list is deleted in another window while you edit it, its panel now closes and tells you. Before, it stayed open and said "Saved", although nothing was saved.
 - Double-clicking **New list**, **New group** or **Edit** no longer closes the panel right after it opens.
 - Closing a menu with Escape, or a panel opened from a menu, now puts the keyboard back where you were.
+- With **Minimal** task rows, Search shows each task's list again, so you can tell tasks with the same name apart.
+- With **Minimal** task rows, a task that has a reminder but no due date now shows the reminder. Before, it appeared in Planned without any date.
 - Typing one digit too many for the year when you set a due date or a reminder no longer turns the page blank. The last real date stays.
 
 ## [0.2.14] - 2026-12-27
