@@ -414,6 +414,7 @@ export function GroupedListSection({
                 <div className="absolute right-0 top-full mt-1 bg-canvas border border-line rounded-md shadow-lg z-30 min-w-[120px]">
                   <button
                     onClick={() => {
+                      groupActionsRef.current?.focus(); // this menu item is about to go: the panel gives the focus back here
                       setShowGroupEditSidebar(true);
                       setShowGroupMenu(false);
                     }}

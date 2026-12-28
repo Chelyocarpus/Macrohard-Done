@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../support/test.ts';
-import { addTask, createList, openApp, openDetails, sidebar } from '../support/app.ts';
+import { addTask, createList, details, openApp, openDetails, sidebar } from '../support/app.ts';
 
 async function createGroup(page: Page, name: string): Promise<void> {
   await sidebar(page).getByRole('button', { name: 'New group' }).click();
@@ -83,6 +83,50 @@ test('two windows that change lists at the same moment keep both changes', async
   await page.waitForTimeout(1000); // longer than a save waits
   await other.reload();
   for (const list of ['Groceries', 'Work']) await expect(sidebar(other).getByRole('button', { name: list, exact: true })).toBeVisible();
+});
+
+test('panels opened from the sidebar lie over the open task details, on either side', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await createList(page, 'Shopping');
+  await createGroup(page, 'Home');
+  await addTask(page, 'Water the plants');
+  await openDetails(page, 'Water the plants');
+  const heading = sidebar(page).getByRole('button', { name: 'Group actions for Home' }).locator('xpath=ancestor::div[contains(@class,"group/head")]');
+
+  // Filling a field works under another panel too, but a click does not: it lands on whatever lies on top
+  for (const [side, list, inGroup] of [['left', 'Groceries', 'Repairs'], ['right', 'Errands', 'Cleaning']]) {
+    if (side === 'right') await page.getByRole('button', { name: 'Move sidebar to the right' }).press('Enter');
+    await expect.poll(async () => (await box(sidebar(page))).x).toBe(side === 'left' ? 0 : 1280 - 260);
+
+    await heading.hover();
+    await sidebar(page).getByRole('button', { name: 'Add list to group' }).click();
+    const add = page.getByRole('dialog', { name: 'New list' });
+    await add.getByRole('textbox', { name: 'List name' }).click();
+    await page.keyboard.type(inGroup);
+    await add.getByRole('button', { name: 'Create list' }).click();
+    await expect(add).toBeHidden();
+
+    // A list outside any group, then one inside a group
+    for (const [from, to] of [[side === 'left' ? 'Shopping' : 'Groceries', list], [inGroup, `${inGroup} 2`]]) {
+      await sidebar(page).getByRole('button', { name: from, exact: true }).click({ button: 'right' });
+      await page.getByRole('button', { name: 'Edit list' }).click();
+      const edit = page.getByRole('dialog', { name: 'Edit list' });
+      await edit.getByRole('textbox', { name: 'List name' }).click({ clickCount: 3 });
+      await page.keyboard.type(to);
+      await edit.getByRole('button', { name: 'Done' }).click();
+      await expect(edit).toBeHidden();
+      await expect(sidebar(page).getByRole('button', { name: to, exact: true })).toBeVisible();
+    }
+
+    await heading.hover();
+    await sidebar(page).getByRole('button', { name: 'Group actions for Home' }).click();
+    await sidebar(page).getByRole('button', { name: 'Edit', exact: true }).click();
+    const editGroup = page.getByRole('dialog', { name: 'Edit group' });
+    await editGroup.getByRole('button', { name: 'Close' }).click();
+    await expect(editGroup).toBeHidden();
+    await expect(sidebar(page).getByRole('button', { name: 'Group actions for Home' })).toBeFocused();
+  }
+  await expect(details(page)).toBeVisible(); // still open behind them
 });
 
 test('a group is dragged by its heading, with its lists, and stays there', async ({ page }) => {

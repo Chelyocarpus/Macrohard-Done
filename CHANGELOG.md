@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new group now shows in the sidebar right away, even if you have no lists yet.
 - On a touch screen, a slow tap in the sidebar now opens the list or tag, or folds the group. Before, holding your finger a little too long did nothing.
 - **Edit list** in a list's menu now also works for lists that are not in a group.
+- The panels for editing a list or group, and for adding a list to a group, no longer open hidden behind the open task details.
 
 ## [0.2.14] - 2026-12-27
 
