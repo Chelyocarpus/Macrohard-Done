@@ -36,6 +36,32 @@ async function addFullTask(page: Page): Promise<void> {
   await goTo(page, 'My Day');
 }
 
+/** Two open tasks with the same name, due today: one in Garden, one in Office */
+async function addTwins(page: Page): Promise<void> {
+  for (const list of ['Garden', 'Office']) {
+    await createList(page, list);
+    await goTo(page, list);
+    await addTask(page, 'Buy supplies today');
+  }
+}
+
+async function searchFor(page: Page, text: string): Promise<void> {
+  await page.goto('./#/search');
+  await page.getByRole('searchbox', { name: 'Search tasks' }).fill(text);
+}
+
+/** A task with a reminder tomorrow and no due date, in the list that is open */
+async function addReminderTask(page: Page, name: string): Promise<void> {
+  await addTask(page, name);
+  const panel = await openDetails(page, name);
+  await panel.getByRole('button', { name: /^Reminder/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Set Reminder' });
+  await picker.getByRole('button', { name: 'Tomorrow' }).click();
+  await picker.getByRole('button', { name: 'Apply' }).click();
+  await expect(picker).toBeHidden();
+  await panel.getByRole('button', { name: 'Done', exact: true }).click();
+}
+
 const box = async (target: Locator) => {
   const found = await target.boundingBox();
   expect(found).not.toBeNull();
@@ -123,6 +149,90 @@ test('minimal rows show the title and due date on one line, with the My Day butt
   expect(Math.abs(due.middle - words.middle)).toBeLessThanOrEqual(2);
   expect(due.x).toBeGreaterThanOrEqual(words.right);
   expect((await box(task)).height).toBeLessThanOrEqual(44);
+});
+
+test('in Search a minimal row also names its list, so two tasks with the same name can be told apart', async ({ page }) => {
+  await openApp(page);
+  await addTwins(page);
+  await chooseSize(page, 'Minimal');
+  await searchFor(page, 'supplies');
+  const tasks = row(page, 'Buy supplies');
+  await expect(tasks).toHaveCount(2);
+  for (const list of ['Garden', 'Office']) {
+    const task = tasks.filter({ has: page.getByRole('button', { name: `Open list: ${list}` }) });
+    await expect(task).toHaveCount(1);
+    // One line: the title, the date, the list
+    const words = await box(task.getByText('Buy supplies', { exact: true }));
+    const due = await box(task.getByText('Due Today', { exact: true }));
+    const link = await box(task.getByRole('button', { name: `Open list: ${list}` }));
+    expect(Math.abs(due.middle - words.middle)).toBeLessThanOrEqual(2);
+    expect(Math.abs(link.middle - words.middle)).toBeLessThanOrEqual(2);
+    expect(due.x).toBeGreaterThanOrEqual(words.right);
+    expect(link.x).toBeGreaterThanOrEqual(due.right);
+  }
+
+  await tasks.getByRole('button', { name: 'Open list: Office' }).click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 2 }).first()).toHaveText('Office');
+});
+
+test('a minimal row in Planned shows the reminder of a task without a due date', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addReminderTask(page, 'Call the bank');
+  await addTask(page, 'Pay the rent tomorrow');
+  await chooseSize(page, 'Minimal');
+  await goTo(page, 'Planned');
+  const reminder = row(page, 'Call the bank').getByText(/^Remind Tomorrow, \d+:\d\d\s[AP]M$/);
+  await expect(reminder).toBeVisible();
+  const words = await box(title(page, 'Call the bank'));
+  const place = await box(reminder);
+  expect(Math.abs(place.middle - words.middle)).toBeLessThanOrEqual(2);
+  expect(place.x).toBeGreaterThanOrEqual(words.right);
+  // A due date still comes first, and Planned still names no lists
+  await expect(row(page, 'Pay the rent')).toContainText('Due Tomorrow');
+  await expect(row(page, 'Pay the rent')).not.toContainText('Remind');
+  await expect(page.getByRole('main').getByRole('button', { name: /^Open list/ })).toHaveCount(0);
+});
+
+test('a minimal row says when a "remind before" lost the due date it counts from', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Renew passport tomorrow 15:00 ~1d');
+  await chooseSize(page, 'Minimal');
+  await page.goto('./#/tasks');
+  await expect(row(page, 'Renew passport')).toContainText('Due Tomorrow, 3:00');
+  await expect(row(page, 'Renew passport')).not.toContainText('Remind'); // a due date comes first
+  const panel = await openDetails(page, 'Renew passport');
+  await panel.getByRole('button', { name: 'Remove due date' }).click();
+  await expect(row(page, 'Renew passport')).toContainText('Remind 1 day before (needs a due time)');
+});
+
+test('at every width a minimal row keeps room for its title beside a long reminder and list name', async ({ page }) => {
+  const name = 'Call the bank about the new mortgage offer';
+  await openApp(page);
+  await createList(page, 'House and garden projects');
+  await goTo(page, 'House and garden projects');
+  await addReminderTask(page, name);
+  await chooseSize(page, 'Minimal');
+  await searchFor(page, 'mortgage');
+  const task = row(page, name);
+  const link = task.getByRole('button', { name: 'Open list: House and garden projects' });
+  for (const width of [1280, 1100, 960, 860, 780, 700, 640, 560, 500, 440, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    // Again until the page has settled into the new size
+    await expect(async () => {
+      const card = await box(task);
+      const words = await box(title(page, name).locator('..')); // the title's column
+      const actions = await box(task.getByRole('button', { name: 'Mark as important' }));
+      expect(words.width, `title at ${width}px`).toBeGreaterThanOrEqual(120);
+      for (const detail of [task.getByText(/^Remind Tomorrow/), link]) {
+        const place = await box(detail);
+        expect(place.width, `detail at ${width}px`).toBeGreaterThanOrEqual(40);
+        expect(place.right, `detail at ${width}px`).toBeLessThanOrEqual(actions.x + 1);
+        expect(place.y + place.height, `detail at ${width}px`).toBeLessThanOrEqual(card.y + card.height);
+        // Beside the title or under it, never over it
+        expect(place.x >= words.right - 7 || place.y >= words.y + words.height - 1, `detail beside or under the title at ${width}px`).toBe(true);
+      }
+    }).toPass({ timeout: 5_000 });
+  }
 });
 
 test.describe('on a phone', () => {
