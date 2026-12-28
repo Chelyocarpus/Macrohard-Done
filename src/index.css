@@ -221,8 +221,9 @@
 
   /* A one-line row: the title, and beside it the due date (minimal) or the list (completed). The space they get depends on
      the open panes and the text size, not only on the window, so the row itself is measured. Under 17rem (272px) the date
-     goes under the title. Under 11rem (a phone with extra large text) one line holds a word or two, so the title gets a
-     second line and a completed task leaves its list out. */
+     goes under the title; under 28rem already when there is more than a due date (.task-line-long: a reminder, which has
+     longer words, or the list as well), as the title would be left with a word or less. Under 11rem (a phone with extra
+     large text) one line holds a word or two, so the title gets a second line and a completed task leaves its list out. */
   .task-line {
     container-type: inline-size;
     flex: 1 1 0%;
@@ -237,8 +238,31 @@
 
   @container (max-width: 17rem) {
     .task-line-parts:not(.task-line-done) {
-      flex-direction: column;
-      align-items: stretch;
+      flex-wrap: wrap;
+    }
+
+    .task-line-parts:not(.task-line-done) > .task-content {
+      flex-basis: 100%;
+    }
+
+    /* A long date or reminder may take two lines here: on one it would run under the buttons */
+    .task-line-parts:not(.task-line-done) > :not(.task-content) {
+      max-width: 100%;
+      white-space: normal;
+    }
+  }
+
+  @container (max-width: 28rem) {
+    .task-line-long {
+      flex-wrap: wrap;
+    }
+
+    .task-line-long > .task-content {
+      flex-basis: 100%;
+    }
+
+    .task-line-long > button {
+      max-width: 100%;
     }
   }
 

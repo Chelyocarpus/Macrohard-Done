@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.15] - 2026-12-28
+
+### Fixed
+- With **Minimal** task rows, Search shows each task's list again, so you can tell tasks with the same name apart.
+- With **Minimal** task rows, a task that has a reminder but no due date now shows the reminder. Before, it appeared in Planned without any date.
+
 ## [0.2.14] - 2026-12-27
 
 ### Added
