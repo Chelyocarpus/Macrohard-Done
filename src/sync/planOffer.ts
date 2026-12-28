@@ -15,6 +15,8 @@ export interface PriceOption {
   per: '/ month' | '/ year';
   /** What is really charged, and how often. Always shown next to the big figure. */
   billed: string;
+  /** The same for someone who has a plan now, or may have one. "Billed €36" would read as their own bill, also in a free month. */
+  ifPaid: string;
 }
 
 export interface PlanPrices {
@@ -83,14 +85,14 @@ export function planPrices(monthText: string | undefined, yearText: string | und
     return `${before}${Math.floor(cents / 100)}${decimals}${after}`;
   };
 
-  const monthly: PriceOption | null = month === null ? null : { price: month, per: '/ month', billed: `Billed ${month} every month${vat}` };
+  const monthly: PriceOption | null = month === null ? null : { price: month, per: '/ month', billed: `Billed ${month} every month${vat}`, ifPaid: `${month} if paid every month${vat}` };
   const sameCurrency = yearAmount !== null && monthAmount !== null && yearAmount.currency === monthAmount.currency;
   const decimals = !!yearAmount?.separator || (sameCurrency && !!monthAmount.separator);
   const step = yearAmount && hasNoCents(yearAmount.currency, decimals) ? 100 : 1;
   const perMonth = yearAmount && write(Math.ceil(yearAmount.cents / (12 * step)) * step, yearAmount);
   const yearly: PriceOption | null = year === null ? null
-    : perMonth ? { price: perMonth, per: '/ month', billed: `Billed ${year} once a year${vat}` }
-    : { price: year, per: '/ year', billed: `Billed once a year${vat}` };
+    : perMonth ? { price: perMonth, per: '/ month', billed: `Billed ${year} once a year${vat}`, ifPaid: `${year} if paid once a year${vat}` }
+    : { price: year, per: '/ year', billed: `Billed once a year${vat}`, ifPaid: `If paid once a year${vat}` };
 
   const lessCents = sameCurrency ? Math.floor((monthAmount.cents * 12 - yearAmount.cents) / step) * step : 0;
   const saving = yearAmount && lessCents > 0 ? write(lessCents, yearAmount) : null;

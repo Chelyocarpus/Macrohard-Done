@@ -184,19 +184,23 @@ function ServerComparison() {
 /** The Plans page (`#/plans`): what is free, what syncing costs, and which of these you have */
 export function PlansView() {
   const signedIn = useSyncStore((s) => s.identity !== null);
+  // Kept here, because signing in swaps the component below and would put the switch back to Yearly
+  const [billing, setBilling] = useState<Billing>('yearly');
   if (!isPlanRequired) {
     return <p className="mx-auto w-full max-w-2xl px-4 py-6 text-sm text-muted">This copy of the app has no plans. Everything in it is free, syncing included.</p>;
   }
-  return signedIn ? <AccountPlans /> : <Plans plan={null} />;
+  return signedIn ? <AccountPlans billing={billing} onBilling={setBilling} /> : <Plans plan={null} billing={billing} onBilling={setBilling} />;
 }
 
+interface BillingChoice { billing: Billing; onBilling: (billing: Billing) => void }
+
 /** The plan is only looked up for someone signed in, so this is a component of its own */
-function AccountPlans() {
-  return <Plans plan={useAccountPlan().text} />;
+function AccountPlans(choice: BillingChoice) {
+  return <Plans plan={useAccountPlan().text} {...choice} />;
 }
 
 /** `plan`: what the account has, or null when nobody is signed in */
-function Plans({ plan }: { plan: PlanText | null }) {
+function Plans({ plan, billing, onBilling }: { plan: PlanText | null } & BillingChoice) {
   const signedIn = plan !== null;
   const stopped = useSyncStore((s) => s.phase === 'needs-plan');
   const unknownPerson = useSyncStore((s) => s.identity === null && (s.checking || s.phase === 'error'));
@@ -204,7 +208,8 @@ function Plans({ plan }: { plan: PlanText | null }) {
   const unknown = plan ? !plan.known && !stopped : unknownPerson;
   // The mark and the note under the button use the same answer, so they can't contradict each other
   const syncing = signedIn && !stopped && !unknown && !plan.over;
-  const [billing, setBilling] = useState<Billing>('yearly');
+  // "Billed" is only for someone who surely has no plan. Also while the app starts, or when a plan was renewed but syncing has not started again
+  const mayHavePlan = plan ? !plan.over : unknownPerson;
   const { yearly, monthly } = offeredPrices;
   const shownPrice = yearly && monthly ? { yearly, monthly }[billing] : yearly ?? monthly;
   return (
@@ -235,8 +240,8 @@ function Plans({ plan }: { plan: PlanText | null }) {
           description="The same tasks on all your devices."
           price={shownPrice?.price ?? 'Paid plan'}
           per={shownPrice?.per}
-          billed={shownPrice?.billed ?? 'No price listed'}
-          priceSwitch={yearly && monthly && <BillingSwitch value={billing} onChange={setBilling} />}
+          billed={(mayHavePlan ? shownPrice?.ifPaid : shownPrice?.billed) ?? 'No price listed'}
+          priceSwitch={yearly && monthly && <BillingSwitch value={billing} onChange={onBilling} />}
           current={syncing}
           highlighted
           action={<Button className="h-auto min-h-10 w-full" variant={syncing ? 'secondary' : 'primary'} onClick={openAccount}>{signedIn ? 'Manage account' : unknownPerson ? 'Open account' : 'Sign in or create an account'}</Button>}

@@ -72,11 +72,19 @@ test('the Plans page shows the price and which plan you have, before, during and
   await expect(sync).toContainText('New accounts start with a free month.');
   await expect(currentPlan(page)).toHaveAccessibleName('Without a plan');
   await expect(page.getByRole('button', { name: /^Add a task/ })).toBeHidden();
+  await sync.getByText('Monthly', { exact: true }).click();
+  await expect(sync).toContainText('Billed €4 every month, incl. VAT');
 
   await signUp(page, email);
   await expectSynced(page, email);
   await expect(currentPlan(page)).toHaveAccessibleName('Sync');
   await expect(sync).toContainText('Free month. Syncing is free until');
+  // Signing in keeps the choice, and the prices don't read as a bill for someone who pays nothing now
+  await expect(sync.getByRole('radio', { name: 'Monthly' })).toBeChecked();
+  await expect(sync).toContainText('€4 if paid every month, incl. VAT');
+  await sync.getByText('Yearly (save €12)').click();
+  await expect(sync).toContainText('€36 if paid once a year, incl. VAT');
+  await expect(sync).not.toContainText('Billed');
 
   // Coming back to the window later looks the plan up again
   let minutes = 0;

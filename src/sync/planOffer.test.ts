@@ -10,12 +10,12 @@ describe('parsePrice', () => {
 });
 
 describe('planPrices', () => {
-  const monthly = { price: '€3.50', per: '/ month', billed: 'Billed €3.50 every month' };
+  const monthly = { price: '€3.50', per: '/ month', billed: 'Billed €3.50 every month', ifPaid: '€3.50 if paid every month' };
   const perMonth = (year: string, month?: string) => planPrices(month, year).yearly?.price;
 
   it('shows a yearly price per month, with what is charged and what it saves', () => {
     expect(planPrices('€3.50', '€30')).toEqual({
-      yearly: { price: '€2.50', per: '/ month', billed: 'Billed €30 once a year' },
+      yearly: { price: '€2.50', per: '/ month', billed: 'Billed €30 once a year', ifPaid: '€30 if paid once a year' },
       monthly,
       saving: '€12',
       summary: '€30 a year (€2.50 a month), or €3.50 month by month',
@@ -72,7 +72,7 @@ describe('planPrices', () => {
   it('calculates nothing from a yearly price it can\'t read for certain, and shows it as written', () => {
     for (const year of ['€1,200', '€1.200', '€30/year', '€30 yr', '30 yr', '30 pa', '30 TTC', '30 PER', 'chf 30', '30.-', '€30 EUR', '-€30', '€0', 'thirty']) {
       expect(planPrices('€3.50', year), year).toEqual({
-        yearly: { price: year, per: '/ year', billed: 'Billed once a year' },
+        yearly: { price: year, per: '/ year', billed: 'Billed once a year', ifPaid: 'If paid once a year' },
         monthly,
         saving: null,
         summary: `${year} a year, or €3.50 month by month`,
@@ -86,19 +86,19 @@ describe('planPrices', () => {
 
   it('says that VAT is included wherever it names what is charged, and only when told so', () => {
     expect(planPrices('€4', '€36', true)).toEqual({
-      yearly: { price: '€3', per: '/ month', billed: 'Billed €36 once a year, incl. VAT' },
-      monthly: { price: '€4', per: '/ month', billed: 'Billed €4 every month, incl. VAT' },
+      yearly: { price: '€3', per: '/ month', billed: 'Billed €36 once a year, incl. VAT', ifPaid: '€36 if paid once a year, incl. VAT' },
+      monthly: { price: '€4', per: '/ month', billed: 'Billed €4 every month, incl. VAT', ifPaid: '€4 if paid every month, incl. VAT' },
       saving: '€12',
       summary: '€36 a year (€3 a month), or €4 month by month, incl. VAT',
     });
-    expect(planPrices(undefined, '€1,200', true)).toMatchObject({ yearly: { billed: 'Billed once a year, incl. VAT' }, summary: '€1,200 a year, incl. VAT' });
+    expect(planPrices(undefined, '€1,200', true)).toMatchObject({ yearly: { billed: 'Billed once a year, incl. VAT', ifPaid: 'If paid once a year, incl. VAT' }, summary: '€1,200 a year, incl. VAT' });
     expect(planPrices('€4', undefined, true).summary).toBe('€4 a month, incl. VAT');
     expect(planPrices(undefined, undefined, true).summary).toBe('A paid plan');
     expect(JSON.stringify(planPrices('€4', '€36'))).not.toContain('VAT');
   });
 
   it('works with one price or none', () => {
-    expect(planPrices('€3', undefined)).toEqual({ yearly: null, monthly: { price: '€3', per: '/ month', billed: 'Billed €3 every month' }, saving: null, summary: '€3 a month' });
+    expect(planPrices('€3', undefined)).toEqual({ yearly: null, monthly: { price: '€3', per: '/ month', billed: 'Billed €3 every month', ifPaid: '€3 if paid every month' }, saving: null, summary: '€3 a month' });
     expect(planPrices(' ', '€30')).toMatchObject({ yearly: { price: '€2.50' }, monthly: null, saving: null, summary: '€30 a year (€2.50 a month)' });
     expect(planPrices(undefined, '')).toEqual({ yearly: null, monthly: null, saving: null, summary: 'A paid plan' });
   });
