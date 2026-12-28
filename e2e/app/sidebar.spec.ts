@@ -129,6 +129,112 @@ test('panels opened from the sidebar lie over the open task details, on either s
   await expect(details(page)).toBeVisible(); // still open behind them
 });
 
+test('a double-click on a button that opens a list or group panel leaves the panel open; one click beside it closes it', async ({ page }) => {
+  await openApp(page);
+  await createList(page, 'Work');
+  await createGroup(page, 'Home');
+  const openers: [string, () => Promise<Locator>][] = [
+    ['New list', async () => sidebar(page).getByRole('button', { name: 'New list' })],
+    ['New group', async () => sidebar(page).getByRole('button', { name: 'New group' })],
+    ['Edit list', async () => {
+      await sidebar(page).getByRole('button', { name: 'Work', exact: true }).click({ button: 'right' });
+      return page.getByRole('button', { name: 'Edit list' });
+    }],
+    ['Edit group', async () => {
+      await sidebar(page).getByRole('button', { name: 'Group actions for Home' }).press('Enter');
+      return sidebar(page).getByRole('button', { name: 'Edit', exact: true });
+    }],
+  ];
+  for (const [title, opener] of openers) {
+    const panel = page.getByRole('dialog', { name: title });
+    await (await opener()).dblclick({ delay: 40 });
+    await page.waitForTimeout(300); // long enough for a panel that closes again to be gone
+    await expect(panel).toBeVisible();
+    await page.mouse.click(400, 300);
+    await expect(panel).toBeHidden();
+  }
+});
+
+test('closing the menu of a list, or the panel opened from it, puts the keyboard back on the button', async ({ page }) => {
+  await openApp(page);
+  await createList(page, 'Work');
+  const more = sidebar(page).getByRole('button', { name: 'More actions for Work' });
+  const editList = page.getByRole('button', { name: 'Edit list' });
+
+  await more.press('Enter');
+  await editList.focus();
+  await page.keyboard.press('Escape');
+  await expect(editList).toBeHidden();
+  await expect(more).toBeFocused();
+
+  await more.press('Enter');
+  await editList.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Edit list' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Edit list' })).toBeHidden();
+  await expect(more).toBeFocused();
+
+  // Enter held down a little too long does the item's work once, and does not open the menu again
+  await createList(page, 'Garden');
+  await more.press('Enter');
+  await page.getByRole('button', { name: 'Move down' }).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(editList).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect.poll(async () => (await box(more)).y > (await box(sidebar(page).getByRole('button', { name: 'More actions for Garden' }))).y).toBe(true);
+
+  // A click somewhere else closes the menu too, and the focus goes where the click went
+  await sidebar(page).getByRole('button', { name: 'Work', exact: true }).click({ button: 'right' });
+  await expect(editList).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).focus();
+  await page.getByRole('main').click({ position: { x: 300, y: 20 } });
+  await expect(editList).toBeHidden();
+  await expect(more).not.toBeFocused();
+});
+
+test('an open list panel closes, and says why, when its list is deleted in another window', async ({ page, context }) => {
+  await openApp(page);
+  for (const name of ['Work', 'Shopping', 'Garden']) await createList(page, name);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  const panel = page.getByRole('dialog', { name: 'Edit list' });
+  const openers = {
+    Shopping: async () => {
+      await sidebar(page).getByRole('button', { name: 'Shopping', exact: true }).click({ button: 'right' });
+      await page.getByRole('button', { name: 'Edit list' }).click();
+    },
+    // From the list's own page, which closes as well
+    Garden: async () => {
+      await sidebar(page).getByRole('button', { name: 'Garden', exact: true }).click();
+      await page.getByRole('main').getByRole('button', { name: 'Edit list Garden' }).click();
+    },
+    // The last list there is: the sidebar then shows "No lists yet"
+    Work: async () => {
+      await sidebar(page).getByRole('button', { name: 'Work', exact: true }).click({ button: 'right' });
+      await page.getByRole('button', { name: 'Edit list' }).click();
+    },
+  };
+  for (const [name, open] of Object.entries(openers)) {
+    await open();
+    await expect(panel).toBeVisible();
+    await sidebar(other).getByRole('button', { name, exact: true }).click({ button: 'right' });
+    await other.getByRole('button', { name: 'Remove list' }).click();
+    await expect(panel).toBeHidden();
+    await expect(page.getByText(`"${name}" no longer exists`)).toHaveCount(1);
+    await expect(sidebar(page).getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+
+  // Removing it in the panel itself needs no such message
+  await createList(page, 'Club');
+  await sidebar(page).getByRole('button', { name: 'Club', exact: true }).click({ button: 'right' });
+  await page.getByRole('button', { name: 'Edit list' }).click();
+  await panel.getByRole('button', { name: 'Remove' }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByText('"Club" was removed')).toBeVisible();
+  await expect(page.getByText('"Club" no longer exists')).toHaveCount(0);
+});
+
 test('a group is dragged by its heading, with its lists, and stays there', async ({ page }) => {
   await openApp(page);
   await createList(page, 'Loose');

@@ -31,7 +31,8 @@ export function SidePanel({ title, onClose, children, footer }: SidePanelProps) 
 
   return createPortal(
     <div ref={ref} className={cn('fixed inset-0 z-40 flex', onLeft && 'flex-row-reverse')} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="flex-1 bg-black/25" onClick={onClose} />
+      {/* Not the second click of a double-click: it was meant for the button that opened this, and lands here */}
+      <div className="flex-1 bg-black/25" onClick={(event) => { if (event.detail < 2) onClose(); }} />
       <div className="relative flex w-full flex-col bg-canvas shadow-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:w-96">
         <div className="flex items-center justify-between border-b border-line px-6 py-3">
           <h2 className="text-xl font-semibold text-ink">{title}</h2>

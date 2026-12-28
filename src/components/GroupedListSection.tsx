@@ -39,6 +39,7 @@ interface GroupedListSectionProps {
   currentView: string;
   currentListId?: string;
   onSetView: (view: 'list', listId: string) => void;
+  onEditList: (list: TaskList) => void;
   activeId: string | null;
   /** The groups above and below this one, for "Move up" and "Move down" */
   previousGroupId?: string;
@@ -236,6 +237,7 @@ export function GroupedListSection({
   currentView, 
   currentListId, 
   onSetView, 
+  onEditList,
   activeId,
   previousGroupId,
   nextGroupId
@@ -243,7 +245,6 @@ export function GroupedListSection({
   const [showGroupMenu, setShowGroupMenu] = useState(false);
   const groupActionsRef = useRef<HTMLButtonElement>(null);
   const [showAddListModal, setShowAddListModal] = useState(false);
-  const [editingList, setEditingList] = useState<TaskList | null>(null);
   const [showGroupEditSidebar, setShowGroupEditSidebar] = useState(false);
   
   // Selected: only what is used here. `tasks` is listed too because the getters below read it; without it a change would not re-render.
@@ -270,10 +271,6 @@ export function GroupedListSection({
     setShowAddListModal(true);
   };
 
-  const handleEditList = (list: TaskList) => {
-    setEditingList(list);
-  };
-
   const handleCreateTask = (listId: string) => {
     setView('list', listId);
     // For now, just switch to the list view. Could open a task creation sidebar in the future
@@ -289,11 +286,6 @@ export function GroupedListSection({
   const shownLists = group?.collapsed ? lists.filter((list) => currentView === 'list' && currentListId === list.id) : lists;
   // What the closed group's heading shows: the open tasks in all of its lists
   const groupTaskCount = lists.reduce((sum, list) => sum + getTaskCountForList(list.id), 0);
-
-  // For the lists of a group and for those outside any
-  const editPanel = editingList && (
-    <ListEditSidebar list={editingList} isOpen mode="edit" onClose={() => setEditingList(null)} />
-  );
 
   if (!group) {
     // Ungrouped lists
@@ -321,7 +313,7 @@ export function GroupedListSection({
                       isActive={isActive}
                       taskCount={taskCount}
                       onClick={() => onSetView('list', list.id)}
-                      onEditList={handleEditList}
+                      onEditList={onEditList}
                       onCreateTask={handleCreateTask}
                       onMove={moveList}
                       canMove={canMove}
@@ -340,7 +332,6 @@ export function GroupedListSection({
             </div>
           </DroppableUngroupedArea>
         </SortableContext>
-        {editPanel}
       </div>
     );
   }
@@ -480,7 +471,7 @@ export function GroupedListSection({
                       isActive={isActive}
                       taskCount={taskCount}
                       onClick={() => onSetView('list', list.id)}
-                      onEditList={handleEditList}
+                      onEditList={onEditList}
                       onCreateTask={handleCreateTask}
                       onMove={moveList}
                       canMove={canMove}
@@ -511,7 +502,6 @@ export function GroupedListSection({
         groupId={group?.id || null}
       />
 
-      {editPanel}
       {group && (
         <GroupEditSidebar
           group={group}

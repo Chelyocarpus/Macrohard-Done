@@ -30,6 +30,7 @@ import { UngroupDropTarget } from './UngroupDropTarget.tsx';
 import { DndContext, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
+import type { TaskList } from '../types/index.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 
@@ -59,6 +60,7 @@ export function Sidebar({
   const account = useAccountEntry();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [editingList, setEditingList] = useState<TaskList | null>(null);
   const [showAllTags, setShowAllTags] = useState(false);
   const tagManagerRef = useRef<HTMLDivElement>(null);
   useFocusTrap(tagManagerRef, showCategoryManager);
@@ -320,6 +322,7 @@ export function Sidebar({
                     currentView={currentView}
                     currentListId={currentListId}
                     onSetView={setView}
+                    onEditList={setEditingList}
                     activeId={activeId}
                     previousGroupId={groupedLists[index - 1]?.group?.id}
                     nextGroupId={groupedLists[index + 1]?.group?.id}
@@ -427,6 +430,7 @@ export function Sidebar({
         onClose={() => setShowAddListModal(false)}
         mode="create"
       />
+      {editingList && <ListEditSidebar list={editingList} isOpen mode="edit" onClose={() => setEditingList(null)} />}
       <GroupEditSidebar
         isOpen={showAddGroupModal}
         onClose={() => setShowAddGroupModal(false)}
