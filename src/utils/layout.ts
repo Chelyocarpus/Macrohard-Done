@@ -6,14 +6,17 @@
  * - medium (700 to 1099px): the sidebar shrinks to icons and the details open over the list.
  * - narrow (under 700px):   one screen at a time: Lists, then a list, with the details as a bottom sheet.
  */
+import { SIDEBAR_DEFAULT_WIDTH, type SidebarSide } from './sidebarPrefs.ts';
+
 export type LayoutMode = 'wide' | 'medium' | 'narrow';
 
 export const WIDE_MIN_WIDTH = 1100;
 export const MEDIUM_MIN_WIDTH = 700;
 
-export const SIDEBAR_WIDTH = 260;
 export const SIDEBAR_ICON_WIDTH = 64;
 export const DETAIL_PANE_WIDTH = 360;
+/** The labelled sidebar's width, which the person can change (stores/sidebarPrefsStore.ts puts it on the page) */
+export const SIDEBAR_WIDTH_CSS = `var(--sidebar-width, ${SIDEBAR_DEFAULT_WIDTH}px)`;
 
 export function layoutModeForWidth(width: number): LayoutMode {
   if (!Number.isFinite(width)) return 'wide'; // unknown width: the desktop layout is the safe default
@@ -33,13 +36,15 @@ export function isSidebarCollapsed(mode: LayoutMode, storedCollapsed: boolean): 
   return storedCollapsed;
 }
 
-/** Space the page content leaves free for the fixed sidebar (left) and the permanent details pane (right). */
-export function contentInsets(mode: LayoutMode, storedCollapsed: boolean, detailPaneOpen: boolean): { left: number; right: number } {
-  if (mode === 'narrow') return { left: 0, right: 0 };
-  return {
-    left: isSidebarCollapsed(mode, storedCollapsed) ? SIDEBAR_ICON_WIDTH : SIDEBAR_WIDTH,
-    right: mode === 'wide' && detailPaneOpen ? DETAIL_PANE_WIDTH : 0,
-  };
+/**
+ * Space the page content leaves free for the fixed sidebar and, on the other side, the permanent details pane.
+ * CSS lengths, not numbers: the sidebar's width is a variable of the page.
+ */
+export function contentInsets(mode: LayoutMode, storedCollapsed: boolean, detailPaneOpen: boolean, side: SidebarSide = 'left'): { left: string; right: string } {
+  if (mode === 'narrow') return { left: '0px', right: '0px' };
+  const sidebar = isSidebarCollapsed(mode, storedCollapsed) ? `${SIDEBAR_ICON_WIDTH}px` : SIDEBAR_WIDTH_CSS;
+  const details = mode === 'wide' && detailPaneOpen ? `${DETAIL_PANE_WIDTH}px` : '0px';
+  return side === 'left' ? { left: sidebar, right: details } : { left: details, right: sidebar };
 }
 
 /**
