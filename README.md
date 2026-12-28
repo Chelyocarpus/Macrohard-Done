@@ -193,7 +193,7 @@ Any web page, message or QR code that knows the address of your app can open an 
 > A task from an add link or a share is added only after you press **Add task**. Press it only for a task you expected.
 
 > [!NOTE]
-> Windows of the app that share one browser profile, such as two tabs, follow each other: a task added in one shows up in the other within a moment. An open task panel updates too, except for the field you are typing in. If both windows change something at the same instant, nothing is lost, but a task you deleted in one can come back in the other. Deleting it again removes it. **Remove all data** in one window reloads the others. A browser tab and the installed app can keep separate data on some devices. In that case they do not see each other at all.
+> Windows of the app that share one browser profile, such as two tabs, follow each other: a task added in one shows up in the other within a moment. An open task panel updates too, except for the field you are typing in. If both windows change something at the same moment, both changes are kept; if they change the same thing, the later change counts. A task you delete in one window stays only if you were just editing it in the other. **Remove all data** in one window reloads the others. A browser tab and the installed app can keep separate data on some devices. In that case they do not see each other at all.
 
 ## Cloud sync (optional)
 

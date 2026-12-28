@@ -16,7 +16,7 @@ async function createTags(page: Page, names: string[]): Promise<void> {
   for (const name of names) {
     await dialog.getByRole('button', { name: 'New tag', exact: true }).click();
     await dialog.getByPlaceholder('Enter tag name').fill(name);
-    await dialog.locator('form').getByRole('button', { name: /^(Create|Save|Add)/ }).click();
+    await dialog.getByPlaceholder('Enter tag name').press('Enter');
     await expect(dialog.getByRole('button', { name: `Edit tag ${name}` })).toBeVisible();
   }
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -47,6 +47,43 @@ async function dragBy(page: Page, from: Locator, dx: number): Promise<void> {
   await page.mouse.down();
   await page.mouse.move(x + dx, y, { steps: 12 });
 }
+
+test('a group shows without any list, also after its last list was deleted', async ({ page }) => {
+  await openApp(page);
+  const hint = sidebar(page).getByText('No lists yet.');
+  await expect(hint).toBeVisible();
+  await createGroup(page, 'Home');
+  await expect(group(page, 'Home')).toBeVisible();
+  await expect(hint).toHaveCount(0);
+
+  await createList(page, 'Loose');
+  await sidebar(page).getByRole('button', { name: 'Loose', exact: true }).click({ button: 'right' });
+  await page.getByRole('button', { name: 'Remove list' }).click();
+  await expect(sidebar(page).getByRole('button', { name: 'Loose', exact: true })).toHaveCount(0);
+  await expect(group(page, 'Home')).toBeVisible();
+});
+
+test('two windows that change lists at the same moment keep both changes', async ({ page, context }) => {
+  await openApp(page);
+  await createList(page, 'Shopping');
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(sidebar(other).getByRole('button', { name: 'Shopping', exact: true })).toBeVisible();
+
+  await sidebar(other).getByRole('button', { name: 'New list' }).click();
+  await other.getByRole('dialog', { name: 'New list' }).getByRole('textbox', { name: 'List name' }).fill('Work');
+  await sidebar(page).getByRole('button', { name: 'Shopping', exact: true }).click({ button: 'right' });
+  await page.getByRole('button', { name: 'Edit list' }).click();
+  const name = page.getByRole('textbox', { name: 'List name' });
+  await Promise.all([name.fill('Groceries'), other.getByRole('dialog', { name: 'New list' }).getByRole('button', { name: 'Create list' }).click()]);
+
+  for (const window of [page, other]) {
+    for (const list of ['Groceries', 'Work']) await expect(sidebar(window).getByRole('button', { name: list, exact: true })).toBeVisible();
+  }
+  await page.waitForTimeout(1000); // longer than a save waits
+  await other.reload();
+  for (const list of ['Groceries', 'Work']) await expect(sidebar(other).getByRole('button', { name: list, exact: true })).toBeVisible();
+});
 
 test('a group is dragged by its heading, with its lists, and stays there', async ({ page }) => {
   await openApp(page);
@@ -296,6 +333,80 @@ test('Settings moves the icon-only sidebar of a smaller window too', async ({ pa
 
 test.describe('by touch', () => {
   test.use({ hasTouch: true });
+
+  test('a slow tap opens a list or tag and folds a group; holding and moving still drags', async ({ page }) => {
+    await openApp(page, '#/tasks');
+    await createList(page, 'Loose');
+    await createGroup(page, 'Home');
+    await createTags(page, ['aaa', 'bbb']);
+    const client = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+      client.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const hold = async (target: Locator, ms: number) => {
+      const { x, y, height } = await box(target);
+      await touch('touchStart', x + 60, y + height / 2);
+      await page.waitForTimeout(ms);
+      return { x: x + 60, y: y + height / 2 };
+    };
+    const list = sidebar(page).getByRole('button', { name: 'Loose', exact: true });
+
+    for (const ms of [350, 60]) { // slow, and a normal tap
+      await page.goto('./#/tasks');
+      await hold(list, ms);
+      await touch('touchEnd');
+      await expect(page).toHaveURL(/#\/list\//);
+      await hold(tag(page, 'bbb'), ms);
+      await touch('touchEnd');
+      await expect(page).toHaveURL(/#\/tag\//);
+      await expect(group(page, 'Home')).toHaveAttribute('aria-expanded', 'true');
+      await hold(group(page, 'Home'), ms);
+      await touch('touchEnd');
+      const closed = sidebar(page).getByRole('button', { name: 'Expand group Home' });
+      await expect(closed).toBeVisible();
+      await page.waitForTimeout(200); // no second click opens it again
+      await expect(closed).toBeVisible();
+      await closed.click();
+    }
+
+    // The button in the row does its own thing
+    await page.goto('./#/tasks');
+    const more = sidebar(page).getByRole('button', { name: 'More actions for Loose' });
+    const at = await box(more);
+    await touch('touchStart', at.x + at.width / 2, at.y + at.height / 2);
+    await page.waitForTimeout(350);
+    await touch('touchEnd');
+    const menu = page.getByRole('button', { name: 'Edit list' });
+    await expect(menu).toBeVisible();
+    await expect(page).toHaveURL(/#\/tasks$/);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    // Held until the row's menu opens (Android does that by itself): the list does not open as well
+    await hold(list, 350);
+    await list.dispatchEvent('contextmenu', { clientX: 100, clientY: 300 });
+    await expect(menu).toBeVisible();
+    await touch('touchEnd');
+    await page.waitForTimeout(200);
+    await expect(page).toHaveURL(/#\/tasks$/);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    // Moved and brought back is a drag that changed its mind, not a tap
+    const start = await tagNames(page);
+    const from = await hold(tag(page, start[0]), 350);
+    for (const dy of [10, 25, 10, 0]) await touch('touchMove', from.x, from.y + dy);
+    await touch('touchEnd');
+    await page.waitForTimeout(200);
+    await expect(page).toHaveURL(/#\/tasks$/);
+    expect(await tagNames(page)).toEqual(start);
+
+    const below = await box(tag(page, start[1]));
+    const { x, y } = await hold(tag(page, start[0]), 350);
+    for (let step = 1; step <= 8; step += 1) await touch('touchMove', x, y + ((below.y + below.height / 2 - y) * step) / 8);
+    await touch('touchEnd');
+    await expect.poll(() => tagNames(page)).toEqual([start[1], start[0]]);
+    await expect(page).toHaveURL(/#\/tasks$/);
+  });
 
   test('the grip and the edge follow a finger', async ({ page }) => {
     await openApp(page, '#/tasks');

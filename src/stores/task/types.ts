@@ -1,7 +1,7 @@
 import type { StoreApi } from 'zustand';
 import type { Task, TaskList, ListGroup, AppState, ViewType, TaskFilter, Category, ThemePreference, RowDensity } from '../../types/index.ts';
 import type { BackupData, CommitResult } from '../../utils/backup.ts';
-import type { DataPart } from '../../utils/windowSync.ts';
+import type { Data } from '../../utils/windowSync.ts';
 
 export interface NewTaskOptions {
   important?: boolean;
@@ -164,10 +164,10 @@ export interface StoreContext {
   toPersistedState: (state: AppState) => AppState;
   /** True when the tasks, lists, groups, tags or time presets changed since the last successful write (moving to another list alone does not count; a failed save still counts) */
   hasUnsavedData: () => boolean;
-  /** The same for one kind of data, such as the tags */
-  isPartUnsaved: (part: DataPart) => boolean;
-  /** Says that what the store holds now is what storage holds (after following another window, or an import) */
-  markDataSaved: () => void;
+  /** The data as storage last held it, as far as this window knows: what it and another window both started from */
+  savedData: () => Data;
+  /** Says what storage holds (after following another window, or an import): what the store holds now, or `data` */
+  markDataSaved: (data?: Data) => void;
   /** True once saving has stopped for good (the page is about to reload) */
   isPersistenceFrozen: () => boolean;
 }

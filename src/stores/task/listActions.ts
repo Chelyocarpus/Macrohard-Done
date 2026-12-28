@@ -4,6 +4,22 @@ import { useToastStore } from '../toastStore.ts';
 import { moveTo } from '../../utils/listOrder.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
+/** The item with the changes, marked with the time. Nothing is marked when nothing differs, or an edit panel that saves unchanged fields would look like the later change. */
+function edit<T extends { updatedAt?: Date }>(item: T, updates: Partial<T>): T {
+  const differs = (Object.keys(updates) as (keyof T)[]).some((key) => item[key] !== updates[key]);
+  return differs ? { ...item, ...updates, updatedAt: new Date() } : item;
+}
+
+/** `after`, with the time on every list or group that stands in another place or group than in `before` */
+function markMoved<T extends { id: string; order: number; groupId?: string | null; movedAt?: Date }>(before: readonly T[], after: T[]): T[] {
+  const old = new Map(before.map((item) => [item.id, item]));
+  const movedAt = new Date();
+  return after.map((item) => {
+    const was = old.get(item.id);
+    return was && (was.order !== item.order || (was.groupId ?? null) !== (item.groupId ?? null)) ? { ...item, movedAt } : item;
+  });
+}
+
 /** List and list-group actions: creating, editing, ordering and moving lists and groups, and reading them back. */
 export const createListActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addList' | 'updateList' | 'deleteList' | 'duplicateList' | 'reorderLists' | 'moveListToGroup' | 'insertListAtPosition' | 'moveListToPosition' | 'addGroup' | 'updateGroup' | 'deleteGroup' | 'reorderGroups' | 'moveGroup' | 'toggleGroupCollapsed' | 'getListsInGroup' | 'getGroupedLists' | 'getGroupForList'> => ({
   addList: (name: string, color?: string, emoji?: string, groupId?: string | null) => {
@@ -31,7 +47,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
   updateList: (id: string, updates: Partial<TaskList>) => {
     set((state) => ({
       lists: state.lists.map((list) =>
-        list.id === id ? { ...list, ...updates } : list
+        list.id === id ? edit(list, updates) : list
       ),
     }));
     saveState();
@@ -163,13 +179,13 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
    */
   reorderLists: (groupId: string | null, listIds: string[]) => {
     set((state) => ({
-      lists: state.lists.map((list) => {
+      lists: markMoved(state.lists, state.lists.map((list) => {
         if (!list.isSystem && (list.groupId ?? null) === groupId) {
           const newOrder = listIds.indexOf(list.id);
           return newOrder >= 0 ? { ...list, order: newOrder } : list;
         }
         return list;
-      }),
+      })),
     }));
     saveState();
   },
@@ -180,9 +196,9 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
       const newOrder = targetLists.length;
       
       return {
-        lists: state.lists.map((list) =>
+        lists: markMoved(state.lists, state.lists.map((list) =>
           list.id === listId ? { ...list, groupId, order: newOrder } : list
-        ),
+        )),
       };
     });
     saveState();
@@ -227,7 +243,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
         });
       });
 
-      return { lists: normalizedLists };
+      return { lists: markMoved(state.lists, normalizedLists) };
     });
     saveState();
   },
@@ -274,7 +290,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
         });
       }
 
-      return { lists: updatedLists };
+      return { lists: markMoved(state.lists, updatedLists) };
     });
     saveState();
   },
@@ -303,7 +319,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
   updateGroup: (id: string, updates: Partial<ListGroup>) => {
     set((state) => ({
       listGroups: state.listGroups.map((group) =>
-        group.id === id ? { ...group, ...updates } : group
+        group.id === id ? edit(group, updates) : group
       ),
     }));
     saveState();
@@ -316,9 +332,9 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
     
     set((state) => ({
       listGroups: state.listGroups.filter((group) => group.id !== id),
-      lists: state.lists.map((list) =>
+      lists: markMoved(state.lists, state.lists.map((list) =>
         list.groupId === id ? { ...list, groupId: moveListsToGroupId || null } : list
-      ),
+      )),
     }));
     saveState();
     
@@ -336,10 +352,10 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
 
   reorderGroups: (groupIds: string[]) => {
     set((state) => ({
-      listGroups: state.listGroups.map((group) => {
+      listGroups: markMoved(state.listGroups, state.listGroups.map((group) => {
         const newOrder = groupIds.indexOf(group.id);
         return newOrder >= 0 ? { ...group, order: newOrder } : group;
-      }),
+      })),
     }));
     saveState();
   },
@@ -362,7 +378,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
   toggleGroupCollapsed: (id: string) => {
     set((state) => ({
       listGroups: state.listGroups.map((group) =>
-        group.id === id ? { ...group, collapsed: !group.collapsed } : group
+        group.id === id ? edit(group, { collapsed: !group.collapsed }) : group
       ),
     }));
     saveState();

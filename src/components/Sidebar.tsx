@@ -13,6 +13,7 @@ import { ROW_CLASSES } from './SidebarRow.tsx';
 import { SidebarTags } from './SidebarTags.tsx';
 import { SidebarResizeHandle } from './SidebarResizeHandle.tsx';
 import { useSidebarMove } from '../hooks/useSidebarMove.ts';
+import { useHeldTap } from '../hooks/useHeldTap.ts';
 import { otherSide } from '../utils/sidebarPrefs.ts';
 import { SIDEBAR_WIDTH_CSS } from '../utils/layout.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
@@ -64,7 +65,7 @@ export function Sidebar({
 
   // Selected: only what is used here. `tasks and listGroups` is listed too because the getters below read it; without it a change would not re-render.
   useToday(); // draws from today's date, so draw again on a new day
-  const { lists, currentView, currentListId, currentCategoryId, sidebarCollapsed: storedCollapsed, categories, darkMode, setView: setViewInStore, toggleSidebar, getTaskCountForList, getTaskCountForCategory, getGroupedLists, moveListToGroup, moveListToPosition, moveGroup } = useTaskStore(useShallow((state) => ({ lists: state.lists, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, sidebarCollapsed: state.sidebarCollapsed, categories: state.categories, darkMode: state.darkMode, setView: state.setView, toggleSidebar: state.toggleSidebar, getTaskCountForList: state.getTaskCountForList, getTaskCountForCategory: state.getTaskCountForCategory, getGroupedLists: state.getGroupedLists, moveListToGroup: state.moveListToGroup, moveListToPosition: state.moveListToPosition, moveGroup: state.moveGroup, tasks: state.tasks, listGroups: state.listGroups })));
+  const { lists, currentView, currentListId, currentCategoryId, sidebarCollapsed: storedCollapsed, categories, darkMode, setView: setViewInStore, toggleSidebar, getTaskCountForList, getTaskCountForCategory, getGroupedLists, moveListToGroup, moveListToPosition, moveGroup, toggleGroupCollapsed } = useTaskStore(useShallow((state) => ({ lists: state.lists, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, sidebarCollapsed: state.sidebarCollapsed, categories: state.categories, darkMode: state.darkMode, setView: state.setView, toggleSidebar: state.toggleSidebar, getTaskCountForList: state.getTaskCountForList, getTaskCountForCategory: state.getTaskCountForCategory, getGroupedLists: state.getGroupedLists, moveListToGroup: state.moveListToGroup, moveListToPosition: state.moveListToPosition, moveGroup: state.moveGroup, toggleGroupCollapsed: state.toggleGroupCollapsed, tasks: state.tasks, listGroups: state.listGroups })));
 
   const setView: typeof setViewInStore = (...args) => {
     setViewInStore(...args);
@@ -103,7 +104,9 @@ export function Sidebar({
     })
   );
 
+  const heldTap = useHeldTap();
   const handleDragStart = (event: DragStartEvent) => {
+    heldTap.start(event);
     setActiveId(event.active.id as string);
   };
 
@@ -111,8 +114,13 @@ export function Sidebar({
     const { active, over } = event;
     setActiveId(null);
 
-    if (!over) return;
     const movedGroupId = groupIdFromOrderId(String(active.id));
+    if (heldTap.end(event)) {
+      if (movedGroupId !== null) toggleGroupCollapsed(movedGroupId);
+      else setView('list', String(active.id));
+      return;
+    }
+    if (!over) return;
     if (movedGroupId !== null) {
       const overGroupId = groupIdFromOrderId(String(over.id));
       if (overGroupId !== null) moveGroup(movedGroupId, overGroupId);
@@ -291,15 +299,16 @@ export function Sidebar({
 
           {/* Lists: no heading, a thin line sets them apart from the views. "New list" and "New group" are pinned under the scrolling part. */}
           <div className="my-2 border-t border-line" role="separator" />
-          {customLists.length === 0 ? (
+          {groupedLists.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted">No lists yet. Use "New list" below to make one.</p>
           ) : (
             <DndContext
               sensors={sensors}
               collisionDetection={listCollisionDetection}
               onDragStart={handleDragStart}
+              onDragMove={heldTap.move}
               onDragEnd={handleDragEnd}
-              onDragCancel={() => setActiveId(null)}
+              onDragCancel={() => { heldTap.cancel(); setActiveId(null); }}
             >
               {customLists.find((list) => list.id === activeId)?.groupId && <UngroupDropTarget />}
               <SortableContext items={groupedLists.flatMap(({ group }) => (group ? [groupOrderId(group.id)] : []))} strategy={verticalListSortingStrategy}>

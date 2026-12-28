@@ -2,6 +2,7 @@ import { Tag } from 'lucide-react';
 import { DndContext, type DragEndEvent, type useSensors } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useTaskStore } from '../stores/taskStore.ts';
+import { useHeldTap } from '../hooks/useHeldTap.ts';
 import { HOVER_TINT_CLASS, hoverTintStyle, selectionStyle } from '../utils/accentTheme.ts';
 import { withCount } from '../utils/accessibleNames.ts';
 import { rowOrderCollision } from '../utils/listDnd.ts';
@@ -73,9 +74,15 @@ export function SidebarTags({ tags, openTagId, darkMode, sensors, getTaskCount, 
   const visibleTags = showAll ? tags : tags.filter(isShown);
   const hiddenCount = tags.length - visibleTags.length;
 
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) return;
+  const heldTap = useHeldTap();
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
     const id = String(active.id);
+    if (heldTap.end(event)) {
+      onOpen(id);
+      return;
+    }
+    if (!over) return;
     useTaskStore.getState().moveCategory(id, String(over.id));
     // A tag dropped past the first few (on the open one, further down) must not vanish behind "Show more"
     const after = useTaskStore.getState().categories;
@@ -90,7 +97,7 @@ export function SidebarTags({ tags, openTagId, darkMode, sensors, getTaskCount, 
         actions={<HeadingAction label="Manage tags" onClick={onManage}><Tag size={15} aria-hidden="true" /></HeadingAction>}
       />
       <div className="space-y-0.5">
-        <DndContext sensors={sensors} collisionDetection={rowOrderCollision} onDragEnd={handleDragEnd}>
+        <DndContext sensors={sensors} collisionDetection={rowOrderCollision} onDragStart={heldTap.start} onDragMove={heldTap.move} onDragEnd={handleDragEnd} onDragCancel={heldTap.cancel}>
           <SortableContext items={visibleTags.map((tag) => tag.id)} strategy={verticalListSortingStrategy}>
             {visibleTags.map((tag) => (
               <SidebarTagRow

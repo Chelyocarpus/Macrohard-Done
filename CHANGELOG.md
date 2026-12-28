@@ -20,7 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Manage tags** now lists your tags in the sidebar's order instead of by alphabet.
 
 ### Fixed
-- With the app open in two windows, a new order of lists set in one window could be lost if you edited something else, such as a task, in the other at the same moment. It is now kept.
+- With the app open in two windows, a change to your lists, groups, tags or times in one window could be lost if you changed something in the other at the same moment. Both changes are now kept; if you change the same thing in both, the later change counts. Something you delete in one window no longer comes back, unless it is a task you were just editing in the other.
+- A new group now shows in the sidebar right away, even if you have no lists yet.
+- On a touch screen, a slow tap in the sidebar now opens the list or tag, or folds the group. Before, holding your finger a little too long did nothing.
+- **Edit list** in a list's menu now also works for lists that are not in a group.
 
 ## [0.2.14] - 2026-12-27
 

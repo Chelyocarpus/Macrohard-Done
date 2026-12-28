@@ -218,6 +218,8 @@ function SortableListItem({ list, groupIcon, indented, isActive, taskCount, onCl
             type="button"
             aria-label={`More actions for ${displayName}`}
             aria-haspopup="menu"
+            // Not picked up from here by touch: a slow tap on this button opens the menu, not the list
+            onTouchStart={(event) => event.stopPropagation()}
             onClick={handleMenuButtonClick}
             className="hit-area flex h-8 w-8 items-center justify-center rounded text-muted hover:bg-line hover:text-ink opacity-0 group-hover/list:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
@@ -288,6 +290,11 @@ export function GroupedListSection({
   // What the closed group's heading shows: the open tasks in all of its lists
   const groupTaskCount = lists.reduce((sum, list) => sum + getTaskCountForList(list.id), 0);
 
+  // For the lists of a group and for those outside any
+  const editPanel = editingList && (
+    <ListEditSidebar list={editingList} isOpen mode="edit" onClose={() => setEditingList(null)} />
+  );
+
   if (!group) {
     // Ungrouped lists
     return (
@@ -333,6 +340,7 @@ export function GroupedListSection({
             </div>
           </DroppableUngroupedArea>
         </SortableContext>
+        {editPanel}
       </div>
     );
   }
@@ -502,15 +510,7 @@ export function GroupedListSection({
         groupId={group?.id || null}
       />
 
-      {editingList && (
-        <ListEditSidebar
-          list={editingList}
-          isOpen={!!editingList}
-          mode="edit"
-          onClose={() => setEditingList(null)}
-        />
-      )}
-      
+      {editPanel}
       {group && (
         <GroupEditSidebar
           group={group}

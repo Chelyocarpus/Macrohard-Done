@@ -121,12 +121,14 @@ export const createCategoryActions = ({ set, get, saveState }: StoreContext): Pi
    *   (another tab, sync) is neither lost nor brought back; a tag that is gone changes nothing.
    * - Tags out of sight behind "Show more" keep their order among themselves.
    * - Dropped on itself: nothing is written or uploaded.
+   * - Two windows that both put the tags in order: `movedAt` says which order is the later one (utils/windowSync.ts).
    */
   moveCategory: (id: string, overId: string) => {
     const { categories } = get();
     const next = moveTo(categories.map((category) => category.id), id, overId);
     if (!next) return;
     const byId = new Map(categories.map((category) => [category.id, category]));
+    byId.set(id, { ...byId.get(id)!, movedAt: new Date() });
     set({ categories: next.map((categoryId) => byId.get(categoryId)!) });
     saveState();
   },
