@@ -1,7 +1,7 @@
 import { withTimeout } from './withTimeout.ts';
 
 /**
- * The monthly sync plan, as the app sees it. Only the hosted copy of the app asks for one (`isPlanRequired` in
+ * The sync plan, as the app sees it. Only the hosted copy of the app asks for one (`isPlanRequired` in
  * supabaseRemote.ts); a person's own Supabase server never does. The real gate is the server (supabase/optional/hosted-plan.sql
  * makes the sync table refuse people with no plan); this check only lets the app say so plainly instead of showing a sync error.
  */

@@ -109,7 +109,7 @@ function WhatItDoes() {
           <li>The app works fully without an account.</li>
           {isPlanRequired && (
             <li>
-              Syncing needs a monthly plan.{hasFreeMonth ? ' New accounts start with a free month.' : ''} Everything else is free.{' '}
+              Syncing needs a plan.{hasFreeMonth ? ' New accounts start with a free month.' : ''} Everything else is free.{' '}
               <button type="button" className="text-accent underline" onClick={openPlans}>See all plans</button>
             </li>
           )}

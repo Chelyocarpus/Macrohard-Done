@@ -4,7 +4,7 @@ import { addTask, createProfile, openApp, openProfiles, row, switchProfile } fro
 import { PASSWORD, accountEntry, authorize, checkAgain, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
 import { savedData, savedVersion, setPlan, sql } from '../support/db.ts';
 
-const NO_PLAN = 'Syncing needs a monthly plan.';
+const NO_PLAN = 'Syncing needs a plan.';
 
 test('without a plan nothing is uploaded; after one is added, "Check again" starts syncing', async ({ page }) => {
   const email = newEmail('no-plan');

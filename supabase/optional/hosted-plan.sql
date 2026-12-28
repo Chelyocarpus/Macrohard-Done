@@ -1,14 +1,15 @@
--- OPTIONAL: a monthly plan for syncing. Only for someone who runs a hosted copy of the app and wants to charge for it.
+-- OPTIONAL: a paid plan for syncing. Only for someone who runs a hosted copy of the app and wants to charge for it.
 -- Do NOT run this on a server you use for yourself: it makes the sync table refuse every account that has no plan row.
 -- Run AFTER supabase/schema.sql, in the Supabase dashboard (SQL Editor). Safe to run again.
 --
--- A plan is one row in `sync_plans` per account: `current_period_end` is when the paid month ends. There is no payment
+-- A plan is one row in `sync_plans` per account: `current_period_end` is when the paid time ends. There is no payment
 -- provider yet: you add or extend a row yourself (SQL Editor, which runs with full rights), for example
 --   insert into public.sync_plans (user_id, current_period_end)
 --   values ('<the account id from Authentication > Users>', now() + interval '1 month')
 --   on conflict (user_id) do update
 --     set current_period_end = greatest(public.sync_plans.current_period_end, now()) + interval '1 month', is_free_month = false;
 -- That adds a month to a plan that is still running (one without an end stays that way) and starts a new one after it ended.
+-- For someone who paid for a year, write interval '1 year' in both places.
 -- To end a plan now, set its date to now(). Do not delete the row: free-first-month.sql would then see an account without a
 -- plan and give it a month the next time you run that file.
 -- A payment provider's webhook can write the same table later; nothing in the app needs to change.
@@ -16,7 +17,7 @@
 -- What a missing or ended plan means: the account cannot read, save or change snapshots, so nothing syncs. Nothing is
 -- deleted, and the person can still delete all their saved data with `delete_own_snapshots()` below. The data comes back when a
 -- plan is added again.
--- The app asks `has_sync_plan()` (to show "Syncing needs a monthly plan" instead of a sync error, and to know whether a
+-- The app asks `has_sync_plan()` (to show "Syncing needs a plan" instead of a sync error, and to know whether a
 -- profile it deleted is really gone from the server), and reads the caller's own row to show the plan and when it ends in the
 -- account window. It can never write a plan.
 

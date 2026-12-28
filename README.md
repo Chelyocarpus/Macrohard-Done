@@ -212,19 +212,22 @@ To switch to another server, sign out and press **Use a different server** under
 
 ### Sync plan (optional, for a hosted copy)
 
-A hosted copy can ask for a monthly plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
+A hosted copy can ask for a paid plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
 
 1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Such an account can still delete everything it saved: a signed-in `POST` to `/rest/v1/rpc/delete_own_snapshots` does that and answers with the number of deleted rows. The app has no button for it yet. A device that still holds the tasks uploads them again once the plan is renewed. If you ran an earlier copy of this file, run it again to add this.
 2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
-3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
+3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement, for a month or a year. There is no payment provider yet, so you add or extend rows yourself.
 4. Optional: give every new account a free month. Run [`supabase/optional/free-first-month.sql`](supabase/optional/free-first-month.sql) after step 1. The month starts when someone signs up, also if they confirm their email address later. Accounts that exist already and never had a plan get a month from the moment you run it; other plans stay as they are. The file also has the statement for a plan that never ends, for example for yourself. To end someone's plan, set its date to `now()`; if you delete the row, they get a new month the next time you run the file. The month is per account, so someone who signs up with another email address gets another one.
 
 On a server with accounts, run both files in one go: paste the second below the first and press **Run** once. Otherwise syncing stops for everyone until the second file has run.
 
-The **Plans** page (`#/plans`) sets the choices side by side: the app without a plan, the sync plan, and running your own server. It marks the one the person has now, and is linked from the account window, **Settings > Account** and the sign-in window. Two more build settings fill it in:
+The **Plans** page (`#/plans`) sets the choices side by side: the app without a plan, the sync plan, and running your own server. It marks the one the person has now, and is linked from the account window, **Settings > Account** and the sign-in window. Three more build settings fill it in:
 
-- `VITE_SYNC_PLAN_PRICE`: the price of a month as you want it written, for example `€3`. Without it the card says "Monthly plan" and shows no price.
+- `VITE_SYNC_PLAN_PRICE`: the price for people who pay every month, as you want it written, for example `€4`.
+- `VITE_SYNC_PLAN_YEAR_PRICE`: the price of a whole year paid at once, for example `€36`. The page then shows "€3 / month" with "Billed €36 once a year" under it. It calculates the price per month (rounded up to a cent) and what people save compared with paying monthly. Write an amount with one currency sign or code, such as `€36`, `36 €` or `CHF 36`, and no thousands separator. The page calculates nothing from other text and shows it as you wrote it, per year.
 - `VITE_SYNC_PLAN_FREE_MONTH=true`: says that new accounts start with a free month. This is only the text, so set it together with step 4.
+
+With both prices, the card gets a **Yearly** / **Monthly** switch that starts on Yearly. With one, it shows just that price. With none, it says "Paid plan". A price longer than 20 characters counts as none. Write prices the way your customers pay them, tax included.
 
 In such a copy, people who are signed out or have no plan can make 2 profiles, and a plan (the free month too) has no limit. Nobody loses a profile: whoever already has more keeps them and only can't add another. This rule is in the app only. Profiles are made on the device, so the server can't enforce it, unlike syncing itself. All profiles on a device share the browser's storage for the app, which is often about 5 MB.
 
@@ -232,7 +235,7 @@ People can't pay in the app yet ([#122](https://github.com/Chelyocarpus/Macrohar
 
 The account window shows each person their plan and its end date: "Free month" for the month from step 4, "Sync plan" for any other. It points out the last seven days. A new account sees this once by itself when someone signs in within a day of creating or confirming it (once on each device). The name comes from the column `is_free_month`. If you ran the files before that column existed, run both again; months given out earlier keep the name "Sync plan".
 
-Success looks like this: an account with no plan stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock. Running `schema.sql` again keeps the gate while `sync_plans` exists.
+Success looks like this: an account with no plan stays in its account window, which says "Syncing needs a plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock. Running `schema.sql` again keeps the gate while `sync_plans` exists.
 
 If a plan ends while someone is signed in, the server refuses the next save, and the app stops syncing and shows the same plan message. Their tasks stay on the device and upload after a renewal, when they press **Check again** or open the app again.
 

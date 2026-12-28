@@ -16,10 +16,12 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_ANON_KEY?: string;
   /** Sign-in: "true" shows Continue with GitHub (the GitHub provider must be enabled in Supabase, see README) */
   readonly VITE_GITHUB_LOGIN?: string;
-  /** Sync: "true" asks for a monthly plan on the built-in server (see README, "Sync plan"); your own server is never asked */
+  /** Sync: "true" asks for a plan on the built-in server (see README, "Sync plan"); your own server is never asked */
   readonly VITE_SYNC_PLAN_REQUIRED?: string;
-  /** Plans page: what the plan costs a month, as you want it written ("€3"); without it no price is shown */
+  /** Plans page: what the plan costs when it is paid every month, as you want it written ("€3.50"); without any price none is shown */
   readonly VITE_SYNC_PLAN_PRICE?: string;
+  /** Plans page: what a whole year costs when it is paid at once ("€30"). The page calculates the price per month and the saving. */
+  readonly VITE_SYNC_PLAN_YEAR_PRICE?: string;
   /** Plans page: "true" says that new accounts start with a free month (run free-first-month.sql too, see README) */
   readonly VITE_SYNC_PLAN_FREE_MONTH?: string;
   /** Bug reports: the address of the report Worker (optional, see README) */

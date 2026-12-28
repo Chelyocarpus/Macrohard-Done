@@ -13,7 +13,7 @@ describe('describePlan', () => {
     const text = running(dated(new Date(2027, 0, 27, 12)));
     expect(text.title).toBe('Free month');
     expect(text.line).toMatch(/^Syncing is free until .*2027.* \(31 days left\)\.$/);
-    expect(text.more).toMatch(/needs a monthly plan\. Your tasks stay on this device/);
+    expect(text.more).toMatch(/needs a plan\. Your tasks stay on this device/);
     expect(text.endsSoon).toBe(false);
     expect(running(dated(new Date(2027, 0, 27), false)).title).toBe('Sync plan');
   });
