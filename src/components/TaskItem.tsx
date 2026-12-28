@@ -285,7 +285,10 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   const quiet = completed && !held;
   const minimal = rowDensity === 'minimal';
   const oneLine = quiet || minimal;
-  const listLink = showListTag && taskList ? <TaskListLink list={taskList} emoji={displayEmoji} className="max-w-[40%] flex-shrink-0" /> : null;
+  // An open minimal row names its list only where it is asked for (Search): two tasks with the same name look alike there
+  const listLink = taskList && (quiet ? showListTag : minimal && showListName)
+    ? <TaskListLink list={taskList} emoji={displayEmoji} className={cn('flex-shrink-0', quiet ? 'max-w-[40%]' : 'max-w-[30%]')} />
+    : null;
 
   // The next open step in a comfortable row, ticked from the row itself
   // Pitfall guarded against: the circle goes away with the last step, and the keyboard focus with it, so the row takes it.
@@ -425,11 +428,12 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
           </button>
           </Tooltip>
 
-          {/* Title, and beside it what a one-line row shows: the due date (minimal) or the list (completed). In a minimal
-              row that is too narrow for both, such as on a phone, the date goes under the title (.task-line in index.css). */}
+          {/* Title, and beside it what a one-line row shows: the due date or reminder (minimal; in Search also the list) or
+              the list (completed). In a minimal row that is too narrow for that, such as on a phone, they go under the title
+              (.task-line in index.css). */}
           {/* The space on top puts the first line at the middle of the circle */}
           <div className={cn('pt-[0.2rem]', oneLine ? 'task-line' : 'min-w-0 flex-1')}>
-          <div className={cn(oneLine && 'task-line-parts', quiet && 'task-line-done')}>
+          <div className={cn(oneLine && 'task-line-parts', quiet ? 'task-line-done' : minimal && (listLink || !dueDate) && 'task-line-long')}>
           <div className="task-content min-w-0 flex-1">
             <div
               className={cn(
@@ -454,7 +458,8 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 : title}
             </div>
           </div>
-          {quiet ? listLink : minimal && <TaskDue task={task} />}
+          {!quiet && minimal && <TaskDue task={task} />}
+          {listLink}
           </div>
           </div>
 

@@ -48,6 +48,15 @@ async function dragBy(page: Page, from: Locator, dx: number): Promise<void> {
   await page.mouse.move(x + dx, y, { steps: 12 });
 }
 
+/**
+ * Lets go of the mouse, and waits until the drag library is done with the drag. For 50 ms after it, the library swallows
+ * every click, and then takes that away again, also from a drag that has begun by then. No hand is that fast; a test is.
+ */
+async function letGo(page: Page): Promise<void> {
+  await page.mouse.up();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 80)));
+}
+
 test('a group shows without any list, also after its last list was deleted', async ({ page }) => {
   await openApp(page);
   const hint = sidebar(page).getByText('No lists yet.');
@@ -402,7 +411,7 @@ test('a group is dragged by its heading, with its lists, and stays there', async
   await expect(panel).toBeHidden();
 
   await dragOver(page, group(page, 'Club'), group(page, 'Home'));
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(() => groupNames(page)).toEqual(['Club', 'Home', 'Work']);
   await expect(group(page, 'Club')).toHaveAttribute('aria-expanded', 'true'); // letting go is not a click
   await expect.poll(async () => {
@@ -419,7 +428,7 @@ test('a list can still be dragged into a group, and a group moved with its menu'
   await createGroup(page, 'Home');
   await createGroup(page, 'Work');
   await dragOver(page, sidebar(page).getByRole('button', { name: 'Loose', exact: true }), group(page, 'Work'));
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page).getByRole('button', { name: 'Loose', exact: true }))).y > (await box(group(page, 'Work'))).y).toBe(true);
 
   await group(page, 'Work').hover();
@@ -435,11 +444,11 @@ test('tags are dragged into order; Escape puts one back', async ({ page }) => {
   const start = await tagNames(page);
   await dragOver(page, tag(page, 'ccc'), tag(page, 'aaa'));
   await page.keyboard.press('Escape');
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(() => tagNames(page)).toEqual(start);
 
   await dragOver(page, tag(page, 'ccc'), tag(page, 'aaa'));
-  await page.mouse.up();
+  await letGo(page);
   const moved = start.filter((name) => name !== 'ccc');
   moved.splice(start.indexOf('aaa'), 0, 'ccc');
   await expect.poll(() => tagNames(page)).toEqual(moved);
@@ -467,7 +476,7 @@ test('a tag dragged past the first five stays in sight, and "Show more" stays op
 
   const [first] = await tagNames(page);
   await dragOver(page, tag(page, first), tag(page, last));
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await tagNames(page)).at(-1)).toBe(first);
 
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
@@ -479,17 +488,17 @@ test('a tag dragged past the first five stays in sight, and "Show more" stays op
 test('the edge makes the sidebar wider, stops at its limit and is remembered', async ({ page }) => {
   await openApp(page, '#/tasks');
   await dragBy(page, edge(page), 50);
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).width).toBe(310);
   await expect.poll(async () => (await box(page.getByRole('main'))).x).toBe(310);
 
   await dragBy(page, edge(page), -60);
   await page.keyboard.press('Escape');
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).width).toBe(310);
 
   await dragBy(page, edge(page), 400);
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).width).toBe(340);
   await page.reload();
   await expect.poll(async () => (await box(sidebar(page))).width).toBe(340);
@@ -509,23 +518,23 @@ test('the grip takes the sidebar to the other side, and the details open across 
   await dragBy(page, grip('right'), 1050);
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(1280 - 260);
   await page.keyboard.press('Escape');
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(0);
 
   // Not far enough: it goes back
   await dragBy(page, grip('right'), 150);
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(150);
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(0);
 
   await dragBy(page, grip('right'), 700);
   await expect(page.locator('[data-sidebar-target=right]')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(0);
 
   await dragBy(page, grip('right'), 700);
-  await page.mouse.up();
+  await letGo(page);
   await expect(page.locator('[data-sidebar-target]')).toHaveCount(0);
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(1280 - 260);
 
@@ -537,7 +546,7 @@ test('the grip takes the sidebar to the other side, and the details open across 
 
   // On this side the edge is on the left: dragging it left makes the sidebar wider
   await dragBy(page, edge(page), -40);
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).width).toBe(300);
   await grip('left').press('Enter');
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(0);
@@ -550,7 +559,7 @@ test('a window that gets too small ends a drag of the sidebar and puts it back',
     await dragBy(page, target, dx);
     await page.setViewportSize({ width: 900, height: 720 });
     await expect.poll(async () => { const { x, width } = await box(sidebar(page)); return [x, width]; }).toEqual([0, 64]);
-    await page.mouse.up();
+    await letGo(page);
     await page.setViewportSize({ width: 1280, height: 720 });
     await expect.poll(async () => { const { x, width } = await box(sidebar(page)); return [x, width]; }).toEqual([0, 260]);
   }
@@ -564,14 +573,14 @@ test('an open group with many lists passes the next group after a short drag', a
   for (const name of ['One', 'Two', 'Three', 'Four']) {
     await createList(page, name);
     await dragOver(page, sidebar(page).getByRole('button', { name, exact: true }), group(page, 'Big'));
-    await page.mouse.up();
+    await letGo(page);
     await expect.poll(async () => (await box(sidebar(page).getByRole('button', { name, exact: true }))).y > (await box(group(page, 'Big'))).y).toBe(true);
   }
   const start = await box(group(page, 'Big'));
   await page.mouse.move(start.x + 60, start.y + 10);
   await page.mouse.down();
   await page.mouse.move(start.x + 60, start.y + 45, { steps: 8 }); // far less than the group is tall
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(() => groupNames(page)).toEqual(['Small', 'Big']);
 });
 
@@ -593,13 +602,13 @@ test('another window that moves the sidebar during a drag here ends the drag', a
   await dragBy(page, page.getByRole('button', { name: 'Move sidebar to the right' }), 200);
   await other.getByRole('button', { name: 'Move sidebar to the right' }).press('Enter');
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(1280 - 260);
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).x).toBe(1280 - 260);
 
   await dragBy(page, edge(page), -40);
   await other.getByRole('button', { name: 'Move sidebar to the left' }).press('Enter');
   await expect.poll(async () => { const { x, width } = await box(sidebar(page)); return [x, width]; }).toEqual([0, 260]);
-  await page.mouse.up();
+  await letGo(page);
   await expect.poll(async () => (await box(sidebar(page))).width).toBe(260);
 });
 
