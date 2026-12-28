@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle, ExternalLink, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, ExternalLink, X } from 'lucide-react';
 import { Button } from './ui/Button.tsx';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
@@ -208,13 +208,13 @@ function BugReportDialog() {
                 {status.kind === 'failed' && <p className="text-sm text-overdue" role="alert">{outcomeMessage(status.outcome)}</p>}
                 {copy === 'copied' && (
                   <p className="flex items-center gap-2 text-sm text-done">
-                    <CheckCircle size={16} className="flex-shrink-0" aria-hidden="true" />
+                    <CircleCheck size={16} className="flex-shrink-0" aria-hidden="true" />
                     Copied.
                   </p>
                 )}
                 {copy === 'failed' && (
                   <p className="flex items-start gap-2 text-sm text-overdue">
-                    <AlertCircle size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                    <CircleAlert size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
                     Could not copy. Select the text above and copy it yourself.
                   </p>
                 )}

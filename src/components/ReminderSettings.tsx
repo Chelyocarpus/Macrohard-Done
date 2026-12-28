@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AlertTriangle, Bell, BellOff, CheckCircle } from 'lucide-react';
+import { TriangleAlert, Bell, BellOff, CircleCheck } from 'lucide-react';
 import { useReminderStore } from '../stores/reminderStore.ts';
 import { Button } from './ui/Button.tsx';
 import { cn } from '../utils/cn.ts';
@@ -64,8 +64,8 @@ export function ReminderSettings() {
           role="status"
         >
           {notice.kind === 'ok'
-            ? <CheckCircle size={18} className="mt-0.5 flex-shrink-0 text-done" aria-hidden="true" />
-            : <AlertTriangle size={18} className={cn('mt-0.5 flex-shrink-0', notice.kind === 'warning' ? 'text-important' : 'text-overdue')} aria-hidden="true" />}
+            ? <CircleCheck size={18} className="mt-0.5 flex-shrink-0 text-done" aria-hidden="true" />
+            : <TriangleAlert size={18} className={cn('mt-0.5 flex-shrink-0', notice.kind === 'warning' ? 'text-important' : 'text-overdue')} aria-hidden="true" />}
           <p className="min-w-0 text-ink">{notice.text}</p>
         </div>
       )}

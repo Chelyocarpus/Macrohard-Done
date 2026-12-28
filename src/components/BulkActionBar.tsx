@@ -1,10 +1,12 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { addDays, nextMonday, startOfDay } from 'date-fns';
-import { CheckCircle2, Circle, Star, Sun, Calendar, Tag, FolderInput, Trash2, X, Check } from 'lucide-react';
+import { CircleCheck, Circle, Star, Sun, Calendar, Tag, FolderInput, Trash2, X, Check } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { useContextMenu } from './ui/useContextMenu.ts';
 import type { ContextMenuItem } from './ui/ContextMenu.tsx';
+import { bulkMyDayLabel, isInMyDay } from '../utils/myDay.ts';
 import { bulkChange, bulkComplete, bulkDelete, bulkToggleFlag, checkAllVisible } from '../utils/bulkTasks.ts';
 import { getVisibleTaskIds } from '../utils/taskDom.ts';
 import { cn } from '../utils/cn.ts';
@@ -45,6 +47,7 @@ function BarButton({ label, onClick, icon, text, pressed, menu, destructive }: B
  * actions, so there is one Undo message per action, the same as for the keyboard.
  */
 export function BulkActionBar() {
+  useToday(); // draws from today's date, so draw again on a new day
   const checkedIds = useUiStore((state) => state.checkedTaskIds);
   const tasks = useTaskStore((state) => state.tasks);
   const categories = useTaskStore((state) => state.categories);
@@ -56,7 +59,7 @@ export function BulkActionBar() {
   const count = checked.length;
   const allDone = count > 0 && checked.every((task) => task.completed);
   const allImportant = count > 0 && checked.every((task) => task.important);
-  const allMyDay = count > 0 && checked.every((task) => task.myDay);
+  const allMyDay = count > 0 && checked.every((task) => isInMyDay(task));
 
   // Messages (Undo) sit above this bar instead of behind it, like they do above the add bar and the phone's bottom sheet
   useEffect(() => {
@@ -83,7 +86,7 @@ export function BulkActionBar() {
   const openMenu = (event: MouseEvent<HTMLButtonElement>, items: ContextMenuItem[]) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const height = Math.min(items.length * 40 + 16, window.innerHeight * 0.7);
-    show({ x: rect.left, y: Math.max(8, rect.top - height - 8), sections: [{ items }] });
+    show({ x: rect.left, y: Math.max(8, rect.top - height - 8), sections: [{ items }], opener: event.currentTarget });
   };
 
   const dueMenu = (event: MouseEvent<HTMLButtonElement>) => {
@@ -140,7 +143,7 @@ export function BulkActionBar() {
         <BarButton
           label={allDone ? 'Reopen the selected tasks' : 'Complete the selected tasks'}
           text={allDone ? 'Reopen' : 'Complete'}
-          icon={allDone ? <Circle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+          icon={allDone ? <Circle size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
           onClick={() => bulkComplete()}
         />
         <BarButton
@@ -150,7 +153,7 @@ export function BulkActionBar() {
           onClick={() => bulkToggleFlag('important')}
         />
         <BarButton
-          label={allMyDay ? 'Remove the selected tasks from My Day' : 'Add the selected tasks to My Day'}
+          label={bulkMyDayLabel(checked)}
           icon={<Sun size={18} aria-hidden="true" className={allMyDay ? 'fill-current' : ''} />}
           pressed={allMyDay}
           onClick={() => bulkToggleFlag('myDay')}

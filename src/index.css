@@ -33,7 +33,9 @@
     --c-accent: 38 92 203;       /* #265CCB */
     --c-accent-hover: 34 85 192; /* #2255C0 */
     --c-on-accent: 255 255 255;  /* text on an accent background */
-    --c-important: 137 89 0;     /* #895900 */
+    --c-important: 137 89 0;     /* #895900: warning text and icons */
+    --c-star: 242 185 59;        /* #F2B93B: the fill of an important star. Too light on its own, so it has an edge */
+    --c-star-edge: 168 114 0;    /* #A87200: at least 3:1 on canvas, sidebar, hover and selected rows */
     --c-overdue: 184 41 47;      /* #B8292F */
     --c-done: 22 113 61;         /* #16713D */
 
@@ -58,6 +60,7 @@
     --c-accent-hover: 139 177 255; /* #8BB1FF */
     --c-on-accent: 11 18 32;     /* dark text: white on the light dark-mode accent would fail contrast */
     --c-important: 242 185 59;   /* #F2B93B */
+    --c-star-edge: 242 185 59;   /* the fill is light enough here to need no darker edge */
     --c-overdue: 255 111 114;    /* #FF6F72 */
     --c-done: 76 195 138;        /* #4CC38A */
   }
@@ -204,6 +207,88 @@
     overflow: hidden;
   }
   
+  /* The column a page's tasks are in, centred like its header and add bar. `margin: auto` would centre it in the scrolling
+     box, which a scrollbar makes narrower, so the cards would sit half a scrollbar (7.5px) left of the other two and jump
+     when the list gets long enough to scroll. The margin moves in step with the page's own when a side pane opens.
+     It never takes more than the room beside the column: with a scrollbar there is less of it than --page-space says, and
+     the page would scroll sideways. */
+  .page-column {
+    width: 100%;
+    max-width: theme('maxWidth.page');
+    margin-left: max(0px, min((var(--page-space, 100vw) - theme('maxWidth.page')) / 2, 100% - theme('maxWidth.page')));
+    transition: margin 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* While the sidebar's edge is dragged, everything beside it follows the pointer at once instead of sliding after it */
+  [data-sidebar-resizing],
+  [data-sidebar-resizing] * {
+    cursor: col-resize !important;
+    user-select: none;
+  }
+  [data-sidebar-resizing] [data-sidebar],
+  [data-sidebar-resizing] main,
+  [data-sidebar-resizing] .page-column {
+    transition: none;
+  }
+
+  /* A one-line row: the title, and beside it the due date (minimal) or the list (completed). The space they get depends on
+     the open panes and the text size, not only on the window, so the row itself is measured. Under 17rem (272px) the date
+     goes under the title; under 28rem already when there is more than a due date (.task-line-long: a reminder, which has
+     longer words, or the list as well), as the title would be left with a word or less. Under 11rem (a phone with extra
+     large text) one line holds a word or two, so the title gets a second line and a completed task leaves its list out. */
+  .task-line {
+    container-type: inline-size;
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .task-line-parts {
+    display: flex;
+    align-items: center;
+    column-gap: 0.75rem;
+  }
+
+  @container (max-width: 17rem) {
+    .task-line-parts:not(.task-line-done) {
+      flex-wrap: wrap;
+    }
+
+    .task-line-parts:not(.task-line-done) > .task-content {
+      flex-basis: 100%;
+    }
+
+    /* A long date or reminder may take two lines here: on one it would run under the buttons */
+    .task-line-parts:not(.task-line-done) > :not(.task-content) {
+      max-width: 100%;
+      white-space: normal;
+    }
+  }
+
+  @container (max-width: 28rem) {
+    .task-line-long {
+      flex-wrap: wrap;
+    }
+
+    .task-line-long > .task-content {
+      flex-basis: 100%;
+    }
+
+    .task-line-long > button {
+      max-width: 100%;
+    }
+  }
+
+  @container (max-width: 11rem) {
+    .task-line-parts .line-clamp-1 {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+
+    .task-line-done > button {
+      display: none;
+    }
+  }
+
   /* Ensure content area doesn't overlap with absolutely positioned actions */
   .task-item .task-content {
     min-width: 0;

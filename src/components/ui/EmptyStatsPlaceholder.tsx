@@ -1,4 +1,4 @@
-import { Plus, BarChart3 } from 'lucide-react';
+import { Plus, ChartColumn } from 'lucide-react';
 
 interface EmptyStatsPlaceholderProps {
   view: string;
@@ -69,7 +69,7 @@ export function EmptyStatsPlaceholder({ view, listName, categoryName, onCreateTa
   return (
     <div className={`flex flex-col items-center justify-center p-12 text-center ${className || ''}`}>
       <div className="flex items-center justify-center w-16 h-16 mb-4 rounded-full bg-hover">
-        <BarChart3 className="w-8 h-8 text-muted" />
+        <ChartColumn className="w-8 h-8 text-muted" />
       </div>
       
       <h3 className="text-xl font-semibold text-ink mb-2">

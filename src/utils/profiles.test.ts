@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_PROFILE_ID, MAX_PROFILES, MAX_PROFILE_NAME, PROFILES_CORRUPT_KEY, PROFILES_KEY, PROFILE_COLORS,
+  DEFAULT_PROFILE_ID, MAX_PROFILE_NAME, PROFILES_CORRUPT_KEY, PROFILES_KEY, PROFILE_COLORS,
   addProfileTo, carrySettings, defaultProfilesState, deleteProfileData, keysFor, loadProfiles, mutateProfiles,
   nameProblem, normalizeProfiles, planLabelSync, initialSize, prepareSwitch, profileInitial, removeProfileFrom, saveProfiles, updateProfileIn,
   type CloudProfile, type KeyValueStorage, type Profile, type ProfilesState, type SharedSettings,
@@ -93,8 +93,8 @@ describe('normalizeProfiles', () => {
   });
 
   it('never drops profiles that already exist because there are many', () => {
-    const many = Array.from({ length: MAX_PROFILES + 3 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: '#ff0000' }));
-    expect(normalizeProfiles({ activeId: 'p0', profiles: many }, NOW).profiles).toHaveLength(MAX_PROFILES + 3);
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: '#ff0000' }));
+    expect(normalizeProfiles({ activeId: 'p0', profiles: many }, NOW).profiles).toHaveLength(300);
   });
 });
 
@@ -146,15 +146,21 @@ describe('adding, renaming and removing', () => {
   });
 
   it('stops at the limit: the profile that would be one too many is refused', () => {
+    const second = addProfileTo(defaultProfilesState(NOW), { id: 'p1', name: 'P1', color: '#ef4444' }, NOW, 2);
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(addProfileTo(second.state, { id: 'p2', name: 'P2', color: '#ef4444' }, NOW, 2).ok).toBe(false);
+    // Fewer allowed than there are (a plan that ended): still refused
+    expect(addProfileTo(second.state, { id: 'p2', name: 'P2', color: '#ef4444' }, NOW, 1).ok).toBe(false);
+  });
+
+  it('has no limit unless one is given', () => {
     let state = defaultProfilesState(NOW);
-    for (let i = 1; i < MAX_PROFILES; i++) {
+    for (let i = 1; i < 60; i++) {
       const added = addProfileTo(state, { id: `p${i}`, name: `P${i}`, color: '#ef4444' }, NOW);
-      expect(added.ok).toBe(true);
       if (added.ok) state = added.state;
     }
-    expect(state.profiles).toHaveLength(MAX_PROFILES);
-    const over = addProfileTo(state, { id: 'extra', name: 'Extra', color: '#ef4444' }, NOW);
-    expect(over.ok).toBe(false);
+    expect(state.profiles).toHaveLength(60);
   });
 
   it('refuses a duplicate name, a reused id and a bad id', () => {
@@ -344,7 +350,7 @@ describe('planLabelSync', () => {
       [profile('a', 'A', NOW), profile('b', 'B', 'garbage'), profile('c', 'C', EARLIER)],
       [cloud('a', 'Different', NOW), cloud('b', 'Different', NOW), cloud('c', 'C', LATER)],
     );
-    expect(plan).toEqual({ create: [], applyLocally: [], pushToCloud: [], skipped: 0 });
+    expect(plan).toEqual({ create: [], applyLocally: [], pushToCloud: [] });
   });
 
   it('leaves a profile that exists only here alone', () => {
@@ -353,11 +359,12 @@ describe('planLabelSync', () => {
     expect(plan.pushToCloud).toHaveLength(0);
   });
 
-  it('stops creating at the limit and counts what did not fit', () => {
-    const local = Array.from({ length: MAX_PROFILES - 1 }, (_, i) => profile(`l${i}`, `L${i}`));
-    const plan = planLabelSync(local, [cloud('x1', 'X1', NOW), cloud('x2', 'X2', NOW), cloud('x3', 'X3', NOW)]);
-    expect(plan.create).toHaveLength(1);
-    expect(plan.skipped).toBe(2);
+  it('adds every profile of the account, also many with the same long name', () => {
+    const long = 'x'.repeat(MAX_PROFILE_NAME);
+    const plan = planLabelSync([profile('a', long)], Array.from({ length: 150 }, (_, i) => cloud(`c${i}`, long, NOW)));
+    expect(plan.create).toHaveLength(150);
+    expect(new Set(plan.create.map((p) => p.name)).size).toBe(150);
+    expect(Math.max(...plan.create.map((p) => p.name.length))).toBe(MAX_PROFILE_NAME);
   });
 
   it('ignores damaged cloud entries', () => {

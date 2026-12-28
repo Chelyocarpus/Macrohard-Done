@@ -3,6 +3,7 @@ import type { Task } from '../../types/index.ts';
 import { useToastStore } from '../toastStore.ts';
 import { buildNextOccurrence, deduplicateCategoryIds, toDayKey } from './helpers.ts';
 import { settleSnooze } from '../../utils/reminderTime.ts';
+import { isDueToday } from '../../utils/myDay.ts';
 import type { BulkChange, StoreContext, TaskStore } from './types.ts';
 
 /** More than this in one go is a mistake (or a script), and one message could not describe it */
@@ -16,7 +17,8 @@ export function applyBulkChange(task: Task, change: BulkChange, now: Date, order
   const set = (patch: Partial<Task>) => { next = { ...next, ...patch }; };
 
   if (change.important !== undefined && task.important !== change.important) set({ important: change.important });
-  if (change.myDay !== undefined && task.myDay !== change.myDay) {
+  // A task due today is in My Day whatever the flag says, so it is left alone and not counted
+  if (change.myDay !== undefined && task.myDay !== change.myDay && !isDueToday(task, now)) {
     set({ myDay: change.myDay, myDayDate: change.myDay ? toDayKey() : undefined });
   }
   if (change.pinned !== undefined && task.pinned !== change.pinned) set({ pinned: change.pinned });

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle, MonitorDown, Smartphone } from 'lucide-react';
+import { TriangleAlert, CircleCheck, MonitorDown, Smartphone } from 'lucide-react';
 import { useInstallKind, useInstallStore } from '../stores/installStore.ts';
 import { IOS_OTHER_STEPS, IOS_SAFARI_STEPS } from '../utils/installPrompt.ts';
 import { Button } from './ui/Button.tsx';
@@ -66,8 +66,8 @@ export function InstallSettings() {
           role="status"
         >
           {notice.kind === 'ok'
-            ? <CheckCircle size={18} className="mt-0.5 flex-shrink-0 text-done" aria-hidden="true" />
-            : <AlertTriangle size={18} className={cn('mt-0.5 flex-shrink-0', notice.kind === 'warning' ? 'text-important' : 'text-overdue')} aria-hidden="true" />}
+            ? <CircleCheck size={18} className="mt-0.5 flex-shrink-0 text-done" aria-hidden="true" />
+            : <TriangleAlert size={18} className={cn('mt-0.5 flex-shrink-0', notice.kind === 'warning' ? 'text-important' : 'text-overdue')} aria-hidden="true" />}
           <p className="min-w-0 text-ink">{notice.text}</p>
         </div>
       )}

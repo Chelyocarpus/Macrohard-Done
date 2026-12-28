@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { X, Star, Calendar, Repeat, Sun, Bell, Copy, Pin, CheckCircle2, RotateCcw, Trash2, List } from 'lucide-react';
+import { X, Star, Calendar, Repeat, Sun, Bell, Copy, Pin, CircleCheck, RotateCcw, Trash2, List } from 'lucide-react';
 import type { Task } from '../types/index.ts';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useShallow } from 'zustand/react/shallow';
@@ -17,6 +17,7 @@ import { toggleTaskWithHold } from '../utils/completeTask.ts';
 import { accentVars } from '../utils/accentTheme.ts';
 import { useUiStore, type DetailPanel } from '../stores/uiStore.ts';
 import { useLayoutMode } from '../hooks/useMediaQuery.ts';
+import { useSidebarPrefsStore } from '../stores/sidebarPrefsStore.ts';
 import { CategorySelector } from './CategorySelector.tsx';
 import { AutoSaveIndicator } from './ui/AutoSaveIndicator.tsx';
 import { useAutoSave } from '../hooks/useAutoSave.ts';
@@ -25,9 +26,12 @@ import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import { cn } from '../utils/cn.ts';
 import { formatDate, formatFullDate, formatTime } from '../utils/dateUtils.ts';
+import { DUE_TODAY_NOTE, isDueToday } from '../utils/myDay.ts';
+import { useToastStore } from '../stores/toastStore.ts';
 import { dueMoment, effectiveReminder, remindBeforeLabel } from '../utils/reminderTime.ts';
 import { dueTimeLabel } from '../utils/taskMeta.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { shortcutLabel } from '../utils/platform.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { StepList } from './StepList.tsx';
@@ -54,7 +58,7 @@ interface TaskDetailSidebarProps {
 }
 
 /** One of the four quick actions in the footer: icon over a short label, sharing a rounded bar */
-const QUICK_ACTION_CLASS = 'flex w-full flex-col items-center justify-center gap-1.5 px-1 py-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(pointer:coarse)]:min-h-14';
+const QUICK_ACTION_CLASS = 'flex w-full flex-col items-center justify-center gap-1 px-px py-2.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(pointer:coarse)]:min-h-14';
 
 /** The four values that describe how a task repeats. They are shown and saved together. */
 const REPEAT_KEYS = ['repeat', 'repeatDays', 'repeatInterval', 'repeatAnchor'];
@@ -71,9 +75,11 @@ function normalizeForSave(values: Record<string, unknown>): Record<string, unkno
 
 export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode, initialListId, initialCategoryId, initialMyDay, initialImportant, initialDueDate, panelRequest }: TaskDetailSidebarProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
+  useToday(); // draws from today's date, so draw again on a new day
   // Wide screens show an existing task's details as a permanent pane beside the list; everything else
   // (other screen sizes, and the New Task form) opens them over the page: a side panel, or on a phone a bottom sheet
   const layout = useLayoutMode();
+  const onLeft = useSidebarPrefsStore((state) => state.side === 'right'); // always across from the sidebar
   const persistent = layout === 'wide' && mode === 'edit';
   // On a phone the details are a bottom sheet: tell the messages (Undo and so on) how tall its button bar is, so they
   // sit above it instead of covering Duplicate, Pin, Complete and Move
@@ -494,6 +500,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
   };
 
   // What the tiles say
+  const dueToday = isDueToday({ dueDate }); // then it is in My Day by itself, whatever the tile was set to
   const reminderAt = effectiveReminder({ reminder, dueDate, dueTime, remindBefore });
   const dueClock = dueTimeLabel(dueTime);
   const reminderDetail = remindBefore !== undefined
@@ -657,7 +664,9 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
   return (
     <div
       ref={panelRef}
-      className={persistent ? 'fixed right-0 top-0 bottom-0 z-30 flex w-[360px]' : 'fixed inset-0 z-40 flex flex-col md:flex-row'}
+      className={persistent
+        ? cn('fixed top-0 bottom-0 z-30 flex w-[360px]', onLeft ? 'left-0' : 'right-0')
+        : cn('fixed inset-0 z-40 flex flex-col', onLeft ? 'md:flex-row-reverse' : 'md:flex-row')}
       role={persistent ? 'complementary' : 'dialog'}
       aria-modal={persistent ? undefined : true}
       aria-label="Task details"
@@ -673,10 +682,12 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
 
       {/* Pane / side panel / phone bottom sheet */}
       <div className={cn(
-        'w-full bg-canvas flex flex-col border-line pb-[env(safe-area-inset-bottom)]',
+        // The task list it opens from can't be selected; the text in here can, to copy it
+        'w-full select-text bg-canvas flex flex-col border-line pb-[env(safe-area-inset-bottom)]',
         persistent
-          ? 'border-l pt-[env(safe-area-inset-top)]'
-          : 'h-[92dvh] rounded-t-xl shadow-2xl md:h-auto md:w-[400px] md:rounded-none md:border-l md:pt-[env(safe-area-inset-top)]'
+          ? 'pt-[env(safe-area-inset-top)]'
+          : 'h-[92dvh] rounded-t-xl shadow-2xl md:h-auto md:w-[400px] md:rounded-none md:pt-[env(safe-area-inset-top)]',
+        persistent ? (onLeft ? 'border-r' : 'border-l') : (onLeft ? 'md:border-r' : 'md:border-l')
       )}>
         {/* Phone sheet grab handle */}
         {!persistent && <div className="mx-auto mt-2 h-1 w-10 flex-shrink-0 rounded-full bg-line md:hidden" aria-hidden="true" />}
@@ -718,8 +729,8 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     'hit-area mt-3 w-7 h-7 rounded-full border-2 flex items-center justify-center transition-all duration-200 flex-shrink-0',
                     'hover:scale-105 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2',
                     task.completed
-                      ? 'bg-accent border-accent text-on-accent shadow-md hover:bg-accent-hover'
-                      : 'border-line hover:border-accent hover:bg-accent/10'
+                      ? 'bg-done border-done text-on-accent shadow-md'
+                      : 'border-field hover:border-done hover:bg-done/10'
                   )}
                 >
                   {task.completed && (
@@ -771,11 +782,11 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                   'p-2.5 rounded-full transition-all duration-200 flex-shrink-0',
                   'hover:scale-105 focus:outline-none focus:ring-2 focus:ring-important focus:ring-offset-2',
                   important 
-                    ? 'text-important bg-important/10 hover:bg-important/15' 
-                    : 'text-muted hover:text-important'
+                    ? 'text-star-edge bg-star/15 hover:bg-star/25' 
+                    : 'text-muted hover:text-star-edge'
                 )}
               >
-                <Star size={20} className={important ? 'fill-current' : ''} />
+                <Star size={20} className={important ? 'fill-star' : ''} />
               </Button>
               </Tooltip>
             </div>
@@ -839,10 +850,11 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
               <QuickActionRow
                 icon={<Sun size={16} />}
                 label="My Day"
-                detail="Added"
-                active={myDay}
-                pressed={myDay}
-                onClick={() => setMyDay(!myDay)}
+                detail={dueToday ? 'Due today' : 'Added'}
+                active={myDay || dueToday}
+                pressed={dueToday ? undefined : myDay}
+                locked={dueToday}
+                onClick={() => (dueToday ? useToastStore.getState().showInfo(...DUE_TODAY_NOTE) : setMyDay(!myDay))}
               />
             </div>
           </div>
@@ -1095,12 +1107,14 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
           {/* Edit mode: one row of quick actions, then Remove on the left and Done on the right (changes are saved as you make them) */}
           {mode === 'edit' && task && (
             <div className="space-y-3">
-              {/* The four quick actions share one rounded bar instead of four boxes */}
-              <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl border border-line bg-canvas">
+              {/* The four quick actions share one rounded bar instead of four boxes. Equally wide, unless a label needs more
+                  (large text on a phone): then "Pin" and "Move" give it some of their room. If even
+                  that is not enough (a wide font on a very small phone), the bar scrolls, so that no button is out of reach */}
+              <div className="grid grid-cols-[repeat(4,minmax(max-content,1fr))] divide-x divide-line overflow-x-auto overflow-y-hidden rounded-xl border border-line bg-canvas">
                 <Tooltip label="Duplicate task" shortcut={shortcutLabel('D')} className="w-full [&>button]:flex-1">
                   <button type="button" onClick={handleDuplicate} aria-label="Duplicate task" className={QUICK_ACTION_CLASS}>
                     <Copy size={18} aria-hidden="true" />
-                    <span className="max-w-full truncate leading-none">Duplicate</span>
+                    <span className="max-w-full truncate">Duplicate</span>
                   </button>
                 </Tooltip>
 
@@ -1113,7 +1127,7 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     className={cn(QUICK_ACTION_CLASS, task.pinned && 'bg-accent/10 text-accent hover:bg-accent/15 hover:text-accent')}
                   >
                     <Pin size={18} className={task.pinned ? 'fill-current' : ''} aria-hidden="true" />
-                    <span className="max-w-full truncate leading-none">{task.pinned ? 'Unpin' : 'Pin'}</span>
+                    <span className="max-w-full truncate">{task.pinned ? 'Unpin' : 'Pin'}</span>
                   </button>
                 </Tooltip>
 
@@ -1124,15 +1138,15 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
                     aria-label={task.completed ? 'Mark as incomplete' : 'Mark as complete'}
                     className={cn(QUICK_ACTION_CLASS, task.completed && 'bg-done/10 text-done hover:bg-done/15 hover:text-done')}
                   >
-                    {task.completed ? <RotateCcw size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
-                    <span className="max-w-full truncate leading-none">{task.completed ? 'Restore' : 'Complete'}</span>
+                    {task.completed ? <RotateCcw size={18} aria-hidden="true" /> : <CircleCheck size={18} aria-hidden="true" />}
+                    <span className="max-w-full truncate">{task.completed ? 'Restore' : 'Complete'}</span>
                   </button>
                 </Tooltip>
 
                 <Tooltip label="Move to a different list" className="w-full [&>button]:flex-1">
                   <button type="button" onClick={() => setShowListSelector(true)} aria-label="Move to different list" className={QUICK_ACTION_CLASS}>
                     <List size={18} aria-hidden="true" />
-                    <span className="max-w-full truncate leading-none">Move</span>
+                    <span className="max-w-full truncate">Move</span>
                   </button>
                 </Tooltip>
               </div>

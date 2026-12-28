@@ -10,7 +10,8 @@ import { containsAll } from '../utils/windowSync.ts';
  * and a fingerprint of the data it had then. From those two facts:
  *   - this device changed  = fingerprint(now) differs from `syncedFingerprint`
  *   - the cloud changed    = cloud version differs from `baseVersion`
- * Only one changed: copy it over. Both changed: a conflict, and the person chooses (nothing is merged).
+ * Only one changed: copy it over. Both changed: a conflict, and the person chooses (nothing is merged), unless both now
+ * hold the same data: then there is nothing to choose.
  */
 
 /** The largest snapshot this device will upload (the database accepts a little more). */
@@ -33,14 +34,19 @@ export interface RemoteSnapshot {
   updatedAt: string;
 }
 
-export type PushResult = { ok: true; version: number } | { ok: false; reason: 'conflict' };
+export type PushResult =
+  | { ok: true; version: number }
+  | { ok: false; reason: 'conflict' }
+  /** The cloud answered that it will not take this upload, so it is certain that nothing was saved */
+  | { ok: false; reason: 'refused'; message: string };
 
 export interface RemoteStore {
   /** The cloud copy, or null when there is none yet. Throws when the cloud can't be reached. */
   fetch(): Promise<RemoteSnapshot | null>;
   /**
    * Saves `payload` only if the cloud is still at `baseVersion` (null = there must be no copy yet).
-   * Returns a conflict when it isn't. Throws when the outcome is unknown (timeout, lost connection).
+   * Returns a conflict when it isn't, and 'refused' when the cloud does not allow it (no rights, no plan).
+   * Throws when the outcome is unknown (timeout, lost connection).
    */
   push(payload: string, baseVersion: number | null): Promise<PushResult>;
 }
@@ -110,6 +116,35 @@ export function fingerprint(payload: string): string {
   return hashText(payload);
 }
 
+/** Writes objects with their fields in one order, without the empty ones (null or an empty list, the same as left out) */
+function inOneOrder(_key: string, value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, item]) => item !== null && !(Array.isArray(item) && item.length === 0))
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}
+
+/**
+ * The cloud copy and this device's data are the same, whatever the order of the fields. Export time and device settings are
+ * left out, as in `fingerprint`. Everything else counts, also a field this version does not know: the texts as saved are
+ * compared, not what `parseBackup` makes of them, because that cuts very long texts and drops unknown fields without a word.
+ * False when this app can't open the cloud copy (not a backup, or a newer format) or can't compare it.
+ */
+function holdSameData(cloud: string, local: string): boolean {
+  if (!parseBackup(cloud).ok) return false;
+  const text = (payload: string) => {
+    const whole = JSON.parse(payload) as { data: Record<string, unknown> };
+    return JSON.stringify({ ...whole, exportedAt: null, data: { ...whole.data, settings: null } }, inOneOrder);
+  };
+  try {
+    return text(cloud) === text(local);
+  } catch {
+    return false; // nested too deep to write out: not what this app makes, so the person decides
+  }
+}
+
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export interface SyncEngine {
@@ -132,11 +167,17 @@ export interface SyncEngine {
  *   picks a side. Picking "this device" is itself conditional on the cloud version just read.
  * - First sync with data on both sides: no `baseVersion` yet, so it is treated as a conflict unless this device is
  *   empty (then the cloud copy is simply taken). A fresh install never uploads an empty state over real data.
+ * - Asking about two identical copies (an own upload whose answer was lost, then a reload or an ended plan): before a
+ *   conflict is reported, the data itself is compared, not the fingerprints, so a hash collision can't hide a real
+ *   difference. A cloud copy this app can't open never counts as the same. Nothing is written on either side.
  * - Edits during an upload: after a successful push the remembered fingerprint is that of the payload that was
  *   SENT, not of the current data, so an edit made meanwhile still counts as a change and goes up next time.
  * - Lost acknowledgement: if a push throws, it may still have committed. The sent payload is remembered (in memory)
  *   and, when the next fetch shows version base+1 with exactly that payload, it is recognised as our own save
  *   instead of a conflict. A push is never repeated blindly.
+ * - A refused upload (the cloud answered "not allowed") is certain, so it is an 'error', never 'unknown': the caller can say
+ *   why and stop, instead of retrying something that can't succeed. Only the remote decides what is certain; anything it
+ *   throws still counts as unknown.
  * - A bad cloud copy (unreadable, newer format) is parsed and validated BEFORE anything local is replaced; the local
  *   apply reports failed/unknown and the sync state only advances on a confirmed 'ok'.
  * - Size: payloads over MAX_SNAPSHOT_CHARS characters or MAX_SNAPSHOT_BYTES bytes are refused before any request is
@@ -233,7 +274,11 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
       return { kind: 'unknown', message: `Could not confirm the upload (${describe(error)}). It will be checked on the next sync.` };
     }
     inflight = null;
-    if (!result.ok) return { kind: 'conflict', cloudUpdatedAt: '' };
+    if (!result.ok) {
+      return result.reason === 'refused'
+        ? { kind: 'error', message: `The cloud refused the upload (${result.message}).` }
+        : { kind: 'conflict', cloudUpdatedAt: '' };
+    }
     remember({ userId, baseVersion: result.version, syncedFingerprint: fingerprint(payload), lastSyncedAt: now() });
     return { kind: 'pushed' };
   };
@@ -260,6 +305,17 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
     const cloud = parseBackup(remote.payload);
     const local = parseBackup(deps.exportLocal());
     return cloud.ok && local.ok && containsAll(local.data, cloud.data, since);
+  };
+
+  /**
+   * This device and the cloud hold the same data, whatever their versions say: record the cloud's version as synced.
+   * False (and nothing recorded) when they differ or the cloud copy can't be opened.
+   */
+  const settleIfSame = (remote: RemoteSnapshot): boolean => {
+    const local = deps.exportLocal();
+    if (!holdSameData(remote.payload, local)) return false;
+    remember({ userId, baseVersion: remote.version, syncedFingerprint: fingerprint(local), lastSyncedAt: now() });
+    return true;
   };
 
   const run = async (attempt = 0): Promise<SyncOutcome> => {
@@ -297,12 +353,14 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
 
     if (meta.baseVersion === null) {
       if (deps.localIsEmpty()) return pull(remote);
+      if (settleIfSame(remote)) return { kind: 'up-to-date' };
       return { kind: 'conflict', cloudUpdatedAt: remote.updatedAt };
     }
 
     const dirty = isDirty();
     if (remote.version === meta.baseVersion) return dirty ? pushOnce(meta.baseVersion) : { kind: 'up-to-date' };
     if (!dirty) return pull(remote);
+    if (settleIfSame(remote)) return { kind: 'up-to-date' };
     if (followsOtherWindow(remote)) return pushOnce(remote.version);
     return { kind: 'conflict', cloudUpdatedAt: remote.updatedAt };
   };
@@ -337,7 +395,8 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
           }
           if (cancelled) return SIGNED_OUT;
           if (choice === 'cloud') {
-            return remote ? pull(remote, true) : { kind: 'error', message: 'There is no cloud copy to use.' };
+            // Not "there is none": the server also hides a copy it does not let this account read (its plan ended)
+            return remote ? pull(remote, true) : { kind: 'error', message: 'The account copy can\'t be read right now. Nothing was changed.' };
           }
           // This device wins: overwrite, but only the version we just read
           return push(remote ? remote.version : null);

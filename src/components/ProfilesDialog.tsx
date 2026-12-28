@@ -9,7 +9,10 @@ import { useProfileStore } from '../stores/profileStore.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
 import { useToastStore } from '../stores/toastStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
-import { keysFor, MAX_PROFILES, MAX_PROFILE_NAME, PROFILE_COLORS, type Profile } from '../utils/profiles.ts';
+import { profileLimit } from '../sync/planOffer.ts';
+import { isPlanRequired } from '../sync/supabaseRemote.ts';
+import { openPlans } from '../utils/openPlans.ts';
+import { keysFor, MAX_PROFILE_NAME, PROFILE_COLORS, type Profile } from '../utils/profiles.ts';
 
 const FIELD_CLASS = 'h-10 w-full rounded-md border border-field bg-canvas px-3 text-sm text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
@@ -54,6 +57,8 @@ function ColorChoice({ value, onChange, name }: { value: string; onChange: (colo
 
 function ProfileRow({ profile, isCurrent, onlyOne }: { profile: Profile; isCurrent: boolean; onlyOne: boolean }) {
   const phase = useSyncStore((state) => state.phase);
+  // The app is still starting or could not start: nobody knows who is signed in, and no account copy can be removed
+  const unreachable = useSyncStore((state) => state.identity === null && (state.checking || state.phase === 'error'));
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(profile.name);
   const [color, setColor] = useState(profile.color);
@@ -91,7 +96,7 @@ function ProfileRow({ profile, isCurrent, onlyOne }: { profile: Profile; isCurre
   };
 
   // Signed in AND syncing: with no sync plan the account's copy is not reached, so it is not removed (and would come back)
-  const signedIn = phase !== 'off' && phase !== 'signed-out' && phase !== 'needs-plan';
+  const signedIn = phase !== 'off' && phase !== 'signed-out' && phase !== 'needs-plan' && !unreachable;
   const deleteDisabledReason = isCurrent ? 'Switch to another profile first to delete this one.' : onlyOne ? 'You need at least one profile.' : null;
 
   return (
@@ -146,7 +151,8 @@ function ProfileRow({ profile, isCurrent, onlyOne }: { profile: Profile; isCurre
           <p className="mt-1 text-muted">
             {taskCount === null ? 'Its tasks, lists and tags' : `Its ${taskCount} task${taskCount === 1 ? '' : 's'}, lists and tags`} will be removed from this device
             {signedIn ? ' and from your account' : ''}. This cannot be undone.
-            {phase === 'signed-out' ? ' You are signed out, so a copy kept in your account is not removed, and the profile comes back the next time you sign in.' : ''}
+            {unreachable ? ' The app can\'t reach an account right now, so a copy kept there is not removed, and the profile comes back once syncing starts.' : ''}
+            {phase === 'signed-out' && !unreachable ? ' You are signed out, so a copy kept in your account is not removed, and the profile comes back the next time you sign in.' : ''}
             {phase === 'needs-plan' ? ' Your account has no sync plan, so a copy kept in your account is not removed, and the profile comes back once syncing starts.' : ''}
           </p>
           {error && <p role="alert" className="mt-2 text-overdue">{error}</p>}
@@ -168,7 +174,9 @@ function AddProfile() {
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<Profile | null>(null);
   const [switchError, setSwitchError] = useState<string | null>(null);
-  const full = count >= MAX_PROFILES;
+  const limit = useSyncStore((state) => profileLimit(isPlanRequired, state));
+  const full = limit !== null && count >= limit;
+  const signedOut = useSyncStore((state) => state.phase === 'signed-out');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -186,7 +194,10 @@ function AddProfile() {
     <section aria-labelledby="add-profile-title" className="rounded-lg border border-line p-3">
       <h3 id="add-profile-title" className="text-sm font-semibold text-ink">Add a profile</h3>
       {full ? (
-        <p className="mt-2 text-sm text-muted">You have {MAX_PROFILES} profiles, the most there can be. Delete one to add another.</p>
+        <div className="mt-2 space-y-2 text-sm text-muted">
+          <p>{count > limit ? `You keep all ${count} profiles.` : `You have ${count} profiles.`} {signedOut ? 'To add more, sign in to an account with a sync plan.' : 'With a sync plan you can add as many as you like.'}</p>
+          <button type="button" className="text-accent underline" onClick={openPlans}>See all plans</button>
+        </div>
       ) : (
         <form onSubmit={submit} className="mt-3 space-y-3">
           <div className="flex items-center gap-3">

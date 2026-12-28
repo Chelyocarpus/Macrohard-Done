@@ -6,6 +6,7 @@ import { describeAddedTask } from '../../utils/addedTask.ts';
 import { alertTime, effectiveReminder, normalizeDueTime, normalizeRemindBefore, settleSnooze } from '../../utils/reminderTime.ts';
 import { MAX_TASKS } from '../../utils/backup.ts';
 import { useToastStore } from '../toastStore.ts';
+import { DUE_TODAY_NOTE, isDueToday } from '../../utils/myDay.ts';
 import { computeNextDueDate, normalizeInterval } from '../../utils/repeat.ts';
 import { buildNextOccurrence, deduplicateCategoryIds, normalizeRepeat, toDayKey, rollOverMyDay } from './helpers.ts';
 import type { NewTaskOptions, StoreContext, TaskStore } from './types.ts';
@@ -315,6 +316,14 @@ export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreCon
     // No message: the star fills in (and is a pressed/unpressed toggle for screen readers), so a toast would only repeat it
   },
 
+  /**
+   * Adds a task to My Day or takes it out.
+   *
+   * Robustness / pitfalls guarded against:
+   * - A task that is gone: nothing is written, and a message says so.
+   * - A task due today is in My Day by itself, so the flag would change nothing on screen: nothing is written or
+   *   saved, and a message says why it stays.
+   */
   toggleMyDay: (id: string) => {
     const task = get().tasks.find(t => t.id === id);
     if (!task) {
@@ -322,6 +331,11 @@ export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreCon
       return;
     }
     
+    if (isDueToday(task)) {
+      useToastStore.getState().showInfo(...DUE_TODAY_NOTE);
+      return;
+    }
+
     const newMyDayState = !task.myDay;
     
     set((state) => ({

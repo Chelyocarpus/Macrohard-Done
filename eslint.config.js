@@ -7,7 +7,7 @@ import { globalIgnores } from 'eslint/config'
 
 export default tseslint.config([
   // dist is build output; .remember and .claude hold the assistant's scratch files and worktrees, not app code
-  globalIgnores(['dist', '.remember', '.claude']),
+  globalIgnores(['dist', 'e2e/.dist', '.remember', '.claude']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

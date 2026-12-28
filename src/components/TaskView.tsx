@@ -1,6 +1,8 @@
-import { Sun, Star, Calendar, CheckSquare, Tag, Search, Settings, List, Pencil } from 'lucide-react';
+import { Sun, Star, Calendar, CreditCard, SquareCheck, Tag, Search, Settings, List, Pencil } from 'lucide-react';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ViewHeader } from './ViewHeader.tsx';
+import { isPageView } from '../utils/routes.ts';
+import { cn } from '../utils/cn.ts';
 import { headerSubtitle } from '../utils/headerSubtitle.ts';
 import { filterTasksByTag } from '../utils/tagFilter.ts';
 import { getListDisplayInfo, groupIconOverride } from '../utils/emojiUtils.ts';
@@ -16,6 +18,7 @@ import { CategoryBadge } from './CategoryBadge.tsx';
 import { TaskList } from './TaskList.tsx';
 import { SearchView } from './SearchView.tsx';
 import { SettingsView } from './SettingsView.tsx';
+import { PlansView } from './PlansView.tsx';
 import { TaskDetailSidebar } from './TaskDetailSidebar.tsx';
 import { ListEditSidebar } from './ListEditSidebar.tsx';
 import { Button } from './ui/Button.tsx';
@@ -29,6 +32,7 @@ import { FloatingActionButton } from './FloatingActionButton.tsx';
 import { BulkActionBar } from './BulkActionBar.tsx';
 import { QuickAddTaskForm } from './QuickAddTaskForm.tsx';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
+import { useToday } from '../stores/todayStore.ts';
 
 interface TaskViewProps {
   /** Phone layout only: go back to the Lists screen (the button is hidden on larger screens) */
@@ -36,6 +40,7 @@ interface TaskViewProps {
 }
 
 export function TaskView({ onBack }: TaskViewProps) {
+  useToday(); // draws from today's date, so draw again on a new day
   const { currentView, currentListId, currentCategoryId, lists, categories, listGroups } = useTaskStore(useShallow((state) => ({
     currentView: state.currentView,
     currentListId: state.currentListId,
@@ -107,6 +112,8 @@ export function TaskView({ onBack }: TaskViewProps) {
         return 'Search';
       case 'settings':
         return 'Settings';
+      case 'plans':
+        return 'Plans';
       case 'list': {
         const list = lists.find(l => l.id === currentListId);
         return list?.name || 'List';
@@ -129,13 +136,15 @@ export function TaskView({ onBack }: TaskViewProps) {
       case 'planned':
         return Calendar;
       case 'all':
-        return CheckSquare;
+        return SquareCheck;
       case 'category':
         return Tag;
       case 'search':
         return Search;
       case 'settings':
         return Settings;
+      case 'plans':
+        return CreditCard;
       default:
         return null;
     }
@@ -226,7 +235,7 @@ export function TaskView({ onBack }: TaskViewProps) {
           actions={
             <>
               {/* Phone: search is an icon in the header (there is no bottom bar) */}
-              {currentView !== 'search' && currentView !== 'settings' && (
+              {currentView !== 'search' && !isPageView(currentView) && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -260,7 +269,8 @@ export function TaskView({ onBack }: TaskViewProps) {
 
         {/* Tag filter: shown after clicking a tag in the task details */}
         {filterTag && currentView !== 'search' && (
-          <div className="flex flex-wrap items-center gap-2 px-4 md:px-6 py-2 border-b border-line text-sm text-muted">
+          <div className="border-b border-line text-sm text-muted">
+          <div className="mx-auto flex w-full max-w-page flex-wrap items-center gap-2 px-4 md:px-6 py-2">
             <span>Showing only</span>
             <CategoryBadge category={filterTag} size="md" />
             <button
@@ -271,32 +281,36 @@ export function TaskView({ onBack }: TaskViewProps) {
               Clear filter
             </button>
           </div>
+          </div>
         )}
 
         {/* Task List */}
         <div
           // `relative` makes this box the containing block for the screen-reader-only elements inside it (they are absolutely
           // positioned). Without it they sit outside the box's clipping and make the whole window scroll a second time.
-          className="relative flex-1 overflow-y-auto w-full"
+          // Around the tasks nothing can be selected: a quick double click between two cards would otherwise select the
+          // nearest text, which is in the open details. (The details allow it again, see TaskDetailSidebar.)
+          className={cn('relative flex-1 overflow-y-auto w-full', currentView !== 'search' && !isPageView(currentView) && 'select-none')}
           // The page itself takes a whisper of the list's colour (rows are see-through, so it shows behind them)
           style={themeVars ? { backgroundColor: 'rgb(var(--c-list) / var(--list-wash))' } : undefined}
           onContextMenu={handleEmptyAreaContextMenu}
         >
-          {currentView === 'search' ? <SearchView /> : currentView === 'settings' ? <SettingsView /> : <TaskList emptyGlyph={headerGlyph} />}
+          {currentView === 'search' ? <SearchView /> : currentView === 'settings' ? <SettingsView /> : currentView === 'plans' ? <PlansView /> : <TaskList emptyGlyph={headerGlyph} />}
         </div>
       </div>
 
       {/* Floating Action Button */}
-      {currentView !== 'settings' && (
+      {!isPageView(currentView) && (
       <FloatingActionButton
         onQuickAdd={() => handleQuickAdd()}
         onInlineTaskCreate={handleInlineTaskCreate}
         isAnySidebarOpening={isAnySidebarOpen || checkedCount > 0}
+        className="mx-auto max-w-page-inner" // as wide as the task cards above it
       />
       )}
 
       {/* Selection bar: complete, important, My Day, due date, tag, move and delete for the ticked tasks */}
-      {currentView !== 'settings' && <BulkActionBar />}
+      {!isPageView(currentView) && <BulkActionBar />}
 
       {/* Quick Add Task Modal */}
       <QuickAddTaskForm
