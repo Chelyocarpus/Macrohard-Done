@@ -167,6 +167,8 @@ export function DateTimePicker({ value, onChange, onClose, mode, initialTime, ti
   const handleManualDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.value) {
       const newDate = new Date(e.target.value + 'T12:00:00');
+      // A year of five or six digits, which the field lets you type, gives no real date: keep the last one
+      if (Number.isNaN(newDate.getTime())) return;
       if (timeInDate) {
         newDate.setHours(selectedTime.hour, selectedTime.minute, 0, 0);
       }

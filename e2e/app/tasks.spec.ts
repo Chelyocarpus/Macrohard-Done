@@ -222,6 +222,31 @@ test('a due date picked in the calendar puts the task into Planned', async ({ pa
   await expect(page.getByRole('main').getByRole('region', { name: 'Tomorrow' }).getByText('Dentist', { exact: true })).toBeVisible();
 });
 
+for (const { tile, dialog, shown } of [
+  { tile: 'Due date', dialog: 'Set Due Date', shown: 'Mar 15, 2031' },
+  { tile: 'Reminder', dialog: 'Set Reminder', shown: 'Mar 15, 2031, 9:00' },
+]) {
+  test(`a year with too many digits in "${dialog}" keeps the last real date`, async ({ page }) => {
+    await openApp(page, '#/tasks');
+    await addTask(page, 'Renew passport');
+    const panel = await openDetails(page, 'Renew passport');
+    await panel.getByRole('button', { name: tile, exact: true }).click();
+    const picker = page.getByRole('dialog', { name: dialog });
+    const field = picker.locator('input[type="date"]');
+    // Typed key by key into month, day and year, as a person does
+    await field.focus();
+    await page.keyboard.type('03152031');
+    await expect(field).toHaveValue('2031-03-15');
+    await page.keyboard.type('0');
+    await expect(field).toHaveValue('2031-03-15');
+    await field.fill('203107-03-15'); // six digits, the most the field takes
+    await expect(field).toHaveValue('2031-03-15');
+    await picker.getByRole('button', { name: 'Apply' }).click();
+    await expect(picker).toBeHidden();
+    await expect(panel.getByRole('button', { name: new RegExp(`^${tile}`) })).toContainText(shown);
+  });
+}
+
 test('the keyboard adds, selects, completes and undoes', async ({ page }) => {
   await openApp(page);
   await page.keyboard.press('4');
