@@ -28,15 +28,15 @@ The Welcome card has three short hints (the add bar, what My Day is, the keyboar
 
 ### Organize
 
-- **My Day** is a short list for today. Tasks due today appear by themselves, and the sun button on any task adds it. It starts empty again the next day.
+- **My Day** is a short list for today. Tasks due today appear by themselves and stay there that day, and the sun button on any other task adds it. It starts empty again the next day.
 - **Important**, **Planned** (grouped by Earlier, Today, Tomorrow, This week, Later; tasks with only a reminder appear here too), **Tasks** (everything) and **Search** are built-in views.
-- **Lists** have a colour and an emoji, can be sorted (manually, by importance, due date, My Day, alphabet or creation date), can hide completed tasks, and can put new tasks at the top. Lists can be put into **groups** that collapse in the sidebar. Reorder by dragging or with "Move up" and "Move down" in a list's menu.
-- **Tags** have a colour and a name and show as `#name`. Click a tag in a task's details to filter the current view by it.
-- **Profiles** (for example Personal and Work, up to 8) each have their own lists, tasks and tags. Theme and layout settings are shared. The current profile is always shown at the top of the sidebar.
+- **Lists** have a colour and an emoji, can be sorted (manually, by importance, due date, My Day, alphabet or creation date), can hide completed tasks, and can put new tasks at the top. Lists can be put into **groups** that collapse in the sidebar. Reorder lists and whole groups by dragging or with "Move up" and "Move down" in their menus.
+- **Tags** have a colour and a name and show as `#name`. Click a tag in a task's details to filter the current view by it. Drag tags in the sidebar to put them in order, or use the arrows in **Manage tags**.
+- **Profiles** (for example Personal and Work) each have their own lists, tasks and tags. There is no limit, except in a copy with a [sync plan](#sync-plan-optional-for-a-hosted-copy): there, people who are signed out or have no plan can have 2. Theme and layout settings are shared. The current profile is always shown at the top of the sidebar.
 
 ### Capture quickly
 
-Type everything into the add bar (or the Quick Add dialog, which previews what it understood):
+Type everything into the add bar or the Quick Add dialog. While you type, both show what each part will do, and their **?** button lists everything you can type:
 
 ```text
 Ship invoice #work ! friday 15:00 ~30m @Clients
@@ -49,7 +49,7 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 - A time such as `15:00` sets the due time. It uses the 24-hour clock and works anywhere in the title. With no day word, the task is due the next time the clock shows it: today if that is still ahead, otherwise tomorrow.
 - `~30m`, `~2h`, `~1d` or `~1w` sets a reminder that many minutes, hours, days or weeks before the due time (up to 52 weeks). `~0` or a lone `~` means at the due time. A `~` reminder needs a typed time such as `15:00`. The time and the `~` amount are digits and symbols, so they work in any language.
 - Names ignore capitals, spaces and punctuation (`#deepwork` finds "Deep Work"), and a short start works while it is unambiguous.
-- A tag or list that does not exist stays in the title and a message tells you. Nothing is made up. The same goes for a `~` reminder with no time, and for a second time or a second `~` amount.
+- A tag or list that does not exist stays in the title. The preview points it out while you type, and a message tells you after adding. Nothing is made up. The same goes for a `~` reminder with no time, and for a second time or a second `~` amount.
 
 ### Details
 
@@ -62,21 +62,21 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 
 ### Works on every screen
 
-- 1100 px and wider: sidebar, list and a permanent details pane side by side.
+- 1100 px and wider: sidebar, list and a permanent details pane side by side. Drag the sidebar's edge to resize it (200 to 340 px; double-click for the usual 260), and drag or click the dots at its top to move it to the other side of the window. The details are always on the opposite side.
 - 700 to 1099 px: sidebar and list side by side (the sidebar can shrink to icons); details open over the list.
 - Under 700 px: one screen at a time (Lists, then a list), details as a bottom sheet, and a round plus button to add tasks.
 - On touch screens, swipe a task right to add it to My Day or left to delete it. Every action is also in the task's "more" menu, and small buttons have a 44 px tap area.
-- Every list, tag and page has its own address (`#/list/...`, `#/tag/...`, `#/important`, `#/planned`, `#/tasks`, `#/search`, `#/settings`), so the browser's Back and Forward buttons, reloads and shared links work.
+- Every list, tag and page has its own address (`#/list/...`, `#/tag/...`, `#/important`, `#/planned`, `#/tasks`, `#/search`, `#/settings`, `#/plans`), so the browser's Back and Forward buttons, reloads and shared links work.
 - Installable as an app and usable offline (see [Install and offline use](#install-and-offline-use)).
 
 ### Settings
 
 Open Settings from the bottom of the sidebar:
 
-- **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and task rows (compact, comfortable, minimal).
+- **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, which side the sidebar is on (windows from 700 px), and how much each task row shows (minimal: title and due date, or the reminder when there is no due date, and in Search also the list; compact: all details on one line when they fit; comfortable: also the note and the next step).
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
-- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, shows a **Sign in** button that opens the sign-in dialog; the sidebar and the Welcome card open it too).
+- **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, shows a **Sign in** button that opens the sign-in dialog; the sidebar and the Welcome card open it too). Once you are signed in, your name in the sidebar opens your account: your plan and when it ends, sync status, what syncs, and signing out.
 - **Report a problem**: write what went wrong and send it anonymously (see [Bug reports](#bug-reports-optional)).
 - **About**, at the bottom: the app's version, the date it was built, a **What's new** button, and links to the changelog and the source code. **What's new** shows the newest entry of [CHANGELOG.md](CHANGELOG.md), with a link to the full list. The same window opens once by itself after an update. It does not open on the very first start, and it waits if another window is open.
 
@@ -193,7 +193,7 @@ Any web page, message or QR code that knows the address of your app can open an 
 > A task from an add link or a share is added only after you press **Add task**. Press it only for a task you expected.
 
 > [!NOTE]
-> Windows of the app that share one browser profile, such as two tabs, follow each other: a task added in one shows up in the other within a moment. An open task panel updates too, except for the field you are typing in. If both windows change something at the same instant, nothing is lost, but a task you deleted in one can come back in the other. Deleting it again removes it. **Remove all data** in one window reloads the others. A browser tab and the installed app can keep separate data on some devices. In that case they do not see each other at all.
+> Windows of the app that share one browser profile, such as two tabs, follow each other: a task added in one shows up in the other within a moment. An open task panel updates too, except for the field you are typing in. If both windows change something at the same moment, both changes are kept; if they change the same thing, the later change counts. A task you delete in one window stays only if you were just editing it in the other. **Remove all data** in one window reloads the others. A browser tab and the installed app can keep separate data on some devices. In that case they do not see each other at all.
 
 ## Cloud sync (optional)
 
@@ -202,7 +202,7 @@ Sync is a proof of concept: one snapshot of each profile's data per account, sto
 1. Create a Supabase project. Set up its database with either of these (both are safe to run again, and both upgrade older versions of the table in place):
    - In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql).
    - Or, with the [Supabase CLI](https://supabase.com/docs/guides/cli), run `supabase link --project-ref <your-ref>` and then `supabase db push`. This applies [`supabase/migrations`](supabase/migrations), which holds the same SQL (a test keeps the two identical).
-2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first.
+2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first. Turn it back on before other people use the project, and always when you use [Sign in with GitHub](#sign-in-with-github-optional): the warning there says why.
 3. Tell the app which project to use. Either:
    - **Enter it in the app.** Open **Settings > Account**, type the project address and the public anon key (**Project Settings > API**) and press **Connect**. The app checks them first, saves them on this device only and reloads. This works in any build that has no server built in, which includes the release zip, the Docker image and the default build.
    - **Or build it in.** Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. A server built in always wins, it can't be changed in the app, and the page's network policy then allows only that server. When deploying, set both in your host's build environment.
@@ -214,11 +214,29 @@ To switch to another server, sign out and press **Use a different server** under
 
 A hosted copy can ask for a monthly plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
 
-1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted (an account can still delete its own rows), and the data returns when a plan is added.
+1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Such an account can still delete everything it saved: a signed-in `POST` to `/rest/v1/rpc/delete_own_snapshots` does that and answers with the number of deleted rows. The app has no button for it yet. A device that still holds the tasks uploads them again once the plan is renewed. If you ran an earlier copy of this file, run it again to add this.
 2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
 3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement. There is no payment provider yet, so you add or extend rows yourself.
+4. Optional: give every new account a free month. Run [`supabase/optional/free-first-month.sql`](supabase/optional/free-first-month.sql) after step 1. The month starts when someone signs up, also if they confirm their email address later. Accounts that exist already and never had a plan get a month from the moment you run it; other plans stay as they are. The file also has the statement for a plan that never ends, for example for yourself. To end someone's plan, set its date to `now()`; if you delete the row, they get a new month the next time you run the file. The month is per account, so someone who signs up with another email address gets another one.
 
-Success looks like this: an account with no row stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock, and a save the server refuses for lack of a plan also ends on the plan message. Running `schema.sql` again keeps the gate while `sync_plans` exists. What is not verified: the SQL and the app have not been run against a real Supabase project.
+On a server with accounts, run both files in one go: paste the second below the first and press **Run** once. Otherwise syncing stops for everyone until the second file has run.
+
+The **Plans** page (`#/plans`) sets the choices side by side: the app without a plan, the sync plan, and running your own server. It marks the one the person has now, and is linked from the account window, **Settings > Account** and the sign-in window. Two more build settings fill it in:
+
+- `VITE_SYNC_PLAN_PRICE`: the price of a month as you want it written, for example `€3`. Without it the card says "Monthly plan" and shows no price.
+- `VITE_SYNC_PLAN_FREE_MONTH=true`: says that new accounts start with a free month. This is only the text, so set it together with step 4.
+
+In such a copy, people who are signed out or have no plan can make 2 profiles, and a plan (the free month too) has no limit. Nobody loses a profile: whoever already has more keeps them and only can't add another. This rule is in the app only. Profiles are made on the device, so the server can't enforce it, unlike syncing itself. All profiles on a device share the browser's storage for the app, which is often about 5 MB.
+
+People can't pay in the app yet ([#122](https://github.com/Chelyocarpus/Macrohard-Done/issues/122)). The page says so to anyone whose plan has ended.
+
+The account window shows each person their plan and its end date: "Free month" for the month from step 4, "Sync plan" for any other. It points out the last seven days. A new account sees this once by itself when someone signs in within a day of creating or confirming it (once on each device). The name comes from the column `is_free_month`. If you ran the files before that column existed, run both again; months given out earlier keep the name "Sync plan".
+
+Success looks like this: an account with no plan stays in its account window, which says "Syncing needs a monthly plan", and nothing is uploaded; after you add a row, **Check again** starts syncing. The refusal itself comes from the server, so editing the app does not get around it. The app asks the server (`has_sync_plan()`), not this device's clock. Running `schema.sql` again keeps the gate while `sync_plans` exists.
+
+If a plan ends while someone is signed in, the server refuses the next save, and the app stops syncing and shows the same plan message. Their tasks stay on the device and upload after a renewal, when they press **Check again** or open the app again.
+
+The [browser tests](#browser-tests) check all of this against Supabase's own software running in Docker. Nobody has tried it on a project hosted at supabase.com.
 
 ### Sign in with GitHub (optional)
 
@@ -242,25 +260,27 @@ What to know:
 - **Cancelled, denied, offline or blocked** sign-ins end with a plain message and the dialog stays usable.
 
 > [!WARNING]
-> **A GitHub account and an email account are separate only when their email addresses differ. Separation cannot be guaranteed.** Supabase links sign-ins that share the same email address into one user automatically ("Supabase Auth automatically links identities with the same email address to a single user", from its identity documentation). As far as the documentation and this project's settings show, there is no switch to turn that off; the only linking setting Supabase documents is the separate one for manual linking, and this app does not use it. The documentation does not say what happens when GitHub's email is unverified. Treat this as unconfirmed until you test it on your own project.
+> **A GitHub account and an email account are separate only when their email addresses differ. Separation cannot be guaranteed.** Supabase links sign-ins that share the same email address into one user automatically ("Supabase Auth automatically links identities with the same email address to a single user", from its identity documentation). As far as the documentation and this project's settings show, there is no switch to turn that off; the only linking setting Supabase documents is the separate one for manual linking, and this app does not use it. The browser tests confirm it: the same address gives one account, different addresses give two.
 >
-> What that can look like: someone with an email account `me@example.com` signs in with a GitHub account whose verified email is also `me@example.com`. They may land in the same Supabase user, and see the email account's profiles and backups under GitHub. If the addresses differ, they should be separate accounts with separate profiles and backups. The app shows a note under **Settings > Account** when one account can be entered both ways, and the sign-in dialog warns about it when the GitHub button is on.
+> **Keep Confirm email on when you offer GitHub sign-in.** With it off, Supabase treats every address as verified, also one that GitHub has not verified. Someone could add your address to their GitHub account and land in your account here. With it on, Supabase refuses that sign-in. Both were tested with Supabase Auth 2.200.0.
+>
+> What that can look like: someone with an email account `me@example.com` signs in with a GitHub account whose verified email is also `me@example.com`. They land in the same Supabase user, and see the email account's profiles and backups under GitHub. If the addresses differ, they are separate accounts with separate profiles and backups. The app shows a note under **Settings > Account** when one account can be entered both ways, and the sign-in dialog warns about it when the GitHub button is on.
 
-What has not been verified: a full round trip against a real GitHub OAuth app and a real Supabase project. The sign-in logic and its failure paths (the start, the returning address, error messages, the conflict flow for a second account) are covered by unit tests, and the dialog was tried by hand in a browser, but the redirect, the Supabase allow list and the linking behaviour need a test on your own project.
+What was checked: the [browser tests](#browser-tests) run the whole round trip (the redirect, the one-time code, the list of allowed addresses, cancelling, and joining accounts) against Supabase's own Auth service in Docker, with a stand-in for github.com. What was not: the real github.com with your OAuth app, a project hosted at supabase.com, and email confirmation links ([#118](https://github.com/Chelyocarpus/Macrohard-Done/issues/118)). Try those once on your own project.
 
 > [!CAUTION]
 > Use the public `anon` key, never the `service_role` key. The app refuses a `service_role` or `sb_secret_` key typed into Settings. Values prefixed `VITE_` are built into the app, so anyone who loads it can read them.
 
 How it behaves:
 
-- Edits upload about 3 seconds after you stop typing. Returning to the tab checks the cloud (at most every 15 seconds). **Sync now** forces a check.
-- Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks.
+- Edits upload about 3 seconds after you stop typing. Returning to the tab or getting the connection back checks the cloud (at most every 15 seconds), so changes made offline upload by themselves. **Sync now** forces a check.
+- Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks. When both hold the same data, nothing is asked.
 - **Sign out** ends the session on this device only; your other devices stay signed in. **Sign out of all devices** (under your account, with a confirmation) ends it everywhere, and needs a connection: offline it changes nothing and says so. Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
 - Only the profile you are in syncs. Switching profile first uploads your last changes (waiting at most about 4 seconds). A profile made on another device appears in the profile menu after you sign in or press **Sync now**, and its data downloads when you open it. For renames and colours, the newer change wins.
 - Deleting a profile while signed out leaves the cloud copy, and it comes back the next time you sign in. A profile deleted on one device but still present on another is uploaded again from the other.
 
 > [!CAUTION]
-> Deleting a profile while signed in also deletes its cloud copy.
+> Deleting a profile while signed in also deletes its cloud copy. If the app can't confirm that the copy is gone, it says so and keeps the profile on this device. While you are signed out, or once the app knows that your account has no sync plan, only the profile on this device is deleted; the app tells you that before you confirm.
 
 The app cannot delete your account or all its cloud data by itself: that needs a server-side key, which a browser app must never hold. To remove an account, delete the user under **Authentication > Users** in your Supabase project. Its rows in `user_snapshots` are removed with it (the table is set to delete them together).
 
@@ -300,8 +320,27 @@ Prerequisites are the same as above (Node.js 20.19+ or 22.13+, npm).
 | `npm run preview` | Serve the production build locally |
 | `npm run lint` | Run ESLint |
 | `npm test` | Run the unit tests once (Vitest) |
+| `npm run test:e2e` | Run the browser tests of the app (Playwright) |
+| `npm run test:e2e:sync` | Run the browser tests of sign-in, sync and the plan check (needs Docker) |
 
 Unit tests sit next to the code as `*.test.ts` (and are included from `src/**`). Before sending a change, run `npm run lint`, `npm test` and `npm run build`; the TypeScript setup is strict and rejects unused locals and parameters.
+
+### Browser tests
+
+These open the production build in Chromium and use it like a person would. Install the browser once:
+
+```powershell
+npx playwright install chromium
+```
+
+`npm run test:e2e` covers the app without a server: adding and completing tasks, lists, profiles, search, backups, add links, two windows, offline use and the phone layout.
+
+`npm run test:e2e:sync` covers sign-in, sync and the plan check. It needs [Docker](https://www.docker.com/) running, and downloads about 2.5 GB of Supabase images the first time. It starts Supabase Auth, Postgres and the REST service on your computer, sets the database up with the files in `supabase/`, and stops them afterwards. It also runs Supabase's own security check on that database, and fails on any warning that is not on the list of known ones in `e2e/run-sync.mjs`. Only github.com is replaced, by `e2e/support/fakeGitHub.mjs`.
+
+- Add `-- --keep` to leave Supabase running, so the next run starts sooner. Stop it with `npx supabase@3.8.0 stop --no-backup --workdir e2e/stack`.
+- Neither run uses your `.env.local`, and the test browser cannot reach any address outside your computer.
+- A test marked `test.fail` describes a known bug and links its issue. When you fix the bug, the run tells you to remove the mark.
+- When a test fails, Playwright prints a command that replays what the browser did.
 
 ### Tech stack
 
@@ -322,6 +361,7 @@ public/         Icons, web app manifest and the service worker (sw.js)
 supabase/       schema.sql for optional sync (migrations/ holds the same SQL for `supabase db push`)
 docker/         nginx settings for the Docker image (see the Dockerfile in the root)
 worker/         The optional bug report Worker (Cloudflare), with its own tests and setup guide
+e2e/            Browser tests (Playwright), and the local Supabase they use
 scripts/        generate-icons.mjs
 ```
 
@@ -329,7 +369,7 @@ Most logic is kept in plain functions under `src/utils` and `src/sync` with no D
 
 ### Contributing
 
-Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. The same checks (plus a dependency audit) run on every pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
+Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. The same checks, the browser tests and a dependency audit run on every pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
 
 ## License
 

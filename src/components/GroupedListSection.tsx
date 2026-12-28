@@ -1,5 +1,5 @@
 import { HOVER_TINT_CLASS, hoverTintStyle, selectionStyle } from '../utils/accentTheme.ts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   useDroppable,
 } from '@dnd-kit/core';
@@ -11,10 +11,12 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, Ellipsis, Plus, Trash2, Pencil } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Ellipsis, Plus, Trash2, Pencil } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { withCount } from '../utils/accessibleNames.ts';
 import { moveWithin } from '../utils/listOrder.ts';
+import { groupOrderId } from '../utils/listDnd.ts';
+import { DRAGGED_ROW_CLASS, draggedRowStyle } from './SidebarRow.tsx';
 import { useTaskStore } from '../stores/taskStore';
 import { useShallow } from 'zustand/react/shallow';
 import type { TaskList, ListGroup } from '../types';
@@ -37,7 +39,11 @@ interface GroupedListSectionProps {
   currentView: string;
   currentListId?: string;
   onSetView: (view: 'list', listId: string) => void;
+  onEditList: (list: TaskList) => void;
   activeId: string | null;
+  /** The groups above and below this one, for "Move up" and "Move down" */
+  previousGroupId?: string;
+  nextGroupId?: string;
 }
 
 interface SortableListItemProps {
@@ -54,6 +60,16 @@ interface SortableListItemProps {
   /** Move the list one place up (-1) or down (1) among its siblings, and whether that is possible */
   onMove: (listId: string, delta: -1 | 1) => void;
   canMove: (listId: string, delta: -1 | 1) => boolean;
+}
+
+/** A whole group while groups are put in order. Only its heading starts the drag (`handle`): the lists inside have their own. */
+function SortableGroup({ groupId, children }: { groupId: string; children: (handle: ReturnType<typeof useSortable>['listeners']) => React.ReactNode }) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: groupOrderId(groupId) });
+  return (
+    <div ref={setNodeRef} style={draggedRowStyle(transform, transition)} className={cn('mb-1', isDragging && DRAGGED_ROW_CLASS)}>
+      {children(listeners)}
+    </div>
+  );
 }
 
 interface DroppableGroupHeaderProps {
@@ -203,6 +219,8 @@ function SortableListItem({ list, groupIcon, indented, isActive, taskCount, onCl
             type="button"
             aria-label={`More actions for ${displayName}`}
             aria-haspopup="menu"
+            // Not picked up from here by touch: a slow tap on this button opens the menu, not the list
+            onTouchStart={(event) => event.stopPropagation()}
             onClick={handleMenuButtonClick}
             className="hit-area flex h-8 w-8 items-center justify-center rounded text-muted hover:bg-line hover:text-ink opacity-0 group-hover/list:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           >
@@ -219,15 +237,18 @@ export function GroupedListSection({
   currentView, 
   currentListId, 
   onSetView, 
-  activeId
+  onEditList,
+  activeId,
+  previousGroupId,
+  nextGroupId
 }: GroupedListSectionProps) {
   const [showGroupMenu, setShowGroupMenu] = useState(false);
+  const groupActionsRef = useRef<HTMLButtonElement>(null);
   const [showAddListModal, setShowAddListModal] = useState(false);
-  const [editingList, setEditingList] = useState<TaskList | null>(null);
   const [showGroupEditSidebar, setShowGroupEditSidebar] = useState(false);
   
   // Selected: only what is used here. `tasks` is listed too because the getters below read it; without it a change would not re-render.
-  const { toggleGroupCollapsed, deleteGroup, getTaskCountForList, setView, reorderLists } = useTaskStore(useShallow((state) => ({ toggleGroupCollapsed: state.toggleGroupCollapsed, deleteGroup: state.deleteGroup, getTaskCountForList: state.getTaskCountForList, setView: state.setView, reorderLists: state.reorderLists, tasks: state.tasks })));
+  const { toggleGroupCollapsed, deleteGroup, getTaskCountForList, setView, reorderLists, moveGroup } = useTaskStore(useShallow((state) => ({ toggleGroupCollapsed: state.toggleGroupCollapsed, deleteGroup: state.deleteGroup, getTaskCountForList: state.getTaskCountForList, setView: state.setView, reorderLists: state.reorderLists, moveGroup: state.moveGroup, tasks: state.tasks })));
 
   // "Move up" / "Move down" in a list's menu: the way to reorder without dragging.
   //
@@ -248,10 +269,6 @@ export function GroupedListSection({
 
   const handleAddList = () => {
     setShowAddListModal(true);
-  };
-
-  const handleEditList = (list: TaskList) => {
-    setEditingList(list);
   };
 
   const handleCreateTask = (listId: string) => {
@@ -296,7 +313,7 @@ export function GroupedListSection({
                       isActive={isActive}
                       taskCount={taskCount}
                       onClick={() => onSetView('list', list.id)}
-                      onEditList={handleEditList}
+                      onEditList={onEditList}
                       onCreateTask={handleCreateTask}
                       onMove={moveList}
                       canMove={canMove}
@@ -320,15 +337,17 @@ export function GroupedListSection({
   }
 
   return (
-    <div className="mb-1">
+    <SortableGroup groupId={group.id}>
+      {(dragHandle) => <>
       {/* Group heading, laid out like a list row so the columns line up: the chevron sits where the lists' icons sit and the
           name where their names start; the group's lists below are indented to start their icons under the name.
           The add and menu buttons show when the heading is hovered or focused (always on touch screens). */}
       <DroppableGroupHeader group={group}>
         <div className="group/head relative flex min-h-8 items-center rounded-md transition-colors hover:bg-hover [@media(pointer:coarse)]:min-h-11">
-          {/* The whole heading opens and closes the group */}
+          {/* The whole heading opens and closes the group, and dragging it moves the group */}
           <button
             type="button"
+            {...dragHandle}
             onClick={() => toggleGroupCollapsed(group.id)}
             aria-label={`${group.collapsed ? 'Expand' : 'Collapse'} group ${group.name}`}
             aria-expanded={!group.collapsed}
@@ -371,6 +390,7 @@ export function GroupedListSection({
               {/* Not while the menu is open: the tooltip would sit on top of it */}
               <Tooltip label="Group actions" disabled={showGroupMenu}>
                 <button
+                  ref={groupActionsRef}
                   onClick={() => setShowGroupMenu(!showGroupMenu)}
                   aria-label={`Group actions for ${group.name}`}
                   aria-haspopup="menu"
@@ -385,6 +405,7 @@ export function GroupedListSection({
                 <div className="absolute right-0 top-full mt-1 bg-canvas border border-line rounded-md shadow-lg z-30 min-w-[120px]">
                   <button
                     onClick={() => {
+                      groupActionsRef.current?.focus(); // this menu item is about to go: the panel gives the focus back here
                       setShowGroupEditSidebar(true);
                       setShowGroupMenu(false);
                     }}
@@ -393,6 +414,21 @@ export function GroupedListSection({
                     <Pencil size={12} />
                     Edit
                   </button>
+                  {([['Move up', previousGroupId, ArrowUp], ['Move down', nextGroupId, ArrowDown]] as const).map(([label, neighbourId, Icon]) => (
+                    <button
+                      key={label}
+                      disabled={!neighbourId}
+                      onClick={() => {
+                        groupActionsRef.current?.focus(); // this menu item is about to go: stay with the group
+                        if (neighbourId) moveGroup(group.id, neighbourId);
+                        setShowGroupMenu(false);
+                      }}
+                      className="w-full whitespace-nowrap px-3 py-2 text-left text-sm hover:bg-hover flex items-center gap-2 disabled:opacity-50 disabled:hover:bg-transparent"
+                    >
+                      <Icon size={12} />
+                      {label}
+                    </button>
+                  ))}
                   <button
                     onClick={handleDeleteGroup}
                     className="w-full px-3 py-2 text-left text-sm text-overdue hover:bg-overdue/10 flex items-center gap-2"
@@ -435,7 +471,7 @@ export function GroupedListSection({
                       isActive={isActive}
                       taskCount={taskCount}
                       onClick={() => onSetView('list', list.id)}
-                      onEditList={handleEditList}
+                      onEditList={onEditList}
                       onCreateTask={handleCreateTask}
                       onMove={moveList}
                       canMove={canMove}
@@ -466,15 +502,6 @@ export function GroupedListSection({
         groupId={group?.id || null}
       />
 
-      {editingList && (
-        <ListEditSidebar
-          list={editingList}
-          isOpen={!!editingList}
-          mode="edit"
-          onClose={() => setEditingList(null)}
-        />
-      )}
-      
       {group && (
         <GroupEditSidebar
           group={group}
@@ -483,6 +510,7 @@ export function GroupedListSection({
           mode="edit"
         />
       )}
-    </div>
+      </>}
+    </SortableGroup>
   );
 }

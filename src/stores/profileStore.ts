@@ -15,6 +15,8 @@ export interface ProfileHooks {
   beforeSwitch?: () => Promise<void>;
   /** Before deleting a profile: remove its cloud copy. Throws when that could not be done. */
   removeCloud?: (profileId: string) => Promise<void>;
+  /** How many profiles there may be now, or null for no limit (see `profileLimit`) */
+  limit?: () => number | null;
   /** After a rename or recolour: send it to the account (best effort) */
   labelChanged?: (profile: Profile) => void;
 }
@@ -80,13 +82,13 @@ export const useProfileStore = create<ProfileStore>()((set, get) => {
 
     /**
      * Robustness / pitfalls guarded against: the list is changed as it is in storage now (see `mutateProfiles`), so
-     * profiles made in another tab survive; the limit, duplicate names and bad colours are refused with a reason
+     * profiles made in another tab survive and count towards the limit; the limit, duplicate names and bad colours are refused with a reason
      * and nothing is written; the new profile starts with this device's theme and layout settings.
      */
     create: (name, color) => {
       const s = storage();
       if (!s) return { ok: false, error: 'Your browser does not allow this app to save profiles.' };
-      const result = mutateProfiles(s, (fresh) => addProfileTo(fresh, { id: generateId(), name, color }, new Date().toISOString()));
+      const result = mutateProfiles(s, (fresh) => addProfileTo(fresh, { id: generateId(), name, color }, new Date().toISOString(), hooks.limit?.() ?? null));
       if (!result.ok) return { ok: false, error: result.error };
       carrySettings(s, result.profile.id, readSharedSettings()); // best effort; the profile opens with defaults otherwise
       set({ profiles: result.state.profiles });
@@ -109,8 +111,10 @@ export const useProfileStore = create<ProfileStore>()((set, get) => {
      * Robustness / pitfalls guarded against:
      * - The profile this tab is in can't be deleted (it would keep saving into data that was just removed): the person
      *   switches first.
-     * - The account's copy goes first. If that fails, nothing is deleted at all, so the profile can't come back from the
-     *   account later as a surprise. While signed out there is no account copy to remove (the dialog says so).
+     * - The account's copy goes first. While syncing, nothing is deleted on this device unless that is confirmed, so the profile
+     *   can't come back from the account later as a surprise. A lost answer may still have removed it, so the reason never says it
+     *   did not. Signed out or without a plan, the account's copy can't be removed and the profile comes back with the next sync:
+     *   the dialog says so before the person confirms.
      * - The list is changed before the data is removed, so a failure in between leaves unused data behind (reported as a
      *   warning), never a listed profile with its data gone.
      * - The last profile can't be deleted (see `removeProfileFrom`).
@@ -128,7 +132,7 @@ export const useProfileStore = create<ProfileStore>()((set, get) => {
           await hooks.removeCloud?.(id);
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
-          return { ok: false, error: `It could not be removed from your account (${reason}), so nothing was deleted.` };
+          return { ok: false, error: `The copy in your account may still be there (${reason}), so the profile stays on this device. You can try again.` };
         }
         const result = mutateProfiles(s, (fresh) => removeProfileFrom(fresh, id));
         if (!result.ok) return { ok: false, error: result.error };

@@ -28,12 +28,17 @@ describe('isSidebarCollapsed', () => {
 
 describe('contentInsets', () => {
   it('leaves room for the sidebar and, on wide screens, the open details pane', () => {
-    expect(contentInsets('wide', false, false)).toEqual({ left: 260, right: 0 });
-    expect(contentInsets('wide', false, true)).toEqual({ left: 260, right: 360 });
-    expect(contentInsets('wide', true, true)).toEqual({ left: 64, right: 360 });
+    expect(contentInsets('wide', false, false)).toEqual({ left: 'var(--sidebar-width, 260px)', right: '0px' });
+    expect(contentInsets('wide', false, true)).toEqual({ left: 'var(--sidebar-width, 260px)', right: '360px' });
+    expect(contentInsets('wide', true, true)).toEqual({ left: '64px', right: '360px' });
+  });
+  it('swaps the two when the sidebar is on the right', () => {
+    expect(contentInsets('wide', false, true, 'right')).toEqual({ left: '360px', right: 'var(--sidebar-width, 260px)' });
+    expect(contentInsets('medium', false, true, 'right')).toEqual({ left: '0px', right: '64px' });
+    expect(contentInsets('narrow', false, true, 'right')).toEqual({ left: '0px', right: '0px' });
   });
   it('never pushes the content for the details on medium (they overlay) or narrow screens', () => {
-    expect(contentInsets('medium', false, true)).toEqual({ left: 64, right: 0 });
-    expect(contentInsets('narrow', false, true)).toEqual({ left: 0, right: 0 });
+    expect(contentInsets('medium', false, true)).toEqual({ left: '64px', right: '0px' });
+    expect(contentInsets('narrow', false, true)).toEqual({ left: '0px', right: '0px' });
   });
 });

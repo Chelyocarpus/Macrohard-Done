@@ -90,6 +90,21 @@ export function cleanAuthAddress(href: string): string | null {
   }
 }
 
+/**
+ * The address that opens the page the person was on (`place`, such as "#/settings") after a sign-in came back, or null to
+ * leave the address alone.
+ *
+ * - A code stays in the address: the Supabase client still has to swap it for a session.
+ * - An error is taken out, because Supabase writes it a second time after the `#`, where the place belongs. Nothing is lost:
+ *   `readAuthReturn` has read it before this is called.
+ * - Any other text after the `#` (tokens, a place of its own) is never replaced.
+ */
+export function returnAddress(href: string, arrival: AuthReturnKind, place: string | null): string | null {
+  if (arrival === 'none' || !place) return null;
+  const address = (arrival === 'error' ? cleanAuthAddress(href) ?? href : href).replace(/#$/, '');
+  return address.includes('#') ? null : address + place;
+}
+
 export const STALE_LINK_MESSAGE = 'This sign-in link was already used or has expired. Please sign in again.';
 export const OFFLINE_MESSAGE = 'You appear to be offline. Check your connection and try again.';
 export const CANCELLED_MESSAGE = 'GitHub sign-in was cancelled, or GitHub did not give access. Nothing was changed. You can try again.';
@@ -139,10 +154,15 @@ export interface AccountIdentity {
   label: string;
   /** True when the one account can be entered both ways (Supabase linked a GitHub and an email sign-in that share an address) */
   alsoLinked: boolean;
+  /** When the account was made, as the server wrote it */
+  createdAt?: string;
 }
 
 interface IdentityLike { provider?: string; last_sign_in_at?: string; identity_data?: Record<string, unknown> | null }
 interface UserLike {
+  created_at?: string;
+  confirmed_at?: string;
+  last_sign_in_at?: string;
   email?: string | null;
   app_metadata?: { provider?: string } | null;
   user_metadata?: Record<string, unknown> | null;
@@ -162,9 +182,22 @@ export function describeAccount(user: UserLike): AccountIdentity {
   if (provider === 'github') {
     const data = identities.find((i) => i.provider === 'github')?.identity_data ?? {};
     const name = text(data.user_name) ?? text(data.preferred_username) ?? text(user.user_metadata?.user_name) ?? text(user.user_metadata?.preferred_username) ?? text(user.email) ?? 'GitHub account';
-    return { method: 'github', label: name, alsoLinked };
+    return { method: 'github', label: name, alsoLinked, createdAt: user.created_at };
   }
-  return { method: 'email', label: text(user.email) ?? 'your account', alsoLinked };
+  return { method: 'email', label: text(user.email) ?? 'your account', alsoLinked, createdAt: user.created_at };
+}
+
+/** A sign-in this soon after the account became usable still counts as the start of a new account */
+const NEW_ACCOUNT_MS = 24 * 60 * 60_000;
+
+/**
+ * Was this account made (or its email address confirmed) within a day before this sign-in? Both times come from the server, so
+ * a wrong clock on this device changes nothing. Missing or unreadable times mean no.
+ */
+export function isNewAccount(user: UserLike): boolean {
+  const usableSince = Date.parse(user.confirmed_at ?? user.created_at ?? '');
+  const signedIn = Date.parse(user.last_sign_in_at ?? '');
+  return signedIn - usableSince < NEW_ACCOUNT_MS; // false when either is NaN
 }
 
 // ---- Password hint ------------------------------------------------------------------------------------------------

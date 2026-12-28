@@ -20,8 +20,8 @@ interface UiState {
   profilesOpen: boolean;
   /** The sign-in dialog (see components/SignInDialog.tsx). Not saved. */
   signInOpen: boolean;
-  /** What the dialog shows while someone is signed in: the account, or the "different account" question */
-  signInView: 'account' | 'switch';
+  /** What the dialog shows while someone is signed in: the account, the "different account" question, or a new account's first look */
+  signInView: 'account' | 'switch' | 'welcome';
   /** The "What's new" dialog: null when closed, else which releases it is about (see utils/whatsNew.ts). Not saved. */
   whatsNew: WhatsNewRequest | null;
   /** A task an add link or share asked for, waiting for the person to confirm it (see components/AddLinkConfirm.tsx). Not saved,
@@ -33,6 +33,9 @@ interface UiState {
   /** Height in px of the footer (Duplicate, Pin, Complete, Move, Done) of the task details when they are a bottom sheet
    *  on a phone, else 0. Messages sit above it instead of covering it. */
   bottomSheetFooterHeight: number;
+  /** Height in px of what the add bar shows above itself (the chips and help while typing) plus its own second line
+   *  (large text on a phone), else 0. Messages sit above it. */
+  addBarTrayHeight: number;
   /** Show only tasks with this tag (a category id) in the current view; cleared when the view changes */
   tagFilter: string | null;
   /** Tasks ticked for a bulk action (Ctrl+click, Shift+click or arrow, X, Ctrl+A). Not saved. Separate from the one
@@ -52,7 +55,7 @@ interface UiState {
   closeTaskDetails: (id: string) => void;
   setHelpOpen: (open: boolean) => void;
   setProfilesOpen: (open: boolean) => void;
-  setSignInOpen: (open: boolean, view?: 'account' | 'switch') => void;
+  setSignInOpen: (open: boolean, view?: 'account' | 'switch' | 'welcome') => void;
   openWhatsNew: (request: WhatsNewRequest) => void;
   closeWhatsNew: () => void;
   /** Shows a task from an add link or share for confirmation. While one is waiting, another link is ignored: the text on screen
@@ -66,8 +69,12 @@ interface UiState {
   clearOpenTask: () => void;
   adjustDetailPaneCount: (delta: 1 | -1) => void;
   setBottomSheetFooterHeight: (height: number) => void;
+  setAddBarTrayHeight: (height: number) => void;
   setTagFilter: (categoryId: string | null) => void;
 }
+
+/** A measured height as whole pixels; 0 for one that makes no sense */
+const wholePx = (height: number): number => (Number.isFinite(height) && height > 0 ? Math.round(height) : 0);
 
 export const useUiStore = create<UiState>()((set, get) => ({
   selectedTaskId: null,
@@ -80,6 +87,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   pendingAdd: null,
   detailPaneCount: 0,
   bottomSheetFooterHeight: 0,
+  addBarTrayHeight: 0,
   tagFilter: null,
   checkedTaskIds: [],
   rangeAnchorId: null,
@@ -117,8 +125,12 @@ export const useUiStore = create<UiState>()((set, get) => ({
   clearOpenTask: () => set((state) => (state.openTask ? { openTask: null } : state)),
   adjustDetailPaneCount: (delta) => set((state) => ({ detailPaneCount: Math.max(0, state.detailPaneCount + delta) })),
   setBottomSheetFooterHeight: (height) => set((state) => {
-    const next = Number.isFinite(height) && height > 0 ? Math.round(height) : 0;
+    const next = wholePx(height);
     return state.bottomSheetFooterHeight === next ? state : { bottomSheetFooterHeight: next };
+  }),
+  setAddBarTrayHeight: (height) => set((state) => {
+    const next = wholePx(height);
+    return state.addBarTrayHeight === next ? state : { addBarTrayHeight: next };
   }),
   setTagFilter: (categoryId) => set((state) => (state.tagFilter === categoryId ? state : { tagFilter: categoryId })),
 }));

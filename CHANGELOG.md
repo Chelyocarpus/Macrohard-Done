@@ -5,6 +5,80 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.15] - 2026-12-28
+
+### Added
+- You can now drag more things in the sidebar:
+  - **Groups**: drag a group's heading to move the whole group with its lists, or use **Move up** and **Move down** in its menu.
+  - **Tags**: drag them into the order you want. The first five show before "Show more". The arrows in **Manage tags** do the same.
+  - **Its width**: drag the sidebar's edge. Double-click the edge for the usual width.
+  - **Its side**: drag the dots next to "Done" to the other half of the window, or click them. Task details then open on the opposite side. **Settings > Appearance > Sidebar** has the same choice.
+
+  Width and side are remembered on each device, for all profiles.
+
+### Changed
+- **Manage tags** now lists your tags in the sidebar's order instead of by alphabet.
+
+### Fixed
+- With the app open in two windows, a change to your lists, groups, tags or times in one window could be lost if you changed something in the other at the same moment. Both changes are now kept; if you change the same thing in both, the later change counts. Something you delete in one window no longer comes back, unless it is a task you were just editing in the other.
+- Clicking a task now always opens or closes its details. Before, a quick second click, or moving the mouse a little while clicking, could select the title or text in the details instead. To copy a task's text, open its details.
+- A new group now shows in the sidebar right away, even if you have no lists yet.
+- On a touch screen, a slow tap in the sidebar now opens the list or tag, or folds the group. Before, holding your finger a little too long did nothing.
+- **Edit list** in a list's menu now also works for lists that are not in a group.
+- While you edit a list or group, a new name given to it in another window now shows in the open panel and is no longer undone.
+- Changing the name of a list back to what it was is now saved.
+- While you type the name of a group, a space is no longer removed when you pause.
+- The panels for editing a list or group, and for adding a list to a group, no longer open hidden behind the open task details.
+- If a list is deleted in another window while you edit it, its panel now closes and tells you. Before, it stayed open and said "Saved", although nothing was saved.
+- Double-clicking **New list**, **New group** or **Edit** no longer closes the panel right after it opens.
+- Closing a menu with Escape, or a panel opened from a menu, now puts the keyboard back where you were.
+- With **Minimal** task rows, Search shows each task's list again, so you can tell tasks with the same name apart.
+- With **Minimal** task rows, a task that has a reminder but no due date now shows the reminder. Before, it appeared in Planned without any date.
+- Typing one digit too many for the year when you set a due date or a reminder no longer turns the page blank. The last real date stays.
+
+## [0.2.14] - 2026-12-27
+
+### Added
+- While you type a new task, the add bar now shows what each shortcut will do: `~30m` says "Reminder 30 min before", `@Clients` says "List Clients". A tag or list that doesn't exist is pointed out before you add the task. The Quick Add window shows the same.
+- A **?** button next to the add bar and in the Quick Add window lists everything you can type. The keyboard shortcuts window has the same list, now with times and reminders.
+- Your account now shows an overview: your plan and when it ends, what syncs, and when you created the account. A new account sees it once right after signing in. You find it again under your name in the sidebar, and **Settings > Account** shows the plan too.
+- A new **Plans** page, for copies with a monthly plan. It shows what is free, what a plan adds and costs, and which one you have now. Open it with **See all plans** in your account, in **Settings > Account** or in the sign-in window.
+- If you run a hosted copy with a monthly plan: new accounts can now start with a free month. Run `supabase/optional/free-first-month.sql` to turn this on. It also shows how to give an account a plan that never ends. If you ran the plan files before, run both again: accounts made from then on see "Free month" instead of "Sync plan". Set `VITE_SYNC_PLAN_PRICE` to show your price on the Plans page (see the README).
+
+### Changed
+- You can now have as many profiles as you like. In a copy with a monthly plan, this needs the plan; without one, or signed out, you can have 2. If you already have more, you keep them all.
+- The three sizes for task rows (**Settings > Appearance > Task rows**) now each show a different amount:
+  - **Compact** (the default) puts all details on one line under the title when they fit. The list name no longer takes a line of its own, and a note shows as "Note".
+  - **Comfortable** also shows two lines of the note and the next step, which you can tick off right there.
+  - **Minimal** shows only the title and the due date, with the My Day, important and "more" buttons. If you used it before and miss steps, tags or the list name, choose **Compact**.
+- Completed tasks take one line, with just their title and list. Everything else is in the menu: right-click the task, or use the "more" button on touch screens and with the Tab key.
+- On wide screens, tasks no longer stretch across the whole window, so the buttons stay close to the titles.
+- The filters in Search look alike, and one that is set stands out.
+
+### Fixed
+- Changes you make during a longer time offline now upload by themselves when the connection is back. Before, they could wait until you changed something else or pressed **Sync now**.
+- Right after signing in, your account says "Syncing…" until your tasks have really been saved. Before, it could say "Up to date" too early.
+- If you cancel signing in with GitHub, you come back to the page you were on.
+- **Sign in** always opens the sign-in form, also after you created an account and signed out.
+- When a monthly sync plan ends while you are signed in, the app now says so, instead of "Last upload not confirmed".
+- The app no longer asks which data to keep when this device and your account hold the same data.
+- If you delete a profile right after your monthly sync plan ended, the app now keeps the profile and says that your account has no sync plan. Before, the profile seemed deleted and came back after a renewal.
+- If you run a hosted copy with a monthly plan: people without a plan can now have their saved data deleted from the server. The app has no button for it yet; the README describes the request. Run `supabase/optional/hosted-plan.sql` again to get this.
+- Tasks due today are in My Day by themselves, but their sun button said "Add to My Day" and did nothing you could see. It now says why the task is there. The same goes for the "more" menu, swiping, the `M` key, the task details and the bar for several selected tasks. Suggestions in My Day no longer lists tasks that are already there.
+- If the app stays open past midnight, due dates, My Day, Planned and their counts now move on to the new day by themselves. Before, they could show the day before until you reloaded the page.
+- The unfinished part of a task's step bar no longer disappears when the task is selected in the light theme.
+- The empty circles in front of steps are easier to see.
+- The task details now reach the top of the window. Before, a thin strip above them stayed bright on tablets and phones.
+- In the task details, the labels under the buttons (such as "Duplicate") are no longer cut off, also with extra large text, and steps line up with their circles and with the title.
+- With large text on a phone, there is enough room again to see what you type in the add bar: **?** and **Add** move to a second line.
+- Everything you tick off is now green. Before, finished steps and the circle in the task details were blue.
+- The name at the top of the sidebar is now "Done", like everywhere else in the app.
+- The star of an important task is gold in the light theme. Before, it looked brown.
+- The "Completed" heading in lists now looks like the other headings, and its arrow points the right way.
+- In Search, a filter for a tag or list you delete no longer hides all your tasks.
+- **Settings > Account** no longer asks you to sign in when you already are, and no longer says it twice when you are not.
+- Naming the same list twice in a new task (`@Clients @Clients`) no longer leaves the second one in the title.
+
 ## [0.2.13] - 2026-12-08
 
 ### Added

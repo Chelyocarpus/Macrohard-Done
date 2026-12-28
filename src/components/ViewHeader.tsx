@@ -27,13 +27,13 @@ export function ViewHeader({ glyph, title, subtitle, tinted, onBack, actions, pr
   const titleClass = 'text-2xl md:text-3xl leading-tight font-semibold text-ink truncate';
   return (
     <header
-      className="relative border-b border-line p-4 pt-[max(1rem,env(safe-area-inset-top))] md:p-6 md:pt-6"
+      className="relative border-b border-line py-4 pt-[max(1rem,env(safe-area-inset-top))] md:py-6 md:pt-6"
       // The same flat tint as the page below it (TaskView), so the two join without a visible step
       style={tinted ? { backgroundColor: 'rgb(var(--c-list) / var(--list-wash))' } : undefined}
     >
       {/* A little more color on the left, fading out into that same tint on the right */}
       {tinted && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-list/[0.07] to-transparent" />}
-      <div className="relative z-10 flex items-center justify-between gap-3">
+      <div className="relative z-10 mx-auto flex w-full max-w-page items-center justify-between gap-3 px-4 md:px-6">
         <div className="flex min-w-0 items-center gap-2.5 md:gap-4">
           {onBack && (
             <Button

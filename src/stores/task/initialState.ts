@@ -1,8 +1,12 @@
-import type { Task, AppState, Category, ThemePreference } from '../../types/index.ts';
+import type { Task, AppState, Category, ThemePreference, ViewType } from '../../types/index.ts';
+import { isPageView } from '../../utils/routes.ts';
 import { loadFromStorage } from '../../utils/storage.ts';
 import { isDarkFor, resolveThemePreference } from '../../utils/theme.ts';
 import { parseRowDensity } from '../../utils/density.ts';
 import { deduplicateCategoryIds, normalizeCategoryName, normalizeRepeat, rollOverMyDay, defaultLists, prefersDarkTheme } from './helpers.ts';
+
+/** The view to open the app on next time: a place with tasks, never Search, Settings or Plans */
+const reopenView = (view: ViewType | undefined): ViewType => (!view || view === 'search' || isPageView(view) ? 'my-day' : view);
 
 /**
  * Reads the saved data and turns it into the state the store starts with (older saves are brought up to date on the way).
@@ -69,7 +73,7 @@ export function loadInitialState(savedState: Partial<AppState> | null = loadFrom
     categories: migratedCategories,
     // A search is not kept between visits: the app opens on a normal view with an empty search box
     searchQuery: '',
-    currentView: savedState?.currentView === 'search' || savedState?.currentView === 'settings' ? 'my-day' : (savedState?.currentView ?? 'my-day'),
+    currentView: reopenView(savedState?.currentView),
     themePreference,
     darkMode: isDarkFor(themePreference, prefersDarkTheme()),
     rowDensity: parseRowDensity(savedState?.rowDensity),
@@ -84,8 +88,8 @@ export const toPersistedState = (state: AppState): AppState => ({
   lists: state.lists.filter(list => !list.isSystem).concat(defaultLists),
   listGroups: state.listGroups,
   categories: state.categories,
-  // The Search and Settings views are not saved as the place to reopen on (the search words are not saved either)
-  currentView: state.currentView === 'search' || state.currentView === 'settings' ? 'my-day' : state.currentView,
+  // The Search, Settings and Plans views are not saved as the place to reopen on (the search words are not saved either)
+  currentView: reopenView(state.currentView),
   currentListId: state.currentListId,
   currentCategoryId: state.currentCategoryId,
   searchQuery: '',

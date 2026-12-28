@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Lightbulb, ChevronDown, ChevronRight, Plus, Star, TriangleAlert } from 'lucide-react';
-import { startOfDay } from 'date-fns';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { formatDate } from '../utils/dateUtils.ts';
+import { isInMyDay } from '../utils/myDay.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { cn } from '../utils/cn.ts';
 
 // A long backlog must not turn the panel into a second task list
@@ -16,6 +17,7 @@ const MAX_SUGGESTIONS = 20;
  */
 export function MyDaySuggestions() {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
+  const today = useToday();
   const tasks = useTaskStore((state) => state.tasks);
   const toggleMyDay = useTaskStore((state) => state.toggleMyDay);
   const [open, setOpen] = useState(false);
@@ -27,12 +29,11 @@ export function MyDaySuggestions() {
   };
 
   const suggestions = useMemo(() => {
-    const today = startOfDay(new Date()).getTime();
     const dueTime = (task: (typeof tasks)[number]) => (task.dueDate ? new Date(task.dueDate).getTime() : NaN);
     const isOverdue = (task: (typeof tasks)[number]) => dueTime(task) < today; // NaN (no date) is never overdue
 
     return tasks
-      .filter((task) => !task.completed && !task.myDay && (isOverdue(task) || task.important))
+      .filter((task) => !task.completed && !isInMyDay(task, new Date(today)) && (isOverdue(task) || task.important))
       .sort((a, b) => {
         // Overdue first (oldest first), then the important ones
         const overdueDiff = Number(isOverdue(b)) - Number(isOverdue(a));
@@ -42,7 +43,7 @@ export function MyDaySuggestions() {
       })
       .slice(0, MAX_SUGGESTIONS)
       .map((task) => ({ task, overdue: isOverdue(task) }));
-  }, [tasks]);
+  }, [tasks, today]);
 
   const Chevron = open ? ChevronDown : ChevronRight;
 
@@ -84,7 +85,7 @@ export function MyDaySuggestions() {
                     </>
                   ) : (
                     <>
-                      <Star size={12} className="fill-current text-important" aria-hidden="true" />
+                      <Star size={12} className="fill-star text-star-edge" aria-hidden="true" />
                       Important
                     </>
                   )}

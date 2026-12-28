@@ -25,7 +25,8 @@ interface StepListProps {
 
 /**
  * The steps of a task as a flat list (round checkbox, text, "more" menu) with a blue "Next step"
- * row at the end, the way Microsoft To Do shows them. It sits inside the task's title card.
+ * row at the end, the way Microsoft To Do shows them. It sits inside the task's title card, and every row starts its
+ * text where the title does: circles and the plus take up the 28px of the title's circle (mx-0.5 and mx-1), then the same gap.
  */
 export function StepList({ steps, onAdd, onDelete, onToggle, onConvertToTask, onMove }: StepListProps) {
   const [adding, setAdding] = useState(false);
@@ -60,8 +61,8 @@ export function StepList({ steps, onAdd, onDelete, onToggle, onConvertToTask, on
       ))}
 
       {adding ? (
-        <div className="flex items-center gap-3 px-3 sm:px-4 min-h-11">
-          <span aria-hidden="true" className="w-5 h-5 rounded-full border-2 border-line flex-shrink-0" />
+        <div className="flex items-center gap-3 sm:gap-4 px-3 sm:px-4 min-h-11">
+          <span aria-hidden="true" className="mx-1 w-5 h-5 rounded-full border-2 border-field flex-shrink-0" />
           <input
             autoFocus
             value={draft}
@@ -90,9 +91,9 @@ export function StepList({ steps, onAdd, onDelete, onToggle, onConvertToTask, on
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="w-full flex items-center gap-3 px-3 sm:px-4 min-h-11 text-left text-sm font-medium text-accent hover:bg-accent/10 rounded-b-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+          className="w-full flex items-center gap-3 sm:gap-4 px-3 sm:px-4 min-h-11 text-left text-sm font-medium text-accent hover:bg-accent/10 rounded-b-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         >
-          <Plus size={20} className="flex-shrink-0" aria-hidden="true" />
+          <Plus size={20} className="mx-1 flex-shrink-0" aria-hidden="true" />
           {steps.length > 0 ? 'Next step' : 'Add step'}
         </button>
       )}
@@ -159,7 +160,7 @@ function StepRow({ step, onToggle, onDelete, onConvertToTask, onMove, isFirst, i
   const handleMenuClick = useContextMenuButtonHandler(getMenu);
 
   return (
-    <div className="flex items-start gap-3 pl-3 sm:pl-4 pr-1 min-h-11">
+    <div className="flex items-start gap-3 sm:gap-4 pl-3 sm:pl-4 pr-1 min-h-11">
       <button
         type="button"
         onClick={onToggle ? () => onToggle(step.id) : undefined}
@@ -168,12 +169,12 @@ function StepRow({ step, onToggle, onDelete, onConvertToTask, onMove, isFirst, i
         aria-checked={step.completed}
         aria-label={step.completed ? `Mark step "${step.title}" as not done` : `Mark step "${step.title}" as done`}
         className={cn(
-          'hit-area mt-3 w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors',
+          'hit-area mx-0.5 mt-2.5 w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900',
           step.completed
-            ? 'bg-accent border-accent text-on-accent'
-            : 'border-line',
-          onToggle && !step.completed && 'hover:border-accent',
+            ? 'bg-done border-done text-on-accent'
+            : 'border-field',
+          onToggle && !step.completed && 'hover:border-done',
           !onToggle && 'cursor-default'
         )}
       >
@@ -182,7 +183,7 @@ function StepRow({ step, onToggle, onDelete, onConvertToTask, onMove, isFirst, i
 
       <div
         className={cn(
-          'flex-1 min-w-0 py-2.5 text-sm leading-snug whitespace-pre-wrap [overflow-wrap:anywhere]',
+          'flex-1 min-w-0 py-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]',
           step.completed ? 'line-through text-muted' : 'text-ink'
         )}
       >

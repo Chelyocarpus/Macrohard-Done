@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, TriangleAlert, CircleCheck, Bug, UsersRound } from 'lucide-react';
+import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, TriangleAlert, CircleCheck, Bug, UsersRound, PanelLeft, PanelRight } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useBugReportStore } from '../stores/bugReportStore.ts';
@@ -18,6 +18,9 @@ import { DATE_FORMATS, TIME_FORMATS } from '../utils/dateFormat.ts';
 import { formatDateTime, formatFullDate, formatTime } from '../utils/dateUtils.ts';
 import { useDateFormatStore, useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { useDisplayPrefsStore } from '../stores/displayPrefsStore.ts';
+import { useSidebarPrefsStore } from '../stores/sidebarPrefsStore.ts';
+import type { SidebarSide } from '../utils/sidebarPrefs.ts';
+import { useLayoutMode } from '../hooks/useMediaQuery.ts';
 import { MESSAGE_TIMES, TEXT_SIZES } from '../utils/displayPrefs.ts';
 import type { RowDensity, ThemePreference } from '../types/index.ts';
 
@@ -118,9 +121,14 @@ const THEMES: { value: ThemePreference; label: string; icon: ReactNode; hint: st
 ];
 
 const DENSITIES: { value: RowDensity; label: string; hint: string }[] = [
-  { value: 'compact', label: 'Compact', hint: 'More tasks on screen' },
-  { value: 'comfortable', label: 'Comfortable', hint: 'A little more room around each task' },
-  { value: 'minimal', label: 'Minimal', hint: 'One line of details under each title, like Microsoft To Do' },
+  { value: 'compact', label: 'Compact', hint: 'All details on one line, when they fit' },
+  { value: 'comfortable', label: 'Comfortable', hint: 'Also shows notes and the next step' },
+  { value: 'minimal', label: 'Minimal', hint: 'Only the title and due date, to see more tasks' },
+];
+
+const SIDEBAR_SIDES: { value: SidebarSide; label: string; icon: ReactNode; hint: string }[] = [
+  { value: 'left', label: 'Left', icon: <PanelLeft size={18} aria-hidden="true" />, hint: 'Task details open on the right' },
+  { value: 'right', label: 'Right', icon: <PanelRight size={18} aria-hidden="true" />, hint: 'Task details open on the left' },
 ];
 
 const TEXT_SIZE_HINTS: Record<string, string> = { standard: 'The usual size', large: '25% bigger', xlarge: '50% bigger' };
@@ -197,7 +205,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
 }
 
 /**
- * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height), Reminders (notifications),
+ * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height, sidebar), Reminders (notifications),
  * Data (export, import, remove all), and About (version, build date, links).
  */
 export function SettingsView() {
@@ -212,6 +220,9 @@ export function SettingsView() {
   const messageTime = useDisplayPrefsStore((state) => state.messageTime);
   const setTextSize = useDisplayPrefsStore((state) => state.setTextSize);
   const setMessageTime = useDisplayPrefsStore((state) => state.setMessageTime);
+  const layout = useLayoutMode();
+  const sidebarSide = useSidebarPrefsStore((state) => state.side);
+  const setSidebarSide = useSidebarPrefsStore((state) => state.setSide);
   const tasks = useTaskStore((state) => state.tasks);
   const lists = useTaskStore((state) => state.lists);
   const categories = useTaskStore((state) => state.categories);
@@ -357,7 +368,7 @@ export function SettingsView() {
         </Section>
       )}
 
-      <Section id="settings-account" title="Account" description="Sign in to keep your tasks in sync on all your devices.">
+      <Section id="settings-account" title="Account">
         <AccountSection />
       </Section>
 
@@ -376,7 +387,7 @@ export function SettingsView() {
         </div>
       </Section>
 
-      <Section id="settings-appearance" title="Appearance" description="Text size and how long messages stay are remembered on this device, for all profiles.">
+      <Section id="settings-appearance" title="Appearance" description="Text size, how long messages stay and the sidebar are remembered on this device, for all profiles.">
         <div className="space-y-5">
           <div>
             <p className="mb-2 text-sm font-medium text-ink">Text size</p>
@@ -394,6 +405,12 @@ export function SettingsView() {
             <p className="mb-2 text-sm font-medium text-ink">Task rows</p>
             <Choice label="Task rows" value={rowDensity} options={DENSITIES} onChange={setRowDensity} />
           </div>
+          {layout !== 'narrow' && (
+            <div>
+              <p className="mb-2 text-sm font-medium text-ink">Sidebar</p>
+              <Choice label="Sidebar" value={sidebarSide} options={SIDEBAR_SIDES} onChange={setSidebarSide} />
+            </div>
+          )}
         </div>
       </Section>
 

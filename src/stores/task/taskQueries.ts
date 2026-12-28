@@ -1,6 +1,7 @@
 import { isToday, isTomorrow, startOfDay, addDays } from 'date-fns';
 import type { TaskFilter } from '../../types/index.ts';
 import { isPlanned } from '../../utils/planned.ts';
+import { isInMyDay } from '../../utils/myDay.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
 /** Task queries: which tasks a view shows, and how many open tasks a list has. */
@@ -70,7 +71,7 @@ export const createTaskQueries = ({ get }: StoreContext): Pick<TaskStore, 'getFi
       case 'my-day':
         // Show tasks due today OR manually added to My Day
         return get().getFilteredTasks(filter).filter(task =>
-          task.myDay || (task.dueDate && isToday(task.dueDate))
+          isInMyDay(task)
         );
       case 'important':
         filter.important = true;
@@ -106,7 +107,7 @@ export const createTaskQueries = ({ get }: StoreContext): Pick<TaskStore, 'getFi
     }
     if (listId === 'my-day') {
       return tasks.filter(task => 
-        !task.completed && (task.myDay || (task.dueDate && isToday(task.dueDate)))
+        !task.completed && isInMyDay(task)
       ).length;
     }
     if (listId === 'all') {
