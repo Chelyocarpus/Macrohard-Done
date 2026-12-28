@@ -682,7 +682,8 @@ export function TaskDetailSidebar({ task, isOpen, onClose, onBackdropClick, mode
 
       {/* Pane / side panel / phone bottom sheet */}
       <div className={cn(
-        'w-full bg-canvas flex flex-col border-line pb-[env(safe-area-inset-bottom)]',
+        // The task list it opens from can't be selected; the text in here can, to copy it
+        'w-full select-text bg-canvas flex flex-col border-line pb-[env(safe-area-inset-bottom)]',
         persistent
           ? 'pt-[env(safe-area-inset-top)]'
           : 'h-[92dvh] rounded-t-xl shadow-2xl md:h-auto md:w-[400px] md:rounded-none md:pt-[env(safe-area-inset-top)]',

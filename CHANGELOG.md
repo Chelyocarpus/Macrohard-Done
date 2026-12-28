@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - With the app open in two windows, a change to your lists, groups, tags or times in one window could be lost if you changed something in the other at the same moment. Both changes are now kept; if you change the same thing in both, the later change counts. Something you delete in one window no longer comes back, unless it is a task you were just editing in the other.
+- Clicking a task now always opens or closes its details. Before, a quick second click, or moving the mouse a little while clicking, could select the title or text in the details instead. To copy a task's text, open its details.
 - A new group now shows in the sidebar right away, even if you have no lists yet.
 - On a touch screen, a slow tap in the sidebar now opens the list or tag, or folds the group. Before, holding your finger a little too long did nothing.
 - **Edit list** in a list's menu now also works for lists that are not in a group.
