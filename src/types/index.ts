@@ -47,6 +47,8 @@ export interface TaskList {
   sortReverse?: boolean;
   showCompleted?: boolean; // false hides the "Completed" section (shown when missing)
   addToTop?: boolean; // New tasks go to the top of the list instead of the bottom
+  updatedAt?: Date; // Last change of anything but its place. Two open windows use both times to keep the later change (utils/windowSync.ts)
+  movedAt?: Date; // Last time it was put in another place or group
 }
 
 export type ListSortMode = 'manual' | 'importance' | 'dueDate' | 'myDay' | 'alphabetical' | 'created';
@@ -60,6 +62,8 @@ export interface ListGroup {
   order: number;
   createdAt: Date;
   overrideListIcons?: boolean;
+  updatedAt?: Date; // As for lists
+  movedAt?: Date;
 }
 
 export interface Category {
@@ -70,6 +74,7 @@ export interface Category {
   description?: string;
   createdAt: Date;
   updatedAt: Date;
+  movedAt?: Date; // Last time it was put in another place
 }
 
 export interface TaskFilter {

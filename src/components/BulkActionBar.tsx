@@ -86,7 +86,7 @@ export function BulkActionBar() {
   const openMenu = (event: MouseEvent<HTMLButtonElement>, items: ContextMenuItem[]) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const height = Math.min(items.length * 40 + 16, window.innerHeight * 0.7);
-    show({ x: rect.left, y: Math.max(8, rect.top - height - 8), sections: [{ items }] });
+    show({ x: rect.left, y: Math.max(8, rect.top - height - 8), sections: [{ items }], opener: event.currentTarget });
   };
 
   const dueMenu = (event: MouseEvent<HTMLButtonElement>) => {

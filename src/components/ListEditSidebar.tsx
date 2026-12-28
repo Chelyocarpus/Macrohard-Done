@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react';
 import { ListPagePreview } from './ListPagePreview.tsx';
 import type { TaskList } from '../types/index.ts';
 import { useTaskStore } from '../stores/taskStore.ts';
+import { useToastStore } from '../stores/toastStore.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from './ui/Button.tsx';
 import { SidePanel } from './ui/SidePanel.tsx';
@@ -51,6 +52,15 @@ export function ListEditSidebar({ list, isOpen, onClose, mode, groupId }: ListEd
     originalValues,
     { enabled: mode === 'edit' && isOpen, resetKey: list?.id }
   );
+
+  // The list can be deleted while this is open, in another window or by sync. Changes would then go nowhere and still
+  // show as "Saved", so the panel closes and says why. (Its own "Remove" closes the panel in the same step.)
+  const gone = useTaskStore((state) => isOpen && mode === 'edit' && !!list && !state.lists.some(({ id }) => id === list.id));
+  useEffect(() => {
+    if (!gone) return;
+    useToastStore.getState().showInfo('List deleted', `"${name.trim() || listName}" no longer exists, so it can't be edited.`);
+    onClose();
+  }, [gone, name, listName, onClose]);
 
   // Escape closes the emoji picker first, then the panel
   useEscapeKey(isOpen, () => {

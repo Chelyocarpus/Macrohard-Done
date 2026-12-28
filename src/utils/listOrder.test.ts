@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { moveWithin } from './listOrder.ts';
+import { moveTo, moveWithin } from './listOrder.ts';
+
+describe('moveTo', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+
+  it('takes the place it is dropped on, down and up', () => {
+    expect(moveTo(ids, 'a', 'c')).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveTo(ids, 'd', 'b')).toEqual(['a', 'd', 'b', 'c']);
+    expect(moveTo(ids, 'a', 'd')).toEqual(['b', 'c', 'd', 'a']);
+  });
+
+  it('changes nothing when dropped on itself or when either is gone', () => {
+    expect(moveTo(ids, 'b', 'b')).toBeNull();
+    expect(moveTo(ids, 'z', 'b')).toBeNull();
+    expect(moveTo(ids, 'b', 'z')).toBeNull();
+    expect(moveTo([], 'a', 'b')).toBeNull();
+    expect(ids).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
 
 describe('moveWithin', () => {
   const ids = ['a', 'b', 'c'];

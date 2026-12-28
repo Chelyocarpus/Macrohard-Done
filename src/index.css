@@ -219,6 +219,18 @@
     transition: margin 200ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
+  /* While the sidebar's edge is dragged, everything beside it follows the pointer at once instead of sliding after it */
+  [data-sidebar-resizing],
+  [data-sidebar-resizing] * {
+    cursor: col-resize !important;
+    user-select: none;
+  }
+  [data-sidebar-resizing] [data-sidebar],
+  [data-sidebar-resizing] main,
+  [data-sidebar-resizing] .page-column {
+    transition: none;
+  }
+
   /* A one-line row: the title, and beside it the due date (minimal) or the list (completed). The space they get depends on
      the open panes and the text size, not only on the window, so the row itself is measured. Under 17rem (272px) the date
      goes under the title. Under 11rem (a phone with extra large text) one line holds a word or two, so the title gets a
