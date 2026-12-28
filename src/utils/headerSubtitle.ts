@@ -1,7 +1,9 @@
 /**
  * The quiet line under a page title: today's date in My Day (with how many of today's tasks are done, once there are
- * any), how many tasks are open in the other task pages, and nothing in Search and Settings (they are not lists of tasks).
+ * any), how many tasks are open in the other task pages, and nothing in Search, Settings and Plans (they are not lists of tasks).
  */
+import { isPageView } from './routes.ts';
+
 // English on purpose: the app's words are English, so a German browser must not show "Mittwoch, 25. November" under them
 export interface DayProgress {
   done: number;
@@ -21,7 +23,7 @@ export function isValidProgress(progress: DayProgress | undefined): progress is 
 }
 
 export function headerSubtitle(view: string, openCount: number, now: Date = new Date(), progress?: DayProgress): string | undefined {
-  if (view === 'search' || view === 'settings') return undefined;
+  if (view === 'search' || isPageView(view)) return undefined;
   if (view === 'my-day') {
     const date = now.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
     if (!isValidProgress(progress)) return date;

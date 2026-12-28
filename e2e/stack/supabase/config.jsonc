@@ -1,0 +1,41 @@
+// The local Supabase the sync tests run against (npm run test:e2e:sync). Only for tests: the project people link and push
+// is ../../../supabase. Its own name and ports, so it can run next to another local Supabase project.
+// No migrations here on purpose: the tests run the repository's own SQL files, in the order the README gives.
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "macrohard-done-e2e",
+  "api": { "enabled": true, "port": 55321, "schemas": ["public"], "extra_search_path": ["public", "extensions"], "max_rows": 1000 },
+  "db": {
+    "port": 55322,
+    "shadow_port": 55320,
+    "major_version": 17,
+    "migrations": { "enabled": false },
+    "seed": { "enabled": false }
+  },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": false },
+  "storage": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://localhost:4181/",
+    // 4181 is the app built with a server, 4182 the one that also asks for a plan. 4180 (no server) is left out on purpose.
+    "additional_redirect_urls": ["http://localhost:4181/", "http://localhost:4182/"],
+    "minimum_password_length": 8,
+    // Every test makes its own accounts from one address, which the normal limits would refuse
+    "rate_limit": { "sign_in_sign_ups": 1000, "token_refresh": 1000, "token_verifications": 1000 },
+    // README, "Cloud sync" step 2: confirmation off for a quick test
+    "email": { "enabled": true, "enable_confirmations": false },
+    "external": {
+      // The real GitHub provider of Supabase Auth, pointed at the stand-in for github.com (e2e/support/fakeGitHub.mjs)
+      "github": {
+        "enabled": true,
+        "client_id": "e2e-client-id",
+        "secret": "e2e-client-secret",
+        "url": "http://host.docker.internal:55380"
+      }
+    }
+  }
+}

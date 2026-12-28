@@ -95,6 +95,212 @@ describe('following another window of the app', () => {
     expect(JSON.parse(data.get(STORAGE_KEY)!).tasks).toHaveLength(2); // and the join is saved now that storage works
   });
 
+  describe('an order changed in the other window', () => {
+    const tag = (id: string) => ({ id, name: id, color: '#ff0000', createdAt: stamp, updatedAt: stamp });
+    const group = (id: string, order: number) => ({ id, name: id, order, collapsed: false, createdAt: stamp });
+    const before = { categories: [tag('a'), tag('b'), tag('c')], listGroups: [group('x', 0), group('y', 1)] };
+    const after = { categories: [tag('c'), tag('a'), tag('b')], listGroups: [group('x', 1), group('y', 0)] };
+    async function opened() {
+      const window = await freshStore();
+      window.data.set(window.STORAGE_KEY, otherWindowSave(before));
+      window.useTaskStore.getState().adoptStoredData();
+      const { getState } = window.useTaskStore;
+      const orders = () => ({
+        tags: getState().categories.map((entry) => entry.id).join(''),
+        groups: [...getState().listGroups].sort((one, two) => one.order - two.order).map((entry) => entry.id).join(''),
+      });
+      return { ...window, orders };
+    }
+
+    it('is kept when something else is still waiting to be saved here', async () => {
+      const { useTaskStore, STORAGE_KEY, data, orders } = await opened();
+      useTaskStore.getState().addTask('Typed here a moment ago');
+      data.set(STORAGE_KEY, otherWindowSave(after));
+
+      expect(useTaskStore.getState().adoptStoredData()).toBe('merged');
+      expect(orders()).toEqual({ tags: 'cab', groups: 'yx' });
+      await vi.advanceTimersByTimeAsync(1000);
+      const saved = JSON.parse(data.get(STORAGE_KEY)!);
+      expect(saved.categories.map((entry: { id: string }) => entry.id)).toEqual(['c', 'a', 'b']);
+      expect(saved.tasks).toHaveLength(1);
+    });
+
+    it('gives way to an order changed here that is still waiting to be saved', async () => {
+      const { useTaskStore, STORAGE_KEY, data, orders } = await opened();
+      useTaskStore.getState().moveCategory('b', 'a');
+      data.set(STORAGE_KEY, otherWindowSave({ ...after, categories: [...after.categories, tag('new')] }));
+
+      expect(useTaskStore.getState().adoptStoredData()).toBe('merged');
+      expect(orders()).toEqual({ tags: 'bacnew', groups: 'yx' }); // the groups were not touched here
+    });
+  });
+
+  describe('a list, group or tag changed in both windows at once', () => {
+    const list = (id: string, more: Record<string, unknown> = {}) => ({ id, name: id, order: 0, isSystem: false, taskCount: 0, groupId: null, createdAt: stamp, ...more });
+    const group = (id: string, order: number) => ({ id, name: id, order, collapsed: false, createdAt: stamp });
+    const tag = (id: string) => ({ id, name: id, createdAt: stamp, updatedAt: stamp });
+    const start = { lists: [list('shop'), list('work', { order: 1 })], listGroups: [group('x', 0), group('y', 1)], categories: [tag('a'), tag('b')] };
+    async function opened() {
+      const window = await freshStore();
+      window.data.set(window.STORAGE_KEY, otherWindowSave(start));
+      window.useTaskStore.getState().adoptStoredData();
+      const state = () => window.useTaskStore.getState();
+      const names = () => state().lists.filter((entry) => !entry.isSystem).map((entry) => entry.name).sort();
+      return { ...window, state, names, setFull: (full: boolean) => { window.state.full = full; }, saveElsewhere: (more: Record<string, unknown>) => window.data.set(window.STORAGE_KEY, otherWindowSave({ ...start, ...more })) };
+    }
+
+    it('keeps a new name from there and a new list from here', async () => {
+      const { state, names, saveElsewhere, data, STORAGE_KEY } = await opened();
+      state().addList('New here');
+      saveElsewhere({ lists: [list('shop', { name: 'Groceries' }), start.lists[1]] });
+      expect(state().adoptStoredData()).toBe('merged');
+      expect(names()).toEqual(['Groceries', 'New here', 'work']);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(JSON.parse(data.get(STORAGE_KEY)!).lists.map((entry: { name: string }) => entry.name)).toEqual(expect.arrayContaining(['Groceries', 'New here', 'work']));
+    });
+
+    it('takes the later of two names, also after an earlier save that failed', async () => {
+      const { state, names, saveElsewhere } = await opened();
+      state().updateList('shop', { name: 'Mine' });
+      state().updateGroup('x', { name: 'Mine' });
+      saveElsewhere({
+        lists: [list('shop', { name: 'Theirs', updatedAt: '2099-01-01T00:00:00.000Z' }), start.lists[1]],
+        listGroups: [{ ...group('x', 0), name: 'Theirs', updatedAt: '2001-01-01T00:00:00.000Z' }, group('y', 1)],
+      });
+      state().adoptStoredData();
+      expect(names()).toEqual(['Theirs', 'work']);
+      expect(state().listGroups[0].name).toBe('Mine');
+    });
+
+    it('does not count saving an unchanged name as a change', async () => {
+      const { state } = await opened();
+      const before = state().lists.find((entry) => entry.id === 'shop');
+      state().updateList('shop', { name: 'shop' });
+      expect(state().lists.find((entry) => entry.id === 'shop')).toBe(before);
+    });
+
+    it('leaves a tag or group deleted there deleted when it was only put in order here', async () => {
+      const { state, saveElsewhere } = await opened();
+      state().moveCategory('b', 'a');
+      state().moveGroup('y', 'x');
+      saveElsewhere({ categories: [tag('a')], listGroups: [group('x', 0)] });
+      state().adoptStoredData();
+      expect(state().categories.map((entry) => entry.id)).toEqual(['a']);
+      expect(state().listGroups.map((entry) => entry.id)).toEqual(['x']);
+    });
+
+    it('does not bring back something added and deleted there between two saves, while the change here still waits', async () => {
+      const { state, names, saveElsewhere } = await opened();
+      state().addList('New here');
+      saveElsewhere({ lists: [...start.lists, list('brief')] });
+      state().adoptStoredData();
+      expect(names()).toContain('brief');
+      saveElsewhere({});
+      expect(state().adoptStoredData()).toBe('merged');
+      expect(names()).toEqual(['New here', 'shop', 'work']);
+    });
+
+    it('takes in a save it was not told about before writing its own', async () => {
+      const { state, names, saveElsewhere, data, STORAGE_KEY } = await opened();
+      state().addList('New here');
+      saveElsewhere({ lists: [list('shop', { name: 'Groceries' }), start.lists[1]] });
+      await vi.advanceTimersByTimeAsync(1000); // no report from the browser: only this window's own save runs
+      expect(names()).toEqual(['Groceries', 'New here', 'work']);
+      expect(JSON.parse(data.get(STORAGE_KEY)!).lists.map((entry: { name: string }) => entry.name)).toEqual(expect.arrayContaining(['Groceries', 'New here']));
+    });
+
+    it('does not undo a removal of all data that it was not told about yet, but saves if no report comes', async () => {
+      const { state, data, STORAGE_KEY } = await opened();
+      state().addList('New here');
+      await vi.advanceTimersByTimeAsync(250);
+      data.delete(STORAGE_KEY);
+      await vi.advanceTimersByTimeAsync(100); // the save was due
+      expect(data.has(STORAGE_KEY)).toBe(false);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(data.has(STORAGE_KEY)).toBe(true);
+
+      state().addList('Another');
+      data.delete(STORAGE_KEY);
+      state().flushPendingSave(); // the window is hidden, then closed
+      state().flushPendingSave();
+      expect(data.has(STORAGE_KEY)).toBe(false);
+      state().stopSaving(); // what the report does
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(data.has(STORAGE_KEY)).toBe(false);
+    });
+
+    it('still saves its own change when the other save cannot be joined, and writes once', async () => {
+      const { useTaskStore, state, saveElsewhere, data, STORAGE_KEY } = await opened();
+      const { CORRUPT_BACKUP_KEY } = await import('../utils/storage.ts');
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { adoptStoredData } = state();
+      useTaskStore.setState({ adoptStoredData: () => { throw new Error('cannot be joined'); } });
+      state().addList('New here');
+      saveElsewhere({ lists: [list('theirs')] });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(data.get(STORAGE_KEY)).toContain('New here');
+      expect(data.get(CORRUPT_BACKUP_KEY)).toContain('theirs');
+      useTaskStore.setState({ adoptStoredData });
+
+      state().addList('Second');
+      saveElsewhere({});
+      const written = vi.spyOn(localStorage, 'setItem');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(written.mock.calls.filter(([key]) => key === STORAGE_KEY)).toHaveLength(1);
+    });
+
+    it('joins a save with parts that are not lists', async () => {
+      const { state, names, saveElsewhere } = await opened();
+      state().addList('New here');
+      saveElsewhere({ disabledBuiltInPresets: null, customTimePresets: 'x', listGroups: 3 });
+      expect(state().adoptStoredData()).toBe('merged');
+      expect(names()).toEqual(['New here', 'shop', 'work']);
+      expect([state().disabledBuiltInPresets, state().customTimePresets]).toEqual([[], []]);
+    });
+
+    it('tries again when the write after a join fails', async () => {
+      const { state, saveElsewhere, data, STORAGE_KEY, setFull } = await opened();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      state().addList('New here');
+      saveElsewhere({ lists: [...start.lists, list('theirs')] });
+      setFull(true);
+      await vi.advanceTimersByTimeAsync(350);
+      expect(data.get(STORAGE_KEY)).not.toContain('New here');
+      setFull(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(data.get(STORAGE_KEY)).toMatch(/New here.*theirs|theirs.*New here/);
+    });
+
+    it('lets a group deleted here win over an earlier move of its list there', async () => {
+      const { state, saveElsewhere } = await opened();
+      saveElsewhere({ lists: [list('shop', { groupId: 'x' })] });
+      state().adoptStoredData();
+      state().deleteGroup('x');
+      saveElsewhere({ lists: [list('shop', { groupId: 'y', movedAt: '2001-01-01T00:00:00.000Z' })] });
+      state().adoptStoredData();
+      expect(state().lists.find((entry) => entry.id === 'shop')?.groupId).toBeNull();
+    });
+
+    it('keeps the times of changes and moves in the saved data and in a backup', async () => {
+      const { state, data, STORAGE_KEY } = await opened();
+      const { parseBackup } = await import('../utils/backup.ts');
+      state().updateList('shop', { name: 'Groceries' });
+      state().reorderLists(null, ['work', 'shop']);
+      state().moveGroup('y', 'x');
+      state().moveCategory('b', 'a');
+      state().flushPendingSave();
+      data.set(STORAGE_KEY, `${data.get(STORAGE_KEY)!} `); // read back as another window's save
+      state().adoptStoredData();
+      const parsed = parseBackup(state().exportBackup());
+      if (!parsed.ok) throw new Error(parsed.error);
+      for (const saved of [state(), parsed.data]) {
+        const shop = saved.lists.find((entry) => entry.id === 'shop')!;
+        expect([shop.updatedAt, shop.movedAt, saved.listGroups[0].movedAt, saved.categories[0].movedAt].every((time) => time instanceof Date)).toBe(true);
+        expect(saved.categories[1].movedAt).toBeUndefined();
+      }
+    });
+  });
+
   it('keeps the newer version of a task that both windows changed', async () => {
     const { useTaskStore, STORAGE_KEY, data } = await freshStore();
     data.set(STORAGE_KEY, otherWindowSave({ tasks: [savedTask('t1', 'Old title', '2026-11-30T09:00:00.000Z')] }));

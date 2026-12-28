@@ -64,7 +64,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __BUILD_TIME__: BUILD_TIME,
   },
-  // Unit tests live next to the code. The Playwright specs in tests/e2e are run by Playwright, not Vitest.
+  // Unit tests live next to the code. The browser tests in e2e/ are run by Playwright, not Vitest.
   test: {
     // worker/ is the bug report Worker; its logic is plain web-standard code, so it is tested here too
     include: ['src/**/*.test.ts', 'worker/src/**/*.test.ts'],

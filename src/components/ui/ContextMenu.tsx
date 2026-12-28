@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { cn } from '../../utils/cn.ts';
 import { ContextMenuContext } from './ContextMenuContext.ts';
 import { useEscapeKey } from '../../hooks/useEscapeKey.ts';
+import { useTodayStore } from '../../stores/todayStore.ts';
 
 // Context Menu Types
 export interface ContextMenuItem {
@@ -23,6 +24,8 @@ export interface ContextMenuData {
   x: number;
   y: number;
   sections: ContextMenuSection[];
+  /** The button that opened the menu, which gets the focus back. Without it: whatever had the focus. */
+  opener?: HTMLElement;
 }
 
 // Context Menu Provider
@@ -34,8 +37,11 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   const [menuData, setMenuData] = useState<ContextMenuData | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   const show = (data: ContextMenuData) => {
+    const focused = document.activeElement;
+    openerRef.current = data.opener ?? (focused instanceof HTMLElement && focused !== document.body ? focused : null);
     setMenuData(data);
     setIsVisible(true);
   };
@@ -45,8 +51,39 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
     setMenuData(null);
   };
 
+  // The menu's items go away with it, and would take the keyboard focus along: give it back to what opened the menu.
+  //
+  // Robustness / pitfalls guarded against:
+  // - Focus that is somewhere else by now (a field of the page) is left there: only focus in the menu, or lost, moves.
+  // - An opener that is no longer on the page is left alone.
+  const returnFocus = () => {
+    const focused = document.activeElement;
+    const inMenu = !focused || focused === document.body || !!menuRef.current?.contains(focused);
+    if (inMenu && openerRef.current?.isConnected) openerRef.current.focus();
+  };
+
   // Escape closes the menu first: as the newest layer it is asked before a panel or dialog behind it
-  useEscapeKey(isVisible, hide);
+  useEscapeKey(isVisible, () => {
+    returnFocus();
+    hide();
+  });
+
+  // Enter still held down after choosing an item would press the button that has just got the focus back, and open the
+  // menu again. Only for a button: in a text field a held Enter may repeat.
+  useEffect(() => {
+    const ignoreHeldEnter = (event: KeyboardEvent) => {
+      const opener = openerRef.current;
+      if (event.repeat && event.key === 'Enter' && opener instanceof HTMLButtonElement && event.target === opener) event.preventDefault();
+    };
+    document.addEventListener('keydown', ignoreHeldEnter, true);
+    return () => document.removeEventListener('keydown', ignoreHeldEnter, true);
+  }, []);
+
+  // A menu is built when it opens. One left open past midnight would offer yesterday's "Today", so it closes.
+  useEffect(() => useTodayStore.subscribe(() => {
+    setIsVisible(false);
+    setMenuData(null);
+  }), []);
 
   // Handle clicks outside the menu
   useEffect(() => {
@@ -114,6 +151,7 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
           ref={menuRef}
           data={menuData}
           onClose={hide}
+          onChoose={returnFocus}
           getAdjustedPosition={getAdjustedPosition}
         />,
         document.body
@@ -126,11 +164,13 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
 interface ContextMenuProps {
   data: ContextMenuData;
   onClose: () => void;
+  /** Called right before the chosen item does its work */
+  onChoose: () => void;
   getAdjustedPosition: (x: number, y: number) => { x: number; y: number };
 }
 
 const ContextMenu = React.forwardRef<HTMLDivElement, ContextMenuProps>(
-  ({ data, onClose, getAdjustedPosition }, ref) => {
+  ({ data, onClose, onChoose, getAdjustedPosition }, ref) => {
     const [position, setPosition] = useState({ x: data.x, y: data.y });
 
     useEffect(() => {
@@ -143,6 +183,9 @@ const ContextMenu = React.forwardRef<HTMLDivElement, ContextMenuProps>(
 
     const handleItemClick = (item: ContextMenuItem) => {
       if (!item.disabled) {
+        // First the focus, then the item: a panel it opens gives the focus back to what has it now, and an item that
+        // moves the focus itself has the last word
+        onChoose();
         item.onClick();
         onClose();
       }

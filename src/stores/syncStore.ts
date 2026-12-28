@@ -5,18 +5,22 @@ import { useUiStore } from './uiStore.ts';
 import { SYNC_META_KEY } from '../utils/storage.ts';
 import { createSyncEngine, type ConflictChoice, type SyncEngine, type SyncMeta, type SyncOutcome } from '../sync/syncCore.ts';
 import { withTimeout } from '../sync/withTimeout.ts';
-import { checkPlan, isPlanRefusal, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
+import { checkPlan, isPlanRefusal, NoPlanError, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
 import { createStartGate } from '../sync/startGate.ts';
 import { isLocalEmpty } from '../sync/localState.ts';
 import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isPlanRequired, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
-import { describeAccount, readAuthReturn, type AccountIdentity } from '../sync/authFlow.ts';
+import { describeAccount, isNewAccount, readAuthReturn, returnAddress, type AccountIdentity } from '../sync/authFlow.ts';
 import { createGitHubStarter, settleAuthReturn } from '../sync/githubSignIn.ts';
 import { createSignOutRunner, shouldExplainSignOut, type SignOutScope } from '../sync/signOut.ts';
+import { profileLimit } from '../sync/planOffer.ts';
+import { takeFirstLook } from '../sync/firstLook.ts';
 import { clearReturnPlace, saveReturnPlace, takeReturnPlace } from '../sync/returnPlace.ts';
 import { getActiveProfile, setProfileHooks, useProfileStore } from './profileStore.ts';
 import { useToastStore } from './toastStore.ts';
 import { planLabelSync } from '../utils/profiles.ts';
 import { isAdopting } from '../utils/windowSync.ts';
+import { browserStorage } from '../utils/lastSeenVersion.ts';
+import { isModalOpen } from '../hooks/useModalOpen.ts';
 import { SERVER_CONFIG_KEY, checkServer, clearServerConfig, saveServerConfig, validateServerInput } from '../sync/serverConfig.ts';
 
 /** Wait this long after the last edit before uploading, so typing a title is one upload, not many */
@@ -25,7 +29,7 @@ const UPLOAD_DELAY_MS = 3_000;
 const MIN_CHECK_INTERVAL_MS = 15_000;
 /** Leaving a profile waits at most this long for its last changes to upload, then switches anyway */
 const SWITCH_FLUSH_TIMEOUT_MS = 4_000;
-/** After this many failed automatic attempts in a row, stop trying until the person presses "Sync now" */
+/** After this many failed automatic attempts in a row, stop trying until something changes: an edit, the connection, the person coming back or pressing "Sync now" */
 const MAX_AUTO_FAILURES = 5;
 const RETRY_DELAY_MS = 30_000;
 
@@ -40,6 +44,8 @@ interface SyncStore {
   email: string | null;
   /** How the person signed in (email or GitHub) and under which name; null when signed out */
   identity: AccountIdentity | null;
+  /** Not known yet who is signed in or, for a sign-in, whether there is a plan. The phase still says 'signed-out' then. */
+  checking: boolean;
   /** A plain-language problem from a sign-in that came back to this page (shown in the sign-in dialog), or null */
   authNotice: string | null;
   /** A plain-language line for the Account section */
@@ -156,6 +162,18 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     }
   };
 
+  /**
+   * Opens the account window once for a new account, so the person sees what it does, their plan and when that ends. Called
+   * right before the account appears, because the sign-in form closes by itself when it sees an account and no first look.
+   * Not over another dialog or an add link's question: then it waits for the next start.
+   */
+  const showFirstLook = (user: Session['user']) => {
+    if (!isNewAccount(user)) return;
+    const ui = useUiStore.getState();
+    if (!ui.signInOpen && (isModalOpen() || ui.pendingAdd !== null)) return;
+    if (takeFirstLook(browserStorage(), user.id)) ui.setSignInOpen(true, 'welcome');
+  };
+
   /** Runs one sync now. Safe to call often: overlapping calls share one run (see createSyncEngine). */
   const runSync = async () => {
     if (!engine || get().phase === 'conflict') return;
@@ -182,27 +200,26 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
    * Robustness / pitfalls guarded against: the directory captured at the start is used throughout, so a sign-out in
    * the middle can't make it talk to a different account; and it is checked again after every wait (`stillCurrent`), so a
    * slow answer from the OLD account, arriving after a sign-out and a new sign-in, is dropped before it renames or
-   * recolours this device's shared profiles or pushes anything; profiles beyond the limit are counted and reported (the
-   * result is incomplete), not silently dropped.
+   * recolours this device's shared profiles or pushes anything; a list that was cut off is reported, not silently short.
    */
   const reconcileProfiles = async () => {
     const directory = cloudProfiles;
     if (!directory) return;
     const stillCurrent = () => cloudProfiles === directory;
     try {
-      const cloud = await directory.list();
+      const { profiles: cloud, complete } = await directory.list();
       if (!stillCurrent()) return;
       const plan = planLabelSync(useProfileStore.getState().profiles, cloud);
       useProfileStore.getState().applyLabelPlan(plan);
+      if (!complete) { // said before the updates below, which can fail and end this
+        useToastStore.getState().showWarning(
+          'Some profiles may be missing here',
+          'The app could not confirm that it read the whole list of profiles in your account. The ones in your account are still there.',
+        );
+      }
       for (const profile of plan.pushToCloud) {
         if (!stillCurrent()) return;
         await directory.updateLabel(profile.id, { name: profile.name, color: profile.color, updatedAt: profile.updatedAt });
-      }
-      if (plan.skipped > 0 && stillCurrent()) {
-        useToastStore.getState().showWarning(
-          'Some profiles were not added',
-          `Your account has ${plan.skipped} more profile${plan.skipped === 1 ? '' : 's'} than this app can show. Delete a profile you no longer need, then press "Sync now".`,
-        );
       }
     } catch { /* retried at the next sync */ }
   };
@@ -222,11 +239,14 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
    * - Signing out while this is still waiting for the Supabase client: `end()` invalidates the gate, and this stops
    *   after the wait instead of creating an engine (and uploading) for a signed-out account.
    * - A failed wait (client could not load): the gate is released in `finally`, so the next sign-in can start.
+   * - Someone with a plan taken for signed out during the wait: `checking` is on until the account is shown, the start failed
+   *   or `end()` ran, so nothing is refused or claimed on a guess.
    */
   const begin = async (session: Session) => {
     if (engine) return;
     const ticket = startGate.tryStart();
     if (ticket === null) return;
+    if (!get().checking) set({ checking: true });
     let client: Awaited<ReturnType<typeof getSupabase>>;
     let plan: PlanStatus | null = null;
     try {
@@ -239,6 +259,9 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         plan = await checkPlan({ client: client as unknown as PlanDeps['client'], online: () => navigator.onLine });
         if (!startGate.isCurrent(ticket) || engine) return;
       }
+    } catch (error) {
+      if (startGate.isCurrent(ticket)) set({ checking: false });
+      throw error;
     } finally {
       // From here `engine` itself blocks a second start (it is set in the same step below)
       startGate.done(ticket);
@@ -246,7 +269,8 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     if (plan?.kind === 'none') {
       // Signed in, but no plan: nothing is synced or uploaded, the data stays on this device. ('unknown' goes on: the server decides.)
       signOutRunner.forgetOwn();
-      set({ phase: 'needs-plan', email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
+      showFirstLook(session.user);
+      set({ phase: 'needs-plan', checking: false, email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
       return;
     }
     const userId = session.user.id;
@@ -281,7 +305,10 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     });
     failures = 0;
     signOutRunner.forgetOwn(); // a new session: a sign-out that ends it later is not the person's earlier one
-    set({ phase: 'idle', email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
+    showFirstLook(session.user);
+    // 'syncing', not 'idle': the screens show 'idle' as "Up to date", which is only true once the first sync has finished.
+    // `runSync` below always ends it (a sync never throws, and every request has a time limit)
+    set({ phase: 'syncing', checking: false, email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
     // The account's profile names first, so this profile has the account's name before its data row is made
     // (the name is read when the row is written, not now)
     await reconcileProfiles();
@@ -296,7 +323,10 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     if (timer) clearTimeout(timer);
     timer = null;
     githubStarter.cancel(); // a GitHub sign-in that is still starting must not move the page for a signed-out person
-    set({ phase: 'signed-out', email: null, identity: null, message: null, lastSyncedAt: null, cloudUpdatedAt: null });
+    set({ phase: 'signed-out', checking: false, email: null, identity: null, message: null, lastSyncedAt: null, cloudUpdatedAt: null });
+    // A first look still open belongs to the account that just left: whoever signs in next must not get it
+    const ui = useUiStore.getState();
+    if (ui.signInView === 'welcome') ui.setSignInOpen(ui.signInOpen);
   };
 
   /** One sign-out at a time; remembers whether the person did it themselves (see `createSignOutRunner`) */
@@ -321,15 +351,30 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     const recheck = () => {
       if (!engine || document.visibilityState === 'hidden') return;
       if (Date.now() - lastRunAt < MIN_CHECK_INTERVAL_MS) return;
+      failures = Math.min(failures, MAX_AUTO_FAILURES - 1); // the retries may have stopped: coming back is worth one more try
       schedule(0);
     };
+    /**
+     * Uploads what was changed while offline.
+     *
+     * Robustness / pitfalls guarded against:
+     * - A long time offline uses up the automatic retries, and changes would then wait for "Sync now": the count starts again.
+     * - A connection that drops and returns all the time: still at most one check per interval, but a check that comes too
+     *   early is put off, not dropped, because no other event may follow.
+     * - An open conflict question or an account without a plan: `runSync` and `schedule` do nothing then.
+     */
+    const backOnline = () => {
+      failures = 0;
+      schedule(Math.max(0, lastRunAt + MIN_CHECK_INTERVAL_MS - Date.now()));
+    };
     window.addEventListener('focus', recheck);
-    window.addEventListener('online', recheck);
+    window.addEventListener('online', backOnline);
     document.addEventListener('visibilitychange', recheck);
   };
 
   return {
     phase: isSyncConfigured ? 'signed-out' : 'off',
+    checking: false,
     email: null,
     identity: null,
     authNotice: null,
@@ -345,9 +390,22 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       });
       if (!isSyncConfigured || started) return;
       started = true;
+      set({ checking: true }); // until the client says who is signed in
       setProfileHooks({
+        limit: () => profileLimit(isPlanRequired, get()),
         beforeSwitch: flushBeforeSwitch,
-        removeCloud: async (profileId) => { if (cloudProfiles) await cloudProfiles.remove(profileId); },
+        removeCloud: async (profileId) => {
+          const directory = cloudProfiles;
+          if (!directory) return;
+          try {
+            await directory.remove(profileId);
+          } catch (error) {
+            // The plan ended since the last sync: say so now, so a second try is told that the account's copy stays.
+            // Not when the person signed out meanwhile: this answer belongs to a session that no longer exists
+            if (error instanceof NoPlanError && isPlanRequired && cloudProfiles === directory) stopForPlan();
+            throw error;
+          }
+        },
         labelChanged: (profile) => {
           void cloudProfiles?.updateLabel(profile.id, { name: profile.name, color: profile.color, updatedAt: profile.updatedAt }).catch(() => { /* sent again at the next sync */ });
         },
@@ -369,8 +427,9 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       // Back from GitHub: open the page the person was on. Applied before the first screen is drawn (this runs before the app
       // renders), so the router reads it like any shared link. Taken (and so forgotten) on every start, used only for a return.
       const place = takeReturnPlace(tabStorage(), Date.now());
-      if (arrival.kind !== 'none' && place && window.location.hash === '') {
-        try { window.history.replaceState(window.history.state, '', window.location.href + place); } catch { /* the app opens where it normally would */ }
+      const address = returnAddress(window.location.href, arrival.kind, place);
+      if (address) {
+        try { window.history.replaceState(window.history.state, '', address); } catch { /* the app opens where it normally would */ }
       }
       // Back from GitHub restores this page from memory with its old state: end any wait so the dialog is usable
       window.addEventListener('pageshow', (event) => {
@@ -386,7 +445,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
             if (session && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
               if (!engine) {
                 begin(session).catch((error: unknown) => {
-                  set({ phase: 'error', message: error instanceof Error ? error.message : String(error) });
+                  set({ phase: 'error', checking: false, message: error instanceof Error ? error.message : String(error) });
                 });
               }
             } else if (!session && (event === 'SIGNED_OUT' || event === 'INITIAL_SESSION')) {
@@ -408,7 +467,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
           return { hasSession: !!data.session, error };
         });
       }).catch((error: unknown) => {
-        set({ phase: 'error', message: error instanceof Error ? error.message : String(error) });
+        set({ phase: 'error', checking: false, message: error instanceof Error ? error.message : String(error) });
         // The client could not load, so it never read the address: still explain a failed return and clean the address
         void settle(() => Promise.reject(error));
       });
@@ -511,7 +570,8 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     syncNow: async () => {
       failures = 0;
       if (get().phase === 'syncing') return;
-      if (get().phase === 'conflict') return;
+      if (get().phase === 'conflict' || !engine) return;
+      set({ phase: 'syncing', message: null }); // shown at once: reading the profile list can take a while. `runSync` ends it
       await reconcileProfiles();
       await runSync();
     },

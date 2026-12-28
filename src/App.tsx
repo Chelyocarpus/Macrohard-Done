@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTaskStore } from './stores/taskStore.ts';
 import { Sidebar } from './components/Sidebar.tsx';
 import { TaskView } from './components/TaskView.tsx';
@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ui/ToastProvider.tsx';
 import { DragProvider } from './contexts/DragProvider.tsx';
 import { cn } from './utils/cn.ts';
 import { useLayoutMode } from './hooks/useMediaQuery.ts';
+import { useSidebarPrefsStore } from './stores/sidebarPrefsStore.ts';
 import { useUiStore } from './stores/uiStore.ts';
 import { contentInsets } from './utils/layout.ts';
 import { SIDEBAR_SEARCH_ID } from './components/SidebarSearch.tsx';
@@ -22,6 +23,7 @@ import { useRouteSync } from './hooks/useRouteSync.ts';
 import { useAppLinks } from './hooks/useAppLinks.ts';
 import { routeFromState, routeTitle } from './utils/routes.ts';
 import { getVisibleTaskIds, focusTaskRowSoon } from './utils/taskDom.ts';
+import { OPEN_PAGE_EVENT } from './utils/openPlans.ts';
 import { setDarkClass } from './utils/themeSwitch.ts';
 import { useReminders } from './hooks/useReminders.ts';
 
@@ -42,6 +44,7 @@ function App() {
   const lists = useTaskStore((state) => state.lists);
   const categories = useTaskStore((state) => state.categories);
   const layout = useLayoutMode();
+  const sidebarSide = useSidebarPrefsStore((state) => state.side);
   const isMobile = layout === 'narrow';
   const detailPaneOpen = useUiStore((state) => state.detailPaneCount > 0);
   // Phone only: the Lists screen is home. It shows until a list or view is chosen, and "Lists" in the header returns to it.
@@ -96,6 +99,13 @@ function App() {
     lastNavigationKey.current = navigationKey;
     if (previous !== null && previous !== navigationKey) setPhoneShowsLists(false);
   }, [navigationKey]);
+
+  // Opening the page that is already the current one (on a phone, from the Lists screen) changes no key above
+  useEffect(() => {
+    const show = () => setPhoneShowsLists(false);
+    window.addEventListener(OPEN_PAGE_EVENT, show);
+    return () => window.removeEventListener(OPEN_PAGE_EVENT, show);
+  }, []);
 
   // The details of a task belong to the view they were opened in: forget them when the view changes
   useEffect(() => {
@@ -167,7 +177,7 @@ function App() {
     };
   }, []);
 
-  const insets = contentInsets(layout, sidebarCollapsed, detailPaneOpen);
+  const insets = contentInsets(layout, sidebarCollapsed, detailPaneOpen, sidebarSide);
 
   return (
     <DragProvider>
@@ -201,7 +211,8 @@ function App() {
               'flex-1 flex flex-col min-w-0 relative transition-[margin] duration-200',
               isMobile && phoneShowsLists && 'hidden'
             )}
-            style={{ marginLeft: insets.left, marginRight: insets.right }}
+            // --page-space: the width that is left for the page (.page-column in index.css centres the tasks in it)
+            style={{ marginLeft: insets.left, marginRight: insets.right, '--page-space': `calc(100vw - ${insets.left} - ${insets.right})` } as CSSProperties}
           >
             <TaskView onBack={goToLists} />
           </main>
