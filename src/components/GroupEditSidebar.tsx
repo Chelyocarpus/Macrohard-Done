@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import type { ListGroup } from '../types/index.ts';
@@ -10,6 +10,7 @@ import { EmojiNameField } from './EmojiNameField.tsx';
 import { IconOverrideControl } from './ui/IconOverrideControl.tsx';
 import { AutoSaveIndicator } from './ui/AutoSaveIndicator.tsx';
 import { useAutoSave } from '../hooks/useAutoSave.ts';
+import { useLiveForm } from '../hooks/useLiveForm.ts';
 
 interface GroupEditSidebarProps {
   group?: ListGroup;
@@ -18,65 +19,54 @@ interface GroupEditSidebarProps {
   mode: 'create' | 'edit';
 }
 
+/** A group always has a name */
+const REQUIRED = ['name'] as const;
+
 export function GroupEditSidebar({ group, isOpen, onClose, mode }: GroupEditSidebarProps) {
   // Selected: only what is used here. `lists` is listed too because the getters below read it; without it a change would not re-render.
   const { addGroup, updateGroup, deleteGroup, getListsInGroup } = useTaskStore(useShallow((state) => ({ addGroup: state.addGroup, updateGroup: state.updateGroup, deleteGroup: state.deleteGroup, getListsInGroup: state.getListsInGroup, lists: state.lists })));
 
-  const {
-    name: groupName = '',
-    emoji: groupEmoji = '',
-    overrideListIcons: groupOverrideListIcons = false,
-  } = group || {};
-
-  const [name, setName] = useState(groupName);
-  const [emoji, setEmoji] = useState(groupEmoji);
-  const [overrideListIcons, setOverrideListIcons] = useState(groupOverrideListIcons);
+  // `group` is the group as it is now: another window can change it while this is open
+  const saved = useMemo(() => ({
+    name: group?.name ?? '',
+    emoji: group?.emoji ?? '',
+    overrideListIcons: group?.overrideListIcons ?? false,
+  }), [group]);
+  const { values, pending, change, written } = useLiveForm(saved, isOpen ? group?.id ?? 'new' : 'closed', REQUIRED);
+  const { name, emoji, overrideListIcons } = values;
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   // Lists in this group, for the preview
   const groupLists = group ? getListsInGroup(group.id) : [];
 
-  // Auto-save setup for edit mode
-  const autoSaveFunction = useCallback(() => {
-    if (mode === 'edit' && group && name.trim()) {
-      updateGroup(group.id, { name: name.trim(), emoji, overrideListIcons });
-    }
-  }, [mode, group, updateGroup, name, emoji, overrideListIcons]);
+  // Writes only what was changed here, so a change made in another window stays
+  const saveChanges = useCallback(() => {
+    if (mode !== 'edit' || !group || Object.keys(pending).length === 0) return;
+    updateGroup(group.id, pending);
+    written(pending);
+  }, [mode, group, pending, updateGroup, written]);
 
-  const currentValues = { name: name.trim(), emoji, overrideListIcons };
-  const originalValues = { name: groupName, emoji: groupEmoji, overrideListIcons: groupOverrideListIcons };
-
-  // Auto-save hook - only enabled in edit mode
-  const { saveStatus } = useAutoSave(
-    autoSaveFunction,
-    currentValues,
-    originalValues,
+  // Auto-save: only in edit mode
+  const { saveStatus, cancelPendingSave } = useAutoSave(
+    saveChanges,
+    { ...saved, ...pending },
+    saved,
     { enabled: mode === 'edit' && isOpen, resetKey: group?.id }
   );
 
-  // Reset form when group changes or modal opens/closes
+  // The emoji picker starts closed every time
   useEffect(() => {
-    if (isOpen) {
-      if (group) {
-        setName(groupName);
-        setEmoji(groupEmoji);
-        setOverrideListIcons(groupOverrideListIcons);
-      } else {
-        setName('');
-        setEmoji('');
-        setOverrideListIcons(false);
-      }
-      setShowEmojiPicker(false);
-    }
-  }, [isOpen, group, groupName, groupEmoji, groupOverrideListIcons]);
+    if (isOpen) setShowEmojiPicker(false);
+  }, [isOpen, group?.id]);
 
   const handleSave = () => {
     if (!name.trim()) return;
 
     if (mode === 'create') {
       addGroup(name.trim(), undefined, emoji, overrideListIcons);
-    } else if (group) {
-      updateGroup(group.id, { name: name.trim(), emoji, overrideListIcons });
+    } else {
+      saveChanges();
+      cancelPendingSave(); // it was this same change
     }
 
     onClose();
@@ -137,15 +127,15 @@ export function GroupEditSidebar({ group, isOpen, onClose, mode }: GroupEditSide
         name={name}
         emoji={emoji}
         placeholder="Group name"
-        onNameChange={setName}
-        onEmojiChange={setEmoji}
+        onNameChange={(value) => change('name', value)}
+        onEmojiChange={(value) => change('emoji', value)}
         pickerOpen={showEmojiPicker}
         onPickerOpenChange={setShowEmojiPicker}
         autoFocus={creating}
         onEnter={creating ? handleSave : undefined}
       />
 
-      <IconOverrideControl value={overrideListIcons} onChange={setOverrideListIcons} emoji={emoji} />
+      <IconOverrideControl value={overrideListIcons} onChange={(value) => change('overrideListIcons', value)} emoji={emoji} />
 
       {/* Preview: how the group looks in the sidebar */}
       <section className="space-y-3">

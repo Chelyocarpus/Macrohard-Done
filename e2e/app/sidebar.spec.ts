@@ -235,6 +235,161 @@ test('an open list panel closes, and says why, when its list is deleted in anoth
   await expect(page.getByText('"Club" no longer exists')).toHaveCount(0);
 });
 
+/** Longer than an open panel (half a second) and then the app (a third) wait before they save */
+const SAVED = 1200;
+
+/** The ways to open a panel that changes a list or a group, by the name it has at that moment */
+const editPanels: { what: string; field: string; open: (page: Page, name: string) => Promise<Locator> }[] = [
+  {
+    what: 'a list, from the sidebar', field: 'List name', open: async (page, name) => {
+      await sidebar(page).getByRole('button', { name, exact: true }).click({ button: 'right' });
+      await page.getByRole('button', { name: 'Edit list', exact: true }).click();
+      return page.getByRole('dialog', { name: 'Edit list' });
+    },
+  },
+  {
+    what: 'a list, from its page', field: 'List name', open: async (page, name) => {
+      await sidebar(page).getByRole('button', { name, exact: true }).click();
+      await page.getByRole('main').getByRole('button', { name: `Edit list ${name}` }).click();
+      return page.getByRole('dialog', { name: 'Edit list' });
+    },
+  },
+  {
+    what: 'a group', field: 'Group name', open: async (page, name) => {
+      await sidebar(page).getByRole('button', { name: `Group actions for ${name}` }).press('Enter');
+      await sidebar(page).getByRole('button', { name: 'Edit', exact: true }).click();
+      return page.getByRole('dialog', { name: 'Edit group' });
+    },
+  },
+];
+
+for (const { what, field, open } of editPanels) {
+  const create = (page: Page, name: string) => (field === 'Group name' ? createGroup(page, name) : createList(page, name));
+  const inSidebar = (page: Page, name: string) => (field === 'Group name' ? group(page, name) : sidebar(page).getByRole('button', { name, exact: true }));
+
+  test(`the panel for ${what} keeps a rename from another window when something else is changed in it`, async ({ page, context }) => {
+    await openApp(page);
+    await create(page, 'Shop');
+    await page.waitForTimeout(SAVED);
+    const other = await context.newPage();
+    await other.goto(page.url());
+    const here = await open(page, 'Shop');
+    const there = await open(other, 'Shop');
+
+    await there.getByRole('textbox', { name: field }).fill('Groceries');
+    await expect(inSidebar(page, 'Groceries')).toHaveCount(1);
+    await expect(here.getByRole('textbox', { name: field })).toHaveValue('Groceries'); // the open panel follows
+
+    if (field === 'Group name') await here.locator('label').filter({ has: page.getByRole('checkbox') }).click();
+    else await here.getByRole('radio').nth(3).click();
+    await page.waitForTimeout(SAVED);
+    await page.keyboard.press('Escape');
+    await expect(here).toBeHidden();
+    for (const window of [page, other]) await expect(inSidebar(window, 'Groceries')).toHaveCount(1);
+    await page.reload();
+    await expect(inSidebar(page, 'Groceries')).toHaveCount(1);
+  });
+
+  test(`the panel for ${what} saves a name that is changed back, and does not disturb typing`, async ({ page }) => {
+    await openApp(page);
+    await create(page, 'Work');
+    const panel = await open(page, 'Work');
+    const name = panel.getByRole('textbox', { name: field });
+    await name.fill('Works');
+    await expect(inSidebar(page, 'Works')).toHaveCount(1);
+    await name.fill('Work');
+    await expect(inSidebar(page, 'Work')).toHaveCount(1);
+
+    // A pause after a space: the save leaves the space out, the field keeps it
+    await name.press('End');
+    await page.keyboard.type(' at');
+    await page.keyboard.type(' ');
+    await page.waitForTimeout(SAVED);
+    await expect(name).toHaveValue('Work at ');
+    await page.keyboard.type('home');
+    await page.keyboard.press('Escape'); // closing saves what was typed a moment ago
+    await expect(panel).toBeHidden();
+    await expect(inSidebar(page, 'Work at home')).toHaveCount(1);
+
+    // A list or group always has a name: an emptied field changes nothing
+    const again = await open(page, 'Work at home');
+    await again.getByRole('textbox', { name: field }).fill('');
+    await page.waitForTimeout(SAVED);
+    await expect(again.getByText('Saved')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(inSidebar(page, 'Work at home')).toHaveCount(1);
+  });
+}
+
+test('an emoji in the name of a list shows as its icon, and is neither doubled nor lost when the list is edited', async ({ page, context }) => {
+  await openApp(page);
+  for (const name of ['Shop', 'Party', 'Only']) await createList(page, name);
+  await page.waitForTimeout(SAVED);
+  // As in an import: the emoji is part of the name
+  await page.goto('./changelog.md'); // the same storage, without the app that would save over it
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem('todo-clone-data')!);
+    const names: Record<string, string> = { Shop: '🛒 Shop', Party: '🎉 Party', Only: '🌍' };
+    for (const list of data.lists) if (names[list.name]) Object.assign(list, { name: names[list.name], emoji: '' });
+    localStorage.setItem('todo-clone-data', JSON.stringify(data));
+  });
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('todo-clone-data')!).lists.filter((list: { isSystem: boolean }) => !list.isSystem).map((list: { name: string; emoji?: string }) => `${list.emoji ?? ''}|${list.name}`));
+  await openApp(page);
+  await expect.poll(stored).toEqual(['|🛒 Shop', '|🎉 Party', '|🌍']);
+
+  const edit = async (index: number, window = page) => {
+    await sidebar(window).getByRole('button', { name: /^More actions for/ }).nth(index).press('Enter');
+    await window.getByRole('button', { name: 'Edit list', exact: true }).click();
+    return window.getByRole('dialog', { name: 'Edit list' });
+  };
+  // Only the color is changed: the emoji becomes the icon, unless the name would be empty without it
+  for (const index of [0, 2]) {
+    const panel = await edit(index);
+    await panel.getByRole('radio').nth(3).click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+  }
+  await expect.poll(stored).toEqual(['🛒|Shop', '|🎉 Party', '|🌍']);
+
+  // A name that starts with an emoji, beside an icon: without the icon, that emoji takes its place
+  const panel = await edit(0);
+  const name = panel.getByRole('textbox', { name: 'List name' });
+  await name.fill('🏠 Shop');
+  await panel.getByRole('button', { name: 'Change icon' }).click();
+  await panel.getByRole('button', { name: 'None', exact: true }).click();
+  await expect(name).toHaveValue('Shop');
+  await expect(panel.getByRole('button', { name: 'Change icon' })).toHaveText('🏠');
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(stored).toEqual(['🏠|Shop', '|🎉 Party', '|🌍']);
+
+  // The emoji that is the whole name can't be removed. The try is over then: it does not undo an icon from another window.
+  const only = await edit(2);
+  const icon = only.getByRole('button', { name: /^(Change|Choose an) icon$/ });
+  const setNone = async () => {
+    await icon.click();
+    await only.getByRole('button', { name: 'None', exact: true }).click();
+  };
+  await setNone();
+  await page.waitForTimeout(SAVED);
+  await expect(icon).toHaveText('🌍');
+  const other = await context.newPage();
+  await other.goto(page.url());
+  const there = await edit(2, other);
+  await there.getByRole('button', { name: 'Change icon' }).click();
+  await there.getByRole('button', { name: '🏠', exact: true }).click();
+  await expect(icon).toHaveText('🏠');
+  await page.waitForTimeout(SAVED);
+  await expect.poll(stored).toEqual(['🏠|Shop', '|🎉 Party', '🏠|🌍']);
+  await setNone();
+  await expect.poll(stored).toEqual(['🏠|Shop', '|🎉 Party', '|🌍']);
+  await other.close();
+
+  // The name that was only an emoji gets words: the emoji stays, as the icon
+  await only.getByRole('textbox', { name: 'List name' }).fill('Earth');
+  await only.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(stored).toEqual(['🏠|Shop', '|🎉 Party', '🌍|Earth']);
+});
+
 test('a group is dragged by its heading, with its lists, and stays there', async ({ page }) => {
   await openApp(page);
   await createList(page, 'Loose');

@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If a list is deleted in another window while you edit it, its panel now closes and tells you. Before, it stayed open and said "Saved", although nothing was saved.
 - Double-clicking **New list**, **New group** or **Edit** no longer closes the panel right after it opens.
 - Closing a menu with Escape, or a panel opened from a menu, now puts the keyboard back where you were.
+- While you edit a list or group, a new name given to it in another window now shows in the open panel and is no longer undone.
+- Changing the name of a list back to what it was is now saved.
+- While you type the name of a group, a space is no longer removed when you pause.
 
 ## [0.2.14] - 2026-12-27
 
