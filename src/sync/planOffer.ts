@@ -38,6 +38,18 @@ function isCurrency(text: string): boolean {
   return CURRENCY_SIGN.test(text) || (/^[A-Z]{3}$/.test(text) && typeof Intl.supportedValuesOf === 'function' && Intl.supportedValuesOf('currency').includes(text));
 }
 
+/** The signs of yen, won, dong and guaraní */
+const SIGN_WITHOUT_CENTS = /^(?:(?:JP)?[¥￥]|[₩￦₫₲])$/u;
+
+/**
+ * Whether amounts in this currency have no decimals ("¥417", never "¥416.67"). A code is looked up. "¥" is also the sign of the
+ * yuan, which has cents: a price written with decimals (`decimals`) shows that they exist.
+ */
+function hasNoCents(currency: string, decimals: boolean): boolean {
+  if (/^[A-Z]{3}$/.test(currency)) return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits === 0;
+  return !decimals && SIGN_WITHOUT_CENTS.test(currency);
+}
+
 /**
  * An amount with a currency on one side at most: "€30", "3,50 €", "CHF 30". Null for anything else ("€1,200", "€30/year"): a
  * figure calculated from a text that was misread would be a wrong price.
@@ -54,7 +66,8 @@ function parseAmount(price: string): Amount | null {
 
 /**
  * The prices from the two build settings. What a year costs per month and what it saves are calculated here, so they always fit
- * the amount that is charged. The month is rounded up: the page never promises less than people pay.
+ * the amount that is charged. The month is rounded up and the saving down, to a cent or to a whole unit in a currency without
+ * cents: the page never promises less than people pay, or more than they save.
  * `vatIncluded`: the person who runs this copy says that both prices include VAT. Only then does the page say so.
  */
 export function planPrices(monthText: string | undefined, yearText: string | undefined, vatIncluded = false): PlanPrices {
@@ -71,12 +84,15 @@ export function planPrices(monthText: string | undefined, yearText: string | und
   };
 
   const monthly: PriceOption | null = month === null ? null : { price: month, per: '/ month', billed: `Billed ${month} every month${vat}` };
-  const perMonth = yearAmount && write(Math.ceil(yearAmount.cents / 12), yearAmount);
+  const sameCurrency = yearAmount !== null && monthAmount !== null && yearAmount.currency === monthAmount.currency;
+  const decimals = !!yearAmount?.separator || (sameCurrency && !!monthAmount.separator);
+  const step = yearAmount && hasNoCents(yearAmount.currency, decimals) ? 100 : 1;
+  const perMonth = yearAmount && write(Math.ceil(yearAmount.cents / (12 * step)) * step, yearAmount);
   const yearly: PriceOption | null = year === null ? null
     : perMonth ? { price: perMonth, per: '/ month', billed: `Billed ${year} once a year${vat}` }
     : { price: year, per: '/ year', billed: `Billed once a year${vat}` };
 
-  const lessCents = yearAmount && monthAmount && yearAmount.currency === monthAmount.currency ? monthAmount.cents * 12 - yearAmount.cents : 0;
+  const lessCents = sameCurrency ? Math.floor((monthAmount.cents * 12 - yearAmount.cents) / step) * step : 0;
   const saving = yearAmount && lessCents > 0 ? write(lessCents, yearAmount) : null;
 
   const yearSummary = year && `${year} a year${perMonth ? ` (${perMonth} a month)` : ''}`;

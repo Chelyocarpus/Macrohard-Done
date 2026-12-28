@@ -42,6 +42,25 @@ describe('planPrices', () => {
     expect(planPrices('€3.5', '€30').saving).toBe('€12');
   });
 
+  it('writes no decimals in a currency that has no cents', () => {
+    expect(planPrices('¥500', '¥5000')).toMatchObject({ yearly: { price: '¥417' }, saving: '¥1000', summary: '¥5000 a year (¥417 a month), or ¥500 month by month' });
+    for (const [year, month] of [['₩50000', '₩4167'], ['50000 ₫', '4167 ₫'], ['JP¥5000', 'JP¥417'], ['￥5000', '￥417'], ['JPY 5000', 'JPY 417'], ['5000 KRW', '417 KRW'], ['JPY 5000.00', 'JPY 417'], ['¥6000', '¥500']]) {
+      expect(perMonth(year), year).toBe(month);
+    }
+    // Decimals in another currency say nothing about the yen
+    expect(perMonth('¥5000', '$3.50')).toBe('¥417');
+    // The saving is rounded down, so it never promises more than people save
+    expect(planPrices('JPY 3.55', 'JPY 30').saving).toBe('JPY 12');
+    expect(planPrices('JPY 2.55', 'JPY 30').saving).toBeNull();
+  });
+
+  it('keeps the decimals of a yuan price, which has the sign of the yen', () => {
+    expect(perMonth('CN¥30')).toBe('CN¥2.50');
+    expect(perMonth('CNY 30')).toBe('CNY 2.50');
+    expect(perMonth('¥29.40')).toBe('¥2.45');
+    expect(planPrices('¥3.50', '¥30')).toMatchObject({ yearly: { price: '¥2.50' }, saving: '¥12' });
+  });
+
   it('names a saving only when both prices are in the same currency and a year at once really costs less', () => {
     for (const [month, year] of [['$3.50', '€30'], ['3', '€30'], ['€2.50', '€30'], ['€2', '€30'], ['about 3', '€30']]) {
       expect(planPrices(month, year).saving, `${month} and ${year}`).toBeNull();
