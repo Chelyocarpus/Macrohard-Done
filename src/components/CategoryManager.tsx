@@ -7,7 +7,7 @@ import { CategoryForm } from './CategoryForm.tsx';
 import { CategoryBadge } from './CategoryBadge.tsx';
 import { Button } from './ui/Button.tsx';
 import { cn } from '../utils/cn.ts';
-import { Plus, Edit2, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Pencil, Trash2, X } from 'lucide-react';
 
 interface CategoryManagerProps {
   onClose?: () => void;
@@ -21,7 +21,7 @@ type ModalState = {
 
 export function CategoryManager({ onClose, className }: CategoryManagerProps) {
   // Selected: only what is used here. `tasks` is listed too because the getters below read it; without it a change would not re-render.
-  const { categories, addCategory, updateCategory, deleteCategory, getTaskCountForCategory } = useTaskStore(useShallow((state) => ({ categories: state.categories, addCategory: state.addCategory, updateCategory: state.updateCategory, deleteCategory: state.deleteCategory, getTaskCountForCategory: state.getTaskCountForCategory, tasks: state.tasks })));
+  const { categories, addCategory, updateCategory, deleteCategory, moveCategory, getTaskCountForCategory } = useTaskStore(useShallow((state) => ({ categories: state.categories, addCategory: state.addCategory, updateCategory: state.updateCategory, deleteCategory: state.deleteCategory, moveCategory: state.moveCategory, getTaskCountForCategory: state.getTaskCountForCategory, tasks: state.tasks })));
   const [modal, setModal] = useState<ModalState>({ type: null });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -30,8 +30,6 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
     if (modal.type !== null) setModal({ type: null });
     else onClose?.();
   }, { back: true });
-
-  const sortedCategories = [...categories].sort((a, b) => a.name.localeCompare(b.name));
 
   const handleCreateCategory = async (data: { name: string; color?: string; description?: string }) => {
     setIsSubmitting(true);
@@ -113,7 +111,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
       <div className="p-6 overflow-y-auto flex-1 min-h-0">
         {modal.type === 'create' && (
           <div className="mb-6 p-4 border border-accent/30 rounded-lg bg-accent/10">
-            <h3 className="text-lg font-medium text-ink mb-4">
+            <h3 className="text-base font-medium text-ink mb-4">
               Create new tag
             </h3>
             <CategoryForm
@@ -126,7 +124,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
 
         {modal.type === 'edit' && modal.category && (
           <div className="mb-6 p-4 border border-accent/30 rounded-lg bg-accent/10">
-            <h3 className="text-lg font-medium text-ink mb-4">
+            <h3 className="text-base font-medium text-ink mb-4">
               Edit tag
             </h3>
             <CategoryForm
@@ -141,7 +139,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
 
         {modal.type === 'delete' && modal.category && (
           <div className="mb-6 p-4 border border-overdue/30 rounded-lg bg-overdue/10">
-            <h3 className="text-lg font-medium text-ink mb-2">
+            <h3 className="text-base font-medium text-ink mb-2">
               Remove tag
             </h3>
             <p className="text-sm text-muted mb-4">
@@ -170,9 +168,9 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
 
         {/* Tags list */}
         <div>
-          {sortedCategories.length === 0 ? (
+          {categories.length === 0 ? (
             <div className="text-center py-8">
-              <div className="text-muted text-lg mb-2">
+              <div className="text-muted text-xl mb-2">
                 📂
               </div>
               <p className="text-muted mb-4">
@@ -187,7 +185,8 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
             </div>
           ) : (
             <div className="space-y-3">
-              {sortedCategories.map((category) => {
+              {/* In the sidebar's order. The arrows change it without dragging. */}
+              {categories.map((category, index) => {
                 const taskCount = getTaskCountForCategory(category.id);
               
                 return (
@@ -215,6 +214,20 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
                     </div>
                     
                     <div className="flex items-center gap-1 flex-shrink-0">
+                      {([['up', categories[index - 1], ArrowUp], ['down', categories[index + 1], ArrowDown]] as const).map(([direction, neighbour, Icon]) => (
+                        <Button
+                          key={direction}
+                          variant="ghost"
+                          size="sm"
+                          // Not `disabled` at the end of the list: that would drop the keyboard's place on the way there
+                          aria-disabled={!neighbour}
+                          onClick={() => { if (neighbour) moveCategory(category.id, neighbour.id); }}
+                          className={cn('h-8 w-8 p-0', !neighbour && 'cursor-default opacity-40')}
+                          aria-label={`Move tag ${category.name} ${direction}`}
+                        >
+                          <Icon className="h-3 w-3" aria-hidden="true" />
+                        </Button>
+                      ))}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -222,7 +235,7 @@ export function CategoryManager({ onClose, className }: CategoryManagerProps) {
                         className="h-8 w-8 p-0"
                         aria-label={`Edit tag ${category.name}`}
                       >
-                        <Edit2 className="h-3 w-3" aria-hidden="true" />
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
                       </Button>
                       <Button
                         variant="ghost"

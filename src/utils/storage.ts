@@ -28,6 +28,32 @@ export const STORAGE_KEYS = { data: STORAGE_KEY, backup: PREVIOUS_DATA_KEY, extr
 const SAVE_ERROR_TOAST_INTERVAL_MS = 30_000;
 let lastSaveErrorToastAt = 0;
 
+/** The saved text as this window last read or wrote it */
+let knownText: string | null = null;
+
+/**
+ * True when storage holds something this window has neither read nor written: another window saved, and the browser has
+ * not told this one yet. Checked right before a save, so the save can take that in instead of overwriting it.
+ * (The browser offers no lock here: two windows that write in the very same instant can still miss each other.)
+ */
+export function savedElsewhere(): boolean {
+  return knownTextDiffers((text) => text !== null);
+}
+
+/** True when the saved data this window knew is gone: another window removed it, or the browser's storage was cleared */
+export function removedElsewhere(): boolean {
+  return knownTextDiffers((text) => text === null);
+}
+
+function knownTextDiffers(matches: (text: string | null) => boolean): boolean {
+  try {
+    const text = localStorage.getItem(STORAGE_KEY);
+    return text !== knownText && matches(text);
+  } catch {
+    return false; // can't tell: the save itself reports what is wrong
+  }
+}
+
 /**
  * Persist the app state to localStorage.
  *
@@ -44,7 +70,9 @@ let lastSaveErrorToastAt = 0;
  */
 export function saveToStorage(data: AppState): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const text = JSON.stringify(data);
+    localStorage.setItem(STORAGE_KEY, text);
+    knownText = text;
     return true;
   } catch (error) {
     console.error('Failed to save to localStorage:', error);
@@ -93,11 +121,16 @@ function mapArray<T>(value: unknown, map: (item: Raw) => T): T[] | undefined {
  */
 function reviveAppState(raw: Raw): Partial<AppState> {
   const state = { ...raw } as Raw;
+  // A list of things that is not a list counts as missing, so the caller's default applies
+  for (const key of ['tasks', 'lists', 'listGroups', 'categories', 'customTimePresets', 'disabledBuiltInPresets']) {
+    if (!Array.isArray(state[key])) delete state[key];
+  }
 
   const tasks = mapArray(raw.tasks, (task) => ({
     ...task,
     dueDate: toDate(task.dueDate),
     reminder: toDate(task.reminder),
+    snoozedUntil: toDate(task.snoozedUntil),
     createdAt: toRequiredDate(task.createdAt),
     updatedAt: toRequiredDate(task.updatedAt),
     steps: mapArray(task.steps, (step) => ({ ...step, createdAt: toRequiredDate(step.createdAt) })),
@@ -105,7 +138,7 @@ function reviveAppState(raw: Raw): Partial<AppState> {
   if (tasks) state.tasks = tasks;
 
   for (const key of ['lists', 'listGroups', 'customTimePresets'] as const) {
-    const items = mapArray(raw[key], (item) => ({ ...item, createdAt: toRequiredDate(item.createdAt) }));
+    const items = mapArray(raw[key], (item) => ({ ...item, createdAt: toRequiredDate(item.createdAt), updatedAt: toDate(item.updatedAt), movedAt: toDate(item.movedAt) }));
     if (items) state[key] = items;
   }
 
@@ -113,6 +146,7 @@ function reviveAppState(raw: Raw): Partial<AppState> {
     ...category,
     createdAt: toRequiredDate(category.createdAt),
     updatedAt: toRequiredDate(category.updatedAt),
+    movedAt: toDate(category.movedAt),
   }));
   if (categories) state.categories = categories;
 
@@ -134,6 +168,7 @@ export function loadFromStorage(): Partial<AppState> | null {
   let serializedData: string | null = null;
   try {
     serializedData = localStorage.getItem(STORAGE_KEY);
+    knownText = serializedData;
     if (!serializedData) return null;
 
     const parsed: unknown = JSON.parse(serializedData);
@@ -143,14 +178,18 @@ export function loadFromStorage(): Partial<AppState> | null {
     return reviveAppState(parsed as Raw);
   } catch (error) {
     console.error('Failed to load from localStorage:', error);
-    if (serializedData) {
-      try {
-        localStorage.setItem(CORRUPT_BACKUP_KEY, serializedData);
-      } catch {
-        // Backup is best effort; nothing more we can do if storage is full or unavailable.
-      }
-    }
+    if (serializedData) keepCorruptCopy();
     return null;
+  }
+}
+
+/** Copies the saved text aside before something is written over it that could not take it in */
+export function keepCorruptCopy(): void {
+  try {
+    const text = localStorage.getItem(STORAGE_KEY);
+    if (text) localStorage.setItem(CORRUPT_BACKUP_KEY, text);
+  } catch {
+    // Backup is best effort; nothing more we can do if storage is full or unavailable.
   }
 }
 

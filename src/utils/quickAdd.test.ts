@@ -117,6 +117,14 @@ describe('parseQuickAdd', () => {
     expect(parsed.unmatched).toEqual(['@Groceries']);
   });
 
+  it('counts the same list named twice once', () => {
+    const parsed = parseQuickAdd('Call @Clients @clients', ctx);
+    expect(parsed).toMatchObject({ title: 'Call', listId: 'l-clients', unmatched: [] });
+    // A list that does not count stays in the title each time it was typed: nothing typed disappears without having an effect
+    expect(parseQuickAdd('Call @Groceries @Clients @Clients', ctx)).toMatchObject({ title: 'Call @Clients @Clients', listId: 'l-groceries', unmatched: ['@Clients', '@Clients'] });
+    expect(parseQuickAdd('Call @Clients @Groceries @Clients', ctx)).toMatchObject({ title: 'Call @Groceries', listId: 'l-clients', unmatched: ['@Groceries'] });
+  });
+
   it('still reads a plain date and leaves a plain title untouched', () => {
     expect(parseQuickAdd('Call Mom tomorrow', ctx).dueDate).toEqual(new Date(2026, 10, 26));
     const plain = parseQuickAdd('Buy  milk', ctx);

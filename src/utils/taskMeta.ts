@@ -1,6 +1,7 @@
 import { isSameDay } from 'date-fns';
 import type { Category, Task } from '../types/index.ts';
-import { formatDate, formatTime } from './dateUtils.ts';
+import { formatClock, formatDate, formatTime } from './dateUtils.ts';
+import { dueMoment, normalizeDueTime, normalizeRemindBefore, remindBeforeLabel } from './reminderTime.ts';
 
 /**
  * Small pure helpers for the details shown on a task card (see TaskMeta.tsx): the words for repeat and
@@ -29,18 +30,34 @@ export function repeatLabel(task: Pick<Task, 'repeat' | 'repeatInterval' | 'repe
 
 /**
  * The reminder as a short phrase that cannot be mistaken for the due date: "Remind at 4:00 PM" when it is on
- * the due day, otherwise "Remind Dec 1, 2026, 9:00 AM".
+ * the due day, otherwise "Remind Dec 1, 2026, 9:00 AM". A "remind before" reads "Remind 30 min before" ("Remind at due
+ * time" for 0); with no due time to count from it says so ("Remind 30 min before (needs a due time)").
  */
-export function reminderLabel(task: Pick<Task, 'reminder' | 'dueDate'>): string {
+export function reminderLabel(task: Pick<Task, 'reminder' | 'dueDate' | 'dueTime' | 'remindBefore'>): string {
+  const before = normalizeRemindBefore(task.remindBefore);
+  if (before !== undefined) {
+    const text = before === 0 ? 'Remind at due time' : `Remind ${remindBeforeLabel(before).toLowerCase()}`;
+    return dueMoment(task) ? text : `${text} (needs a due time)`;
+  }
   const { reminder, dueDate } = task;
   if (!reminder) return '';
   if (dueDate && isSameDay(reminder, dueDate)) return `Remind at ${formatTime(reminder)}`;
   return `Remind ${formatDate(reminder)}, ${formatTime(reminder)}`;
 }
 
-/** The due date as a short phrase: "Due Today", "Due Friday", "Due Dec 12, 2026"; overdue ones say "Overdue: ..." instead. */
-export function dueLabel(dueDate: Date, overdue: boolean): string {
-  return overdue ? `Overdue: ${formatDate(dueDate)}` : `Due ${formatDate(dueDate)}`;
+/** The time of day a task is due, in the chosen style ("4:30 PM" or "16:30"), from minutes after midnight; empty when there is none */
+export function dueTimeLabel(dueTime: number | undefined): string {
+  const time = normalizeDueTime(dueTime);
+  return time === undefined ? '' : formatClock(Math.floor(time / 60), time % 60);
+}
+
+/**
+ * The due date as a short phrase: "Due Today", "Due Friday", "Due Dec 12, 2026"; with a due time "Due Friday, 4:30 PM";
+ * overdue ones say "Overdue: ..." instead.
+ */
+export function dueLabel(dueDate: Date, overdue: boolean, dueTime?: number): string {
+  const when = [formatDate(dueDate), dueTimeLabel(dueTime)].filter(Boolean).join(', ');
+  return overdue ? `Overdue: ${when}` : `Due ${when}`;
 }
 
 /**

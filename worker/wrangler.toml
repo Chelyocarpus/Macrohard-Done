@@ -1,0 +1,33 @@
+# The bug report Worker. Setup steps are in worker/README.md.
+name = "macrohard-done-bug-reports"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# The public address is the workers.dev one. Preview URLs would add more public addresses to the same Worker, so they stay off.
+workers_dev = true
+preview_urls = false
+
+[vars]
+# "owner/name" of the repository that receives the issues
+REPO = "Chelyocarpus/Macrohard-Done"
+# The app's origins (scheme and host, no path), separated by commas. For local testing, .dev.vars overrides this.
+ALLOWED_ORIGINS = "https://chelyocarpus.github.io"
+
+# Secrets are NOT written here. Add them with:
+#   npx wrangler secret put GITHUB_TOKEN
+#   npx wrangler secret put TURNSTILE_SECRET
+
+# Remembers which report ids already became an issue. Create it with `npx wrangler kv namespace create SEEN`
+# and paste the id it prints below.
+[[kv_namespaces]]
+binding = "SEEN"
+id = "0b2ba2ff0a54459d95ce9d948bcb01c6"
+
+# At most 5 reports per minute from one visitor in one Cloudflare location (the limit is approximate)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60

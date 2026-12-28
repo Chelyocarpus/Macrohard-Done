@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Eye, Edit, FileText } from 'lucide-react';
+import { Eye, Pencil, FileText } from 'lucide-react';
 import { cn } from '../../utils/cn.ts';
 import { Button } from './Button.tsx';
 import { createMarkdownComponents } from './markdownComponents.tsx';
 
 // Roomier styling for the editor preview; created once so component identities stay stable
 const EDITOR_COMPONENTS = createMarkdownComponents({
-  h1: 'text-xl font-bold mb-3 mt-4 first:mt-0 text-ink',
-  h2: 'text-lg font-semibold mb-2 mt-3 first:mt-0 text-ink',
+  h1: 'text-2xl font-bold mb-3 mt-4 first:mt-0 text-ink',
+  h2: 'text-xl font-semibold mb-2 mt-3 first:mt-0 text-ink',
   h3: 'text-base font-medium mb-2 mt-3 first:mt-0 text-ink',
   p: 'mb-3 last:mb-0 leading-relaxed text-ink',
   ul: 'list-disc list-inside mb-3 space-y-1 text-ink',
@@ -74,7 +74,7 @@ export function MarkdownEditor({
               )}
               disabled={disabled}
             >
-              <Edit size={14} className="mr-1.5" />
+              <Pencil size={14} className="mr-1.5" />
               Edit
             </Button>
             <Button
@@ -143,7 +143,7 @@ export function MarkdownEditor({
               disabled={disabled}
               className={cn(
                 "w-full min-h-[120px] p-4 border rounded-xl resize-none transition-all duration-200",
-                "placeholder:text-muted",
+                "bg-canvas text-ink placeholder:text-muted",
                 "focus:ring-2 focus:ring-accent focus:border-accent",
                 isFocused && "border-accent",
                 !isFocused && "border-line hover:border-muted",

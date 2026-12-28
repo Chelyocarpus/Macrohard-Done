@@ -37,7 +37,7 @@ export function EmojiPicker({ value, onChange, onClose }: EmojiPickerProps) {
             variant="ghost"
             size="sm"
             onClick={() => handleSelect(emoji)}
-            className={`h-8 w-8 p-0 text-lg hover:bg-hover ${
+            className={`h-8 w-8 p-0 text-xl hover:bg-hover ${
               selectedEmoji === emoji ? 'bg-accent/10' : ''
             }`}
           >

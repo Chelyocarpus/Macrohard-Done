@@ -7,6 +7,8 @@ import { useProfileStore } from './stores/profileStore.ts'
 import './stores/displayPrefsStore.ts' // applies the saved text size before the first draw
 import { useInstallStore } from './stores/installStore.ts'
 import { startUpdateNotice } from './stores/updateNotice.ts'
+import { startWhatsNewAfterUpdate } from './stores/whatsNewStart.ts'
+import { startWelcomeWatch } from './stores/welcomeStore.ts'
 import { startWindowSync } from './stores/windowSync.ts'
 import { captureLaunchRequest } from './utils/launchRequest.ts'
 
@@ -26,11 +28,17 @@ useInstallStore.getState().init()
 // Cloud sync: does nothing unless the cloud is set up and someone is signed in
 useSyncStore.getState().init()
 
+// Welcome card: ends for good once there is a task, whichever page it was added on
+startWelcomeWatch()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 )
+
+// "What's new" once after an update
+startWhatsNewAfterUpdate()
 
 // A "New version available" message when a newer release has been published while this tab is open (production only:
 // a development server has no versions)

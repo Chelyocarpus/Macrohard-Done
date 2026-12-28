@@ -26,3 +26,25 @@ describe('describeAddedTask', () => {
     expect(describeAddedTask({ listName: 'Tasks', dueDate: new Date(NaN) }).description).toBeUndefined();
   });
 });
+
+describe('describeAddedTask with a due time and a reminder', () => {
+  const tomorrow = addDays(startOfDay(new Date()), 1);
+
+  it('puts the time after the day', () => {
+    expect(describeAddedTask({ listName: 'Tasks', dueDate: tomorrow, dueTime: 15 * 60 }).description).toBe('Due tomorrow 3:00 PM');
+  });
+
+  it('names the reminder', () => {
+    expect(describeAddedTask({ listName: 'Tasks', dueDate: tomorrow, dueTime: 15 * 60, remindBefore: 30 }).description).toBe('Due tomorrow 3:00 PM · Reminder 30 min before');
+    expect(describeAddedTask({ listName: 'Tasks', dueDate: tomorrow, dueTime: 15 * 60, remindBefore: 0 }).description).toBe('Due tomorrow 3:00 PM · Reminder at the time');
+  });
+
+  it('says when the reminder time is already over', () => {
+    const text = describeAddedTask({ listName: 'Tasks', dueDate: tomorrow, dueTime: 15 * 60, remindBefore: 30, reminderPassed: true }).description;
+    expect(text).toBe('Due tomorrow 3:00 PM · Reminder 30 min before (that time has already passed)');
+  });
+
+  it('does not mention a reminder that has no due time to count from', () => {
+    expect(describeAddedTask({ listName: 'Tasks', dueDate: tomorrow, remindBefore: 30 }).description).toBe('Due tomorrow');
+  });
+});

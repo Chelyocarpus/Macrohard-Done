@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { TriangleAlert, RefreshCw } from 'lucide-react';
 import { LoadingPlaceholder } from './LoadingPlaceholder.tsx';
 import { Button } from './Button.tsx';
 import { cn } from '../../utils/cn.ts';
@@ -63,7 +63,7 @@ export function LoadingWithTimeout({
         )}
       >
         <div className="flex items-center justify-center w-10 h-10 bg-important/10 rounded-full">
-          <AlertTriangle className="w-5 h-5 text-important" />
+          <TriangleAlert className="w-5 h-5 text-important" />
         </div>
         
         <div className="text-center">

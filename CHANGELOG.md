@@ -5,6 +5,185 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.15] - 2026-12-28
+
+### Added
+- You can now drag more things in the sidebar:
+  - **Groups**: drag a group's heading to move the whole group with its lists, or use **Move up** and **Move down** in its menu.
+  - **Tags**: drag them into the order you want. The first five show before "Show more". The arrows in **Manage tags** do the same.
+  - **Its width**: drag the sidebar's edge. Double-click the edge for the usual width.
+  - **Its side**: drag the dots next to "Done" to the other half of the window, or click them. Task details then open on the opposite side. **Settings > Appearance > Sidebar** has the same choice.
+
+  Width and side are remembered on each device, for all profiles.
+
+### Changed
+- **Manage tags** now lists your tags in the sidebar's order instead of by alphabet.
+
+### Fixed
+- With the app open in two windows, a change to your lists, groups, tags or times in one window could be lost if you changed something in the other at the same moment. Both changes are now kept; if you change the same thing in both, the later change counts. Something you delete in one window no longer comes back, unless it is a task you were just editing in the other.
+- Clicking a task now always opens or closes its details. Before, a quick second click, or moving the mouse a little while clicking, could select the title or text in the details instead. To copy a task's text, open its details.
+- A new group now shows in the sidebar right away, even if you have no lists yet.
+- On a touch screen, a slow tap in the sidebar now opens the list or tag, or folds the group. Before, holding your finger a little too long did nothing.
+- **Edit list** in a list's menu now also works for lists that are not in a group.
+- While you edit a list or group, a new name given to it in another window now shows in the open panel and is no longer undone.
+- Changing the name of a list back to what it was is now saved.
+- While you type the name of a group, a space is no longer removed when you pause.
+- The panels for editing a list or group, and for adding a list to a group, no longer open hidden behind the open task details.
+- If a list is deleted in another window while you edit it, its panel now closes and tells you. Before, it stayed open and said "Saved", although nothing was saved.
+- Double-clicking **New list**, **New group** or **Edit** no longer closes the panel right after it opens.
+- Closing a menu with Escape, or a panel opened from a menu, now puts the keyboard back where you were.
+- With **Minimal** task rows, Search shows each task's list again, so you can tell tasks with the same name apart.
+- With **Minimal** task rows, a task that has a reminder but no due date now shows the reminder. Before, it appeared in Planned without any date.
+- Typing one digit too many for the year when you set a due date or a reminder no longer turns the page blank. The last real date stays.
+
+## [0.2.14] - 2026-12-27
+
+### Added
+- While you type a new task, the add bar now shows what each shortcut will do: `~30m` says "Reminder 30 min before", `@Clients` says "List Clients". A tag or list that doesn't exist is pointed out before you add the task. The Quick Add window shows the same.
+- A **?** button next to the add bar and in the Quick Add window lists everything you can type. The keyboard shortcuts window has the same list, now with times and reminders.
+- Your account now shows an overview: your plan and when it ends, what syncs, and when you created the account. A new account sees it once right after signing in. You find it again under your name in the sidebar, and **Settings > Account** shows the plan too.
+- A new **Plans** page, for copies with a monthly plan. It shows what is free, what a plan adds and costs, and which one you have now. Open it with **See all plans** in your account, in **Settings > Account** or in the sign-in window.
+- If you run a hosted copy with a monthly plan: new accounts can now start with a free month. Run `supabase/optional/free-first-month.sql` to turn this on. It also shows how to give an account a plan that never ends. If you ran the plan files before, run both again: accounts made from then on see "Free month" instead of "Sync plan". Set `VITE_SYNC_PLAN_PRICE` to show your price on the Plans page (see the README).
+
+### Changed
+- You can now have as many profiles as you like. In a copy with a monthly plan, this needs the plan; without one, or signed out, you can have 2. If you already have more, you keep them all.
+- The three sizes for task rows (**Settings > Appearance > Task rows**) now each show a different amount:
+  - **Compact** (the default) puts all details on one line under the title when they fit. The list name no longer takes a line of its own, and a note shows as "Note".
+  - **Comfortable** also shows two lines of the note and the next step, which you can tick off right there.
+  - **Minimal** shows only the title and the due date, with the My Day, important and "more" buttons. If you used it before and miss steps, tags or the list name, choose **Compact**.
+- Completed tasks take one line, with just their title and list. Everything else is in the menu: right-click the task, or use the "more" button on touch screens and with the Tab key.
+- On wide screens, tasks no longer stretch across the whole window, so the buttons stay close to the titles.
+- The filters in Search look alike, and one that is set stands out.
+
+### Fixed
+- Changes you make during a longer time offline now upload by themselves when the connection is back. Before, they could wait until you changed something else or pressed **Sync now**.
+- Right after signing in, your account says "Syncing…" until your tasks have really been saved. Before, it could say "Up to date" too early.
+- If you cancel signing in with GitHub, you come back to the page you were on.
+- **Sign in** always opens the sign-in form, also after you created an account and signed out.
+- When a monthly sync plan ends while you are signed in, the app now says so, instead of "Last upload not confirmed".
+- The app no longer asks which data to keep when this device and your account hold the same data.
+- If you delete a profile right after your monthly sync plan ended, the app now keeps the profile and says that your account has no sync plan. Before, the profile seemed deleted and came back after a renewal.
+- If you run a hosted copy with a monthly plan: people without a plan can now have their saved data deleted from the server. The app has no button for it yet; the README describes the request. Run `supabase/optional/hosted-plan.sql` again to get this.
+- Tasks due today are in My Day by themselves, but their sun button said "Add to My Day" and did nothing you could see. It now says why the task is there. The same goes for the "more" menu, swiping, the `M` key, the task details and the bar for several selected tasks. Suggestions in My Day no longer lists tasks that are already there.
+- If the app stays open past midnight, due dates, My Day, Planned and their counts now move on to the new day by themselves. Before, they could show the day before until you reloaded the page.
+- The unfinished part of a task's step bar no longer disappears when the task is selected in the light theme.
+- The empty circles in front of steps are easier to see.
+- The task details now reach the top of the window. Before, a thin strip above them stayed bright on tablets and phones.
+- In the task details, the labels under the buttons (such as "Duplicate") are no longer cut off, also with extra large text, and steps line up with their circles and with the title.
+- With large text on a phone, there is enough room again to see what you type in the add bar: **?** and **Add** move to a second line.
+- Everything you tick off is now green. Before, finished steps and the circle in the task details were blue.
+- The name at the top of the sidebar is now "Done", like everywhere else in the app.
+- The star of an important task is gold in the light theme. Before, it looked brown.
+- The "Completed" heading in lists now looks like the other headings, and its arrow points the right way.
+- In Search, a filter for a tag or list you delete no longer hides all your tasks.
+- **Settings > Account** no longer asks you to sign in when you already are, and no longer says it twice when you are not.
+- Naming the same list twice in a new task (`@Clients @Clients`) no longer leaves the second one in the title.
+
+## [0.2.13] - 2026-12-08
+
+### Added
+- My Day now shows how far along you are. The line under the title says "1 of 6 done" (or "All 6 done"), and a green line along the bottom of the header grows as you tick tasks off.
+
+### Changed
+- Empty pages (Important, Planned, My Day and others) now show the page's icon above the message, and the title is easier to read.
+- The matching letters in a search result stand out more.
+
+### Fixed
+- On a phone, a task with a one-line title now sits in the middle of its card instead of the top half, with empty space underneath.
+- In Settings on a phone, the Profiles card no longer squeezes its text into a narrow column; the button moves to its own line.
+- The task details headings now use the same capital letters as the rest of the app ("Task details", "Quick actions", "New task").
+
+## [0.2.12] - 2026-12-08
+
+### Changed
+- Icons are now the same everywhere: one pencil for editing, one check circle for marking a task done, and one "more" button (three dots) on tasks, lists and steps.
+- **Report a problem** and **Add or manage profiles…** in Settings now have an icon.
+
+### Fixed
+- Some colours were too pale to read in the light theme. The green "saved" and "copied" messages, amber warnings and the blue accent are now darker, and red text on a selected row is easier to read.
+- The edges of text fields are easier to see, in both light and dark themes.
+- The "Copied." and "The backup file was downloaded." messages now have an icon as well as a colour.
+- The check mark on a profile colour is readable on every colour.
+- The empty part of the password strength bar is easier to see.
+- The warning about different data on this device and in your account now has an icon.
+- Identical messages (like "Added to My Day" after adding several tasks) now show once, and no more than three plain messages show at a time. Messages you still need to answer, such as Undo and reminders, are never hidden.
+- The Notes box in a task now matches the other fields in the dark theme.
+- On a phone, the back arrow and the "Completed" heading are easier to tap.
+- In Settings, the "Signed out" text now uses the full width like the text around it.
+
+## [0.2.11] - 2026-12-08
+
+### Added
+- A sign-in window. **Sign in** is now a window you can open from **Settings > Account**, from the sidebar, and from the Welcome card. You can sign in or create an account with an email and password, see or hide the password, and get a hint on how strong a new password is. A short note explains what signing in does.
+- **Continue with GitHub**, for copies of the app that have it set up (see the README). A GitHub sign-in is usually a separate account from an email account, with its own profiles and backups. If both use the same email address, the sign-in service may treat them as one account, and you then see the same profiles and backups either way.
+- Your name (or **Sign in**) in the sidebar opens your account in one window: how you signed in, sync status, **Sync now**, **Sign out**, **Sign out of all devices** and **Use a different account**. The sidebar also shows whether sync is up to date. Settings > Account shows who you are and your sync status, with a **Manage account** button that opens the same window. Changing account asks first, your tasks stay on this device, and the other account is not touched.
+- A sign-in that does not finish (cancelled at GitHub, offline, an old link) shows a plain message and can be tried again.
+- After signing in with GitHub you come back to the page you were on.
+- If you are signed out without pressing **Sign out** (your session ended, or you signed out in another window or on another device), you now get a message saying so. Your tasks stay on this device.
+- The account view shows who you are first, with your name, how you signed in and your email, then your sync status, then **Sign out**. The less common choices are set apart below.
+
+### Changed
+- Copies of the app that charge for syncing can now ask for a monthly plan. Without a plan, your tasks stay on this device and your account window says syncing needs a plan, with a **Check again** button. Your own sync server is never asked for a plan, and nothing is deleted when a plan ends.
+- The sign-in form moved out of Settings into the new window. Settings > Account shows your sync status and a **Manage account** button (or **Sign in** when signed out). **Sync now** and **Sign out** are in the account window.
+
+### Fixed
+- Settings no longer shows two scroll bars. The page scrolls in one place now.
+- **Sign out** now signs out only the device you are using. It used to sign out all your devices. Signing out also works without a connection. If it does not work, you are told and stay signed in.
+
+## [0.2.10] - 2026-12-06
+
+### Added
+- You can snooze a reminder. Its message now has **10 min**, **1 hour** and **Tomorrow 9:00**, plus **Done** and **Open**. A snooze leaves the reminder you set as it is. If you change the reminder or due time, or complete the task, the snooze goes away.
+- When several reminders arrive together, their shared message lets you snooze them all at once.
+- System notifications get **10 min** and **Done** buttons in browsers that show buttons, such as Chrome and Edge. Other browsers show the notification as before.
+- You can run your own copy without building it. Each release now comes with a zip of the finished app and a Docker image (`docker run -p 8080:80 ghcr.io/chelyocarpus/macrohard-done`). The README has Netlify and Vercel deploy buttons, and the README says how to set up Cloudflare Pages by hand.
+- In a copy that has no sync server set up, **Settings > Account** now asks for your Supabase project address and public key. It checks them, keeps them on this device only, and refuses a secret key. You no longer need to rebuild the app to use sync. **Use a different server** switches to another one after you sign out.
+- The sync database can also be set up with `supabase db push`.
+
+### Changed
+- The app now limits which sites it can load code from and send data to (images from other websites in notes no longer load), and a new security page explains how to report a problem privately.
+- A reminder for a task with a due time now shows that time, for example "Reminder · due 15:00".
+
+### Fixed
+- Setting up sync on a new Supabase project no longer ends in "permission denied for table user_snapshots". If you already ran the old setup file, run the updated `supabase/schema.sql` again.
+
+## [0.2.9] - 2026-12-05
+
+### Added
+- **Report a problem** in Settings sends a bug report without an account or a name. You see exactly what will be sent before it goes, and you can leave out the technical details. Reports never contain your tasks. If you close the window before sending, what you wrote stays on your device as a draft.
+- The error screen has a **Report this problem** button. It adds the error to your report.
+- If sending is not set up in your copy of the app, you can still copy the report, or open a new GitHub issue with it filled in.
+
+## [0.2.8] - 2026-12-03
+
+### Added
+- A due date can now have a time. Pick it in the due date window under **Time (optional)**, or choose **No time**. The time shows next to the date on the task and in Planned, where tasks due on the same day are listed by time.
+- A reminder can now be set a while before the task is due, such as 30 minutes or 1 day before. In the reminder window choose **Before due time**, then pick an amount or type your own, up to 52 weeks. It needs a due time. If you change the due date or time, the reminder moves with it, and a repeating task keeps it for each new date.
+- You can type these when you add a task: `15:00` sets the due time and `~30m`, `~2h`, `~1d` or `~1w` sets a reminder that long before it. For example `Dentist friday 15:00 ~30m`. With no day word, `15:00` means the next time it is 15:00, today or tomorrow. They work in any language. The day words such as "friday" are still English only.
+- Settings has a new **About** section at the bottom. It shows the version of the app, the date it was built, and links to what changed in each version and to the source code.
+- A **What's new** window shows the changes of the newest version, with a link to the full list. It opens once by itself after an update, and you can open it again from **Settings > About**. It does not open the first time you use this version, and it waits while another window is open.
+- The "New version available" message has a **What's new** link, so you can read what the update brings before you reload.
+- The first time you open the app, My Day now shows a short Welcome card instead of an empty page. It explains the add bar, My Day and the keyboard shortcuts, and has an **Add an example task** button. **Got it**, or adding any task, hides it for good on this device.
+
+### Changed
+- Clicking a task again now closes its details and unselects it. Before, it stayed open and selected.
+- When you add a task, the message and the Quick Add preview now show its time and reminder. If a reminder's time has already passed, they say no alert will come.
+- New list and New group now sit together at the bottom of the sidebar: New list as a button with text, New group as a small folder button beside it. The sidebar with only icons has them one under the other. Before, New group was a small icon far away, next to the Lists heading.
+- The "Lists" heading in the sidebar is gone, as 0.2.5 described. A thin line now sets your lists apart from My Day, Important, Planned and Tasks.
+- Settings no longer has a Lists section. Make and edit lists in the sidebar.
+
+## [0.2.7] - 2026-12-02
+
+### Changed
+- Add links such as `#/add?title=Buy milk`, and text shared from another app, now show the task and ask before adding it. Before, any page or message that knew your app's address could put a task in your list. Press **Add task** to confirm. Cancel, Escape and Back add nothing. A second link that arrives while the question is open is ignored.
+- Text now comes in six sizes: 12, 14, 16, 20, 24 and 28 px at the standard text size. Before, the app mixed eleven sizes, some only 1 px apart.
+- Task titles are 14 px, the same as other body text. Notes under a title are 12 px.
+- Small labels that were 10 or 11 px (the Profile label, the count on a sidebar icon, shortcut keys in tooltips) are now 12 px, so nothing you read is smaller than that.
+- Dialog and panel titles are 20 px instead of 18 px. Headings inside the Manage tags window are 16 px.
+
+### Fixed
+- The GitHub Pages site showed a blank page. It now publishes the built app on every update to `main`.
+
 ## [0.2.6] - 2026-11-30
 
 ### Added
@@ -17,6 +196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Corners now come in a few matching sizes. The add bar, messages, the Profiles and Shortcuts windows, and the cards and windows in Settings are slightly rounder. The date picker, the quick add window, the phone task sheet and the Search box are a little less round.
 
 ### Fixed
+- The app now loads when it is hosted in a subfolder, such as a GitHub Pages project site. Before, only a domain root worked.
 - Switching between light and dark, including "Follow device" when your device changes theme, no longer shows a brief grey fade on buttons, cards and the search field. Colours now change at once.
 - In Settings, a choice card you reached with the keyboard (Minimal, for example) looked like it had a heavier border than the other selected cards. The keyboard focus ring is now a different colour from the selected border, so the two can be told apart.
 - Two windows of the app on the same device (two tabs, for example) now follow each other. Before, the older window could overwrite a task you had just added in the newer one the next time you changed anything in it. An open task panel shows changes made in the other window, "Remove all data" in one window reloads the others, and with cloud sync on, editing in two windows at once no longer asks you to pick a side.

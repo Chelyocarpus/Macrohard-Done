@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, AlertTriangle, CheckCircle, Pencil, Plus } from 'lucide-react';
+import { Monitor, Sun, Moon, Download, Upload, Trash2, Undo2, TriangleAlert, CircleCheck, Bug, UsersRound, PanelLeft, PanelRight } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
-import { ListEditSidebar } from './ListEditSidebar.tsx';
+import { useBugReportStore } from '../stores/bugReportStore.ts';
+import { AboutSection } from './AboutSection.tsx';
 import { AccountSection } from './AccountSection.tsx';
 import { ReminderSettings } from './ReminderSettings.tsx';
 import { InstallSettings } from './InstallSettings.tsx';
@@ -17,8 +18,11 @@ import { DATE_FORMATS, TIME_FORMATS } from '../utils/dateFormat.ts';
 import { formatDateTime, formatFullDate, formatTime } from '../utils/dateUtils.ts';
 import { useDateFormatStore, useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { useDisplayPrefsStore } from '../stores/displayPrefsStore.ts';
+import { useSidebarPrefsStore } from '../stores/sidebarPrefsStore.ts';
+import type { SidebarSide } from '../utils/sidebarPrefs.ts';
+import { useLayoutMode } from '../hooks/useMediaQuery.ts';
 import { MESSAGE_TIMES, TEXT_SIZES } from '../utils/displayPrefs.ts';
-import type { RowDensity, TaskList, ThemePreference } from '../types/index.ts';
+import type { RowDensity, ThemePreference } from '../types/index.ts';
 
 /** A message under a section: green for done, amber for "not sure", red for failed */
 type Notice = { kind: 'ok' | 'warning' | 'error'; text: string; details?: string[] };
@@ -26,7 +30,7 @@ type Notice = { kind: 'ok' | 'warning' | 'error'; text: string; details?: string
 function NoticeBox({ notice }: { notice: Notice | null }) {
   if (!notice) return null;
   const tone = notice.kind === 'ok' ? 'border-done/40' : notice.kind === 'warning' ? 'border-important/50' : 'border-overdue/40';
-  const Icon = notice.kind === 'ok' ? CheckCircle : AlertTriangle;
+  const Icon = notice.kind === 'ok' ? CircleCheck : TriangleAlert;
   const color = notice.kind === 'ok' ? 'text-done' : notice.kind === 'warning' ? 'text-important' : 'text-overdue';
   return (
     <div className={cn('mt-3 flex gap-3 rounded-lg border bg-canvas p-3 text-sm', tone)} role="status">
@@ -66,7 +70,7 @@ function Choice<T extends string>({ label, value, options, onChange }: {
   // the chosen button is reached with Tab.
   const onKeyDown = (event: React.KeyboardEvent, index: number) => {
     const last = options.length - 1;
-    let next = index;
+    let next: number;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = index === last ? 0 : index + 1;
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = index === 0 ? last : index - 1;
     else if (event.key === 'Home') next = 0;
@@ -117,9 +121,14 @@ const THEMES: { value: ThemePreference; label: string; icon: ReactNode; hint: st
 ];
 
 const DENSITIES: { value: RowDensity; label: string; hint: string }[] = [
-  { value: 'compact', label: 'Compact', hint: 'More tasks on screen' },
-  { value: 'comfortable', label: 'Comfortable', hint: 'A little more room around each task' },
-  { value: 'minimal', label: 'Minimal', hint: 'One line of details under each title, like Microsoft To Do' },
+  { value: 'compact', label: 'Compact', hint: 'All details on one line, when they fit' },
+  { value: 'comfortable', label: 'Comfortable', hint: 'Also shows notes and the next step' },
+  { value: 'minimal', label: 'Minimal', hint: 'Only the title and due date, to see more tasks' },
+];
+
+const SIDEBAR_SIDES: { value: SidebarSide; label: string; icon: ReactNode; hint: string }[] = [
+  { value: 'left', label: 'Left', icon: <PanelLeft size={18} aria-hidden="true" />, hint: 'Task details open on the right' },
+  { value: 'right', label: 'Right', icon: <PanelRight size={18} aria-hidden="true" />, hint: 'Task details open on the left' },
 ];
 
 const TEXT_SIZE_HINTS: Record<string, string> = { standard: 'The usual size', large: '25% bigger', xlarge: '50% bigger' };
@@ -169,7 +178,7 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="remove-all-title" aria-describedby="remove-all-text" className="w-full max-w-lg rounded-xl border border-line bg-canvas p-5 shadow-xl">
-        <h2 id="remove-all-title" className="text-lg font-semibold text-ink">Remove all data?</h2>
+        <h2 id="remove-all-title" className="text-xl font-semibold text-ink">Remove all data?</h2>
         <p id="remove-all-text" className="mt-2 text-sm text-muted">
           This removes {counts.tasks} task{counts.tasks === 1 ? '' : 's'}, {counts.lists} list{counts.lists === 1 ? '' : 's'} and {counts.tags} tag{counts.tags === 1 ? '' : 's'} of the profile
           “{profileName}” from this device, together with your settings and any copy kept for undoing an import. Your other profiles are not touched. It cannot be undone. Export a backup first if you might want it back.
@@ -184,15 +193,20 @@ function RemoveAllDialog({ counts, onClose, onExport, onConfirm, busy, exported 
             {busy ? 'Removing…' : 'Remove everything'}
           </Button>
         </div>
-        {exported && <p className="mt-3 text-sm text-done" role="status">The backup file was downloaded.</p>}
+        {exported && (
+          <p className="mt-3 flex items-center gap-2 text-sm text-done" role="status">
+            <CircleCheck size={16} className="flex-shrink-0" aria-hidden="true" />
+            The backup file was downloaded.
+          </p>
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height), Reminders (notifications), Lists,
- * and Data (export, import, remove all).
+ * Settings: one scrolling page. Install (until the app is installed), Account, Profiles, Appearance (theme, row height, sidebar), Reminders (notifications),
+ * Data (export, import, remove all), and About (version, build date, links).
  */
 export function SettingsView() {
   const { dateFormat, timeFormat } = useDateTimePrefs();
@@ -206,20 +220,18 @@ export function SettingsView() {
   const messageTime = useDisplayPrefsStore((state) => state.messageTime);
   const setTextSize = useDisplayPrefsStore((state) => state.setTextSize);
   const setMessageTime = useDisplayPrefsStore((state) => state.setMessageTime);
+  const layout = useLayoutMode();
+  const sidebarSide = useSidebarPrefsStore((state) => state.side);
+  const setSidebarSide = useSidebarPrefsStore((state) => state.setSide);
   const tasks = useTaskStore((state) => state.tasks);
   const lists = useTaskStore((state) => state.lists);
   const categories = useTaskStore((state) => state.categories);
-  const getTaskCountForList = useTaskStore((state) => state.getTaskCountForList);
   const profile = useActiveProfile();
   const profileCount = useProfileStore((state) => state.profiles.length);
   const runningAsApp = useInstallStore((state) => state.standalone); // already the installed app: nothing to install
 
   const customLists = lists.filter((list) => !list.isSystem).sort((a, b) => a.order - b.order);
   const counts = { tasks: tasks.length, lists: customLists.length, tags: categories.length };
-
-  // ---- Lists
-  const [editingList, setEditingList] = useState<TaskList | null>(null);
-  const [creatingList, setCreatingList] = useState(false);
 
   // ---- Data
   const [exportNotice, setExportNotice] = useState<Notice | null>(null);
@@ -356,22 +368,26 @@ export function SettingsView() {
         </Section>
       )}
 
-      <Section id="settings-account" title="Account" description="Sign in to keep your tasks in sync on all your devices.">
+      <Section id="settings-account" title="Account">
         <AccountSection />
       </Section>
 
       <Section id="settings-profiles" title="Profiles" description="Keep different parts of your life apart, for example Personal and Work. Each profile has its own lists, tasks and tags; settings like the theme are shared.">
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-3 py-2.5">
           <ProfileAvatar profile={profile} size={32} />
-          <div className="min-w-0 flex-1">
+          {/* 11rem before the button drops to its own line: without it the text shrinks to a narrow column and wraps word by word */}
+          <div className="min-w-0 flex-[1_1_11rem]">
             <p className="truncate text-sm font-semibold text-ink">{profile.name}</p>
             <p className="text-xs text-muted">The profile you are in{profileCount > 1 ? ` (${profileCount} profiles)` : ''}</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => useUiStore.getState().setProfilesOpen(true)}>Add or manage profiles…</Button>
+          <Button variant="secondary" size="sm" onClick={() => useUiStore.getState().setProfilesOpen(true)}>
+            <UsersRound size={16} className="mr-2" aria-hidden="true" />
+            Add or manage profiles…
+          </Button>
         </div>
       </Section>
 
-      <Section id="settings-appearance" title="Appearance" description="Text size and how long messages stay are remembered on this device, for all profiles.">
+      <Section id="settings-appearance" title="Appearance" description="Text size, how long messages stay and the sidebar are remembered on this device, for all profiles.">
         <div className="space-y-5">
           <div>
             <p className="mb-2 text-sm font-medium text-ink">Text size</p>
@@ -389,6 +405,12 @@ export function SettingsView() {
             <p className="mb-2 text-sm font-medium text-ink">Task rows</p>
             <Choice label="Task rows" value={rowDensity} options={DENSITIES} onChange={setRowDensity} />
           </div>
+          {layout !== 'narrow' && (
+            <div>
+              <p className="mb-2 text-sm font-medium text-ink">Sidebar</p>
+              <Choice label="Sidebar" value={sidebarSide} options={SIDEBAR_SIDES} onChange={setSidebarSide} />
+            </div>
+          )}
         </div>
       </Section>
 
@@ -408,31 +430,6 @@ export function SettingsView() {
 
       <Section id="settings-reminders" title="Reminders" description="Get alerted at the time you set with “Remind me” on a task.">
         <ReminderSettings />
-      </Section>
-
-      <Section id="settings-lists" title="Lists" description="Your own lists. Drag lists in the sidebar to reorder them.">
-        {customLists.length === 0 ? (
-          <p className="text-sm text-muted">You have no lists of your own yet.</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-xl border border-line">
-            {customLists.map((list) => (
-              <li key={list.id} className="flex items-center gap-3 px-3 py-2">
-                <span className="w-6 text-center text-lg" aria-hidden="true">{list.emoji || '📋'}</span>
-                <span className="min-w-0 flex-1 truncate text-sm text-ink">{list.name}</span>
-                <span className="text-xs text-muted">{getTaskCountForList(list.id)} open</span>
-                <Button variant="ghost" size="sm" onClick={() => setEditingList(list)} aria-label={`Edit list ${list.name}`} className="[@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 p-0 w-8">
-                  <Pencil size={16} aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-3">
-          <Button variant="secondary" size="sm" onClick={() => setCreatingList(true)}>
-            <Plus size={16} className="mr-2" aria-hidden="true" />
-            New list
-          </Button>
-        </div>
       </Section>
 
       <Section
@@ -512,8 +509,16 @@ export function SettingsView() {
         </div>
       </Section>
 
-      {editingList && <ListEditSidebar list={editingList} isOpen mode="edit" onClose={() => setEditingList(null)} />}
-      <ListEditSidebar isOpen={creatingList} mode="create" onClose={() => setCreatingList(false)} />
+      <Section id="settings-report" title="Report a problem" description="Found a bug? Tell us. It is sent anonymously: no account, no name. You see exactly what is sent before it goes.">
+        <Button variant="secondary" onClick={() => useBugReportStore.getState().openReport()}>
+          <Bug size={16} className="mr-2" aria-hidden="true" />
+          Report a problem…
+        </Button>
+      </Section>
+
+      <Section id="settings-about" title="About">
+        <AboutSection />
+      </Section>
 
       {removeOpen && (
         <RemoveAllDialog

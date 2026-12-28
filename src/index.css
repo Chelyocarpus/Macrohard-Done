@@ -5,10 +5,21 @@
 /*
  * Design tokens (see the UI spec). Stored as space-separated RGB channels so Tailwind can add opacity,
  * e.g. `bg-accent/10`. Tailwind names: canvas = bg, ink = text, muted = text-muted, line = divider,
- * hover = surface-hover.
- * The light accent, overdue and important values are slightly darker than the spec's starting points so
- * text and icons reach WCAG 2.1 AA (4.5:1 text, 3:1 icons) on canvas, sidebar and hover surfaces.
+ * hover = surface-hover, field = the border of an input.
+ * The light accent, overdue, important and done values are darker than the spec's starting points so text and
+ * icons reach WCAG 2.1 AA (4.5:1 text, 3:1 icons) on canvas, sidebar, hover and selected-row surfaces.
  * The corner radius scale (4, 6, 8, 12 px and full) is in tailwind.config.js, under borderRadius.
+ *
+ * Type scale (tailwind.config.js, under fontSize). Six sizes at Standard text size; every one is in rem, so the Large and
+ * Extra large settings scale them all:
+ *   text-xs   12 px  the smallest text: meta lines, badges, key caps, small labels. Nothing readable goes below this.
+ *   text-sm   14 px  body text: task titles, buttons, fields, list names
+ *   text-base 16 px  sub-headings, large buttons, editor text
+ *   text-xl   20 px  panel and dialog titles, emoji icons
+ *   text-2xl  24 px  page title on a phone, top editor heading
+ *   text-3xl  28 px  page title from 700 px up
+ * There is no 18 px step (text-lg) and no arbitrary size such as text-[0.9375rem]; a test keeps the code to the scale.
+ * Touch screens set text fields to 16 px (below), which is a scale step too.
  */
 @layer base {
   :root {
@@ -18,12 +29,15 @@
     --c-ink: 31 35 40;           /* #1F2328 */
     --c-muted: 91 100 112;       /* #5B6470 */
     --c-line: 227 230 234;       /* #E3E6EA */
-    --c-accent: 43 102 224;      /* #2B66E0 */
+    --c-field: 134 141 151;      /* #868D97: edge of an input, about 3:1 on canvas, sidebar and hover. --c-line stays for dividers and cards */
+    --c-accent: 38 92 203;       /* #265CCB */
     --c-accent-hover: 34 85 192; /* #2255C0 */
     --c-on-accent: 255 255 255;  /* text on an accent background */
-    --c-important: 191 125 0;    /* #BF7D00 */
-    --c-overdue: 196 43 49;      /* #C42B31 */
-    --c-done: 31 157 85;         /* #1F9D55 */
+    --c-important: 137 89 0;     /* #895900: warning text and icons */
+    --c-star: 242 185 59;        /* #F2B93B: the fill of an important star. Too light on its own, so it has an edge */
+    --c-star-edge: 168 114 0;    /* #A87200: at least 3:1 on canvas, sidebar, hover and selected rows */
+    --c-overdue: 184 41 47;      /* #B8292F */
+    --c-done: 22 113 61;         /* #16713D */
 
     /* A list or tag colour replaces these on its own page (utils/accentTheme.ts); with none they ARE the accent */
     --c-list: var(--c-accent);
@@ -41,11 +55,13 @@
     --c-ink: 236 237 239;        /* #ECEDEF */
     --c-muted: 163 168 177;      /* #A3A8B1 */
     --c-line: 53 53 60;          /* #35353C */
-    --c-accent: 107 155 255;     /* #6B9BFF */
+    --c-field: 112 117 126;      /* #70757E */
+    --c-accent: 108 156 255;     /* #6C9CFF */
     --c-accent-hover: 139 177 255; /* #8BB1FF */
     --c-on-accent: 11 18 32;     /* dark text: white on the light dark-mode accent would fail contrast */
     --c-important: 242 185 59;   /* #F2B93B */
-    --c-overdue: 255 107 110;    /* #FF6B6E */
+    --c-star-edge: 242 185 59;   /* the fill is light enough here to need no darker edge */
+    --c-overdue: 255 111 114;    /* #FF6F72 */
     --c-done: 76 195 138;        /* #4CC38A */
   }
 
@@ -170,6 +186,11 @@
   .task-item {
     /* Compact density: 40px cards (the spec's comfortable size is 48px, touch is 56px) */
     min-height: 40px;
+    /* Content sits in the middle of the card, so a one-line task in a tall (touch or comfortable) card has equal space
+       above and below instead of an empty band underneath. Cards with more under the title just grow. */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
 
   @media (pointer: coarse) {
@@ -186,6 +207,88 @@
     overflow: hidden;
   }
   
+  /* The column a page's tasks are in, centred like its header and add bar. `margin: auto` would centre it in the scrolling
+     box, which a scrollbar makes narrower, so the cards would sit half a scrollbar (7.5px) left of the other two and jump
+     when the list gets long enough to scroll. The margin moves in step with the page's own when a side pane opens.
+     It never takes more than the room beside the column: with a scrollbar there is less of it than --page-space says, and
+     the page would scroll sideways. */
+  .page-column {
+    width: 100%;
+    max-width: theme('maxWidth.page');
+    margin-left: max(0px, min((var(--page-space, 100vw) - theme('maxWidth.page')) / 2, 100% - theme('maxWidth.page')));
+    transition: margin 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* While the sidebar's edge is dragged, everything beside it follows the pointer at once instead of sliding after it */
+  [data-sidebar-resizing],
+  [data-sidebar-resizing] * {
+    cursor: col-resize !important;
+    user-select: none;
+  }
+  [data-sidebar-resizing] [data-sidebar],
+  [data-sidebar-resizing] main,
+  [data-sidebar-resizing] .page-column {
+    transition: none;
+  }
+
+  /* A one-line row: the title, and beside it the due date (minimal) or the list (completed). The space they get depends on
+     the open panes and the text size, not only on the window, so the row itself is measured. Under 17rem (272px) the date
+     goes under the title; under 28rem already when there is more than a due date (.task-line-long: a reminder, which has
+     longer words, or the list as well), as the title would be left with a word or less. Under 11rem (a phone with extra
+     large text) one line holds a word or two, so the title gets a second line and a completed task leaves its list out. */
+  .task-line {
+    container-type: inline-size;
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .task-line-parts {
+    display: flex;
+    align-items: center;
+    column-gap: 0.75rem;
+  }
+
+  @container (max-width: 17rem) {
+    .task-line-parts:not(.task-line-done) {
+      flex-wrap: wrap;
+    }
+
+    .task-line-parts:not(.task-line-done) > .task-content {
+      flex-basis: 100%;
+    }
+
+    /* A long date or reminder may take two lines here: on one it would run under the buttons */
+    .task-line-parts:not(.task-line-done) > :not(.task-content) {
+      max-width: 100%;
+      white-space: normal;
+    }
+  }
+
+  @container (max-width: 28rem) {
+    .task-line-long {
+      flex-wrap: wrap;
+    }
+
+    .task-line-long > .task-content {
+      flex-basis: 100%;
+    }
+
+    .task-line-long > button {
+      max-width: 100%;
+    }
+  }
+
+  @container (max-width: 11rem) {
+    .task-line-parts .line-clamp-1 {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+
+    .task-line-done > button {
+      display: none;
+    }
+  }
+
   /* Ensure content area doesn't overlap with absolutely positioned actions */
   .task-item .task-content {
     min-width: 0;

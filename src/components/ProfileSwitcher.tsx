@@ -23,7 +23,10 @@ function placeMenu(rect: DOMRect, variant: Variant): Anchor {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (variant === 'rail') {
-    return { top: Math.max(EDGE, rect.top), left: rect.right + EDGE, maxHeight: vh - Math.max(EDGE, rect.top) - EDGE };
+    // Beside the badge, on the side with room: the sidebar can be at either edge of the window
+    const fitsRight = rect.right + EDGE + MENU_WIDTH + EDGE <= vw;
+    const left = fitsRight ? rect.right + EDGE : Math.max(EDGE, rect.left - EDGE - MENU_WIDTH);
+    return { top: Math.max(EDGE, rect.top), left, maxHeight: vh - Math.max(EDGE, rect.top) - EDGE };
   }
   const top = rect.bottom + 6;
   return { top, left: Math.min(Math.max(EDGE, rect.left), Math.max(EDGE, vw - MENU_WIDTH - EDGE)), maxHeight: vh - top - EDGE };
@@ -144,7 +147,7 @@ export function ProfileSwitcher({ variant, className }: { variant: Variant; clas
         <>
           <ProfileAvatar profile={active} size={30} />
           <span className="min-w-0 flex-1">
-            <span className="block text-[0.6875rem] font-medium uppercase leading-tight tracking-wide text-muted">Profile</span>
+            <span className="block text-xs font-medium uppercase leading-tight tracking-wide text-muted">Profile</span>
             <span className="block truncate text-sm font-semibold leading-tight text-ink">{active.name}</span>
           </span>
           <ChevronDown size={16} className="flex-shrink-0 text-muted" aria-hidden="true" />
@@ -173,7 +176,7 @@ export function ProfileSwitcher({ variant, className }: { variant: Variant; clas
           className="fixed z-[70] overflow-y-auto rounded-xl border border-line bg-canvas p-1.5 shadow-xl"
           style={{ top: anchor.top, left: anchor.left, width: `min(${MENU_WIDTH}px, calc(100vw - ${EDGE * 2}px))`, maxHeight: anchor.maxHeight }}
         >
-          <p className="px-2.5 pb-1 pt-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">Switch profile</p>
+          <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Switch profile</p>
           <p className="px-2.5 pb-2 text-xs text-muted">{PROFILE_EXPLANATION}</p>
           <ul className="space-y-0.5">
             {profiles.map((profile) => {

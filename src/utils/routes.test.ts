@@ -18,6 +18,7 @@ describe('routeToHash / hashToRoute', () => {
     { view: 'all' },
     { view: 'search' },
     { view: 'settings' },
+    { view: 'plans' },
     { view: 'list', listId: 'abc-123' },
     { view: 'category', categoryId: 'tag-1' },
   ];

@@ -5,7 +5,7 @@ import { computeNextDueDate } from '../../utils/repeat.ts';
 
 /**
  * The next occurrence a repeating task creates when it is completed, or undefined when it does not repeat.
- * It starts with all steps open, no My Day, and a reminder moved by the same number of days as the due date.
+ * It starts with all steps open, no My Day, no snooze, and a reminder moved by the same number of days as the due date.
  */
 export const buildNextOccurrence = (task: Task, now: Date): Task | undefined => {
   if (!task.repeat || task.repeat === 'none') return undefined;
@@ -20,6 +20,7 @@ export const buildNextOccurrence = (task: Task, now: Date): Task | undefined => 
     dueDate: nextDueDate,
     reminder: task.reminder && task.dueDate ? addDays(new Date(task.reminder), shiftDays) : undefined,
     repeatSpawnedId: undefined,
+    snoozedUntil: undefined, // a snooze belongs to the occurrence it was set on
     steps: task.steps.map((step) => ({ ...step, id: generateId(), completed: false })),
     createdAt: now,
     updatedAt: now,

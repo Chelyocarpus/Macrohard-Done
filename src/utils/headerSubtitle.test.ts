@@ -7,6 +7,27 @@ describe('headerSubtitle', () => {
     expect(text).toBe('Monday, November 23');
   });
 
+  it('adds how many of today\'s tasks are done in My Day', () => {
+    const day = new Date(2026, 10, 23);
+    expect(headerSubtitle('my-day', 5, day, { done: 1, total: 6 })).toBe('Monday, November 23 · 1 of 6 done');
+    expect(headerSubtitle('my-day', 0, day, { done: 0, total: 3 })).toBe('Monday, November 23 · 0 of 3 done');
+    expect(headerSubtitle('my-day', 0, day, { done: 3, total: 3 })).toBe('Monday, November 23 · All 3 done');
+  });
+
+  it('leaves the count out of My Day when there are no tasks or the numbers make no sense', () => {
+    const day = new Date(2026, 10, 23);
+    const date = 'Monday, November 23';
+    expect(headerSubtitle('my-day', 0, day, { done: 0, total: 0 })).toBe(date);
+    expect(headerSubtitle('my-day', 0, day, { done: 4, total: 3 })).toBe(date);
+    expect(headerSubtitle('my-day', 0, day, { done: -1, total: 3 })).toBe(date);
+    expect(headerSubtitle('my-day', 0, day, { done: 1.5, total: 3 })).toBe(date);
+    expect(headerSubtitle('my-day', 0, day, { done: NaN, total: NaN })).toBe(date);
+  });
+
+  it('ignores the day count outside My Day', () => {
+    expect(headerSubtitle('list', 2, new Date(), { done: 1, total: 3 })).toBe('2 open tasks');
+  });
+
   it('counts open tasks in the other task pages, in the singular for one', () => {
     expect(headerSubtitle('list', 5)).toBe('5 open tasks');
     expect(headerSubtitle('category', 1)).toBe('1 open task');

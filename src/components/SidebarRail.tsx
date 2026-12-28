@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
-import { Search, Menu, Tag, Plus, FolderPlus, Settings, Keyboard, MoreHorizontal } from 'lucide-react';
+import { Search, Menu, Tag, Plus, FolderPlus, Settings, Keyboard, Ellipsis, LogIn, UserRound } from 'lucide-react';
+import { useAccountEntry } from '../hooks/useAccountEntry.ts';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { ProfileSwitcher } from './ProfileSwitcher.tsx';
 import { cn } from '../utils/cn.ts';
@@ -56,7 +57,7 @@ function RailItem({ label, onClick, active = false, badge = 0, shortcut, ariaKey
         {badge > 0 && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sidebar px-1 text-[0.625rem] font-semibold leading-none text-ink ring-1 ring-line"
+            className="pointer-events-none absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sidebar px-1 text-xs font-semibold leading-none text-ink ring-1 ring-line"
           >
             {badge > 99 ? '99+' : badge}
           </span>
@@ -92,7 +93,7 @@ interface SidebarRailProps {
  * The sidebar when it shows only icons (wide screens when collapsed, and always on medium ones).
  *
  * Everything the full sidebar offers is reachable here, in the SAME order and with the SAME icons: Search, the four views,
- * New group and the lists (grouped, with thin dividers between groups), Manage tags and the tags, then New list, Settings
+ * the lists (grouped, with thin dividers between groups), Manage tags and the tags, then New list, New group, Settings
  * and the keyboard shortcuts. Icons are 20px and centred 32px from the left edge, exactly where the labelled sidebar puts them. Counts are badges, names
  * are tooltips (and the buttons' accessible names), and every button is 44px so it is easy to hit.
  */
@@ -104,6 +105,7 @@ export function SidebarRail({
   const visibleTags = categories.filter((category, index) => index < MAX_VISIBLE_TAGS || (currentView === 'category' && category.id === currentCategoryId));
   const hiddenTags = categories.length - visibleTags.length;
   const sections = groupedLists.filter((section) => section.lists.length > 0);
+  const account = useAccountEntry();
 
   return (
     <div className="flex h-full flex-col">
@@ -139,12 +141,8 @@ export function SidebarRail({
           );
         })}
 
-        {/* Lists, in the same place as in the labelled sidebar: "New group" first (it is in the Lists heading there),
-            then the lists with a thin line between groups */}
+        {/* Lists, in the same place as in the labelled sidebar: the lists with a thin line between groups */}
         <Divider />
-        <RailItem label="New group" onClick={onNewGroup}>
-          <FolderPlus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
-        </RailItem>
         {sections.map((section, sectionIndex) => (
           <div key={section.group?.id ?? 'ungrouped'} className="flex w-full flex-col items-center gap-1" role="group" aria-label={section.group ? `Group ${section.group.name}` : 'Lists'}>
             {sectionIndex > 0 && <Divider />}
@@ -177,7 +175,7 @@ export function SidebarRail({
         })}
         {hiddenTags > 0 && (
           <RailItem label={`${hiddenTags} more tag${hiddenTags === 1 ? '' : 's'}`} onClick={onManageTags}>
-            <MoreHorizontal size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
+            <Ellipsis size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
           </RailItem>
         )}
       </div>
@@ -187,6 +185,14 @@ export function SidebarRail({
         <RailItem label="New list" onClick={onNewList}>
           <Plus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
         </RailItem>
+        <RailItem label="New group" onClick={onNewGroup}>
+          <FolderPlus size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
+        </RailItem>
+        {account && (
+          <RailItem label={[account.label, account.attention ?? account.status].filter(Boolean).join('. ')} onClick={account.open}>
+            {account.signedIn ? <UserRound size={SIDEBAR_ICON_SIZE} aria-hidden="true" /> : <LogIn size={SIDEBAR_ICON_SIZE} aria-hidden="true" />}
+          </RailItem>
+        )}
         <RailItem label="Settings" active={currentView === 'settings'} onClick={() => setView('settings')}>
           <Settings size={SIDEBAR_ICON_SIZE} aria-hidden="true" />
         </RailItem>

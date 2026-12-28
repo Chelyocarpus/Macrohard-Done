@@ -61,7 +61,7 @@ export function EmojiNameField({
           onKeyDown={(event) => { if (event.key === 'Enter' && onEnter) onEnter(); }}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="text-lg font-medium"
+          className="text-xl font-medium"
           autoFocus={autoFocus}
         />
       </div>

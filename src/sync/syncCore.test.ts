@@ -28,6 +28,8 @@ class FakeCloud implements RemoteStore {
   fetchError: Error | null = null;
   /** 'before': the request is lost, nothing saved. 'after': saved, but the answer is lost. */
   failNextPush: 'before' | 'after' | null = null;
+  /** While set, the cloud answers every upload with "not allowed" and this reason */
+  refusal: string | null = null;
   pushes = 0;
   fetches = 0;
   /** While set, a fetch waits for it (to test what happens while a request is in the air) */
@@ -45,6 +47,7 @@ class FakeCloud implements RemoteStore {
     this.pushes += 1;
     this.beforePush?.();
     if (this.failNextPush === 'before') { this.failNextPush = null; throw new Error('network down'); }
+    if (this.refusal) return { ok: false, reason: 'refused', message: this.refusal };
     const current = this.row?.version ?? null;
     if (current !== base) return { ok: false, reason: 'conflict' };
     this.row = { payload, version: (base ?? 0) + 1, updatedAt: '2026-02-02T00:00:00Z' };
@@ -197,6 +200,20 @@ describe('failures', () => {
     expect(cloud.row.version).toBe(2);
   });
 
+  it('upload refused by the cloud: a certain error that says why, and the change goes up once it is allowed again', async () => {
+    const { cloud, device, engine } = setup(['a', 'b'], { meta: synced() });
+    cloud.row = { payload: backupOf(['a']), version: 1, updatedAt: 'x' };
+    cloud.refusal = 'new row violates row-level security policy';
+    expect(await engine.sync()).toEqual({ kind: 'error', message: 'The cloud refused the upload (new row violates row-level security policy).' });
+    expect(cloud.pushes).toBe(1);
+    expect(cloud.row.version).toBe(1);
+    expect(device.meta?.baseVersion).toBe(1);
+    expect(engine.isDirty()).toBe(true);
+    cloud.refusal = null;
+    expect(await engine.sync()).toEqual({ kind: 'pushed' });
+    expect(cloud.row.version).toBe(2);
+  });
+
   it('upload saved but the answer was lost: recognised as our own save, not a conflict, not repeated', async () => {
     const { cloud, device, engine } = setup(['a', 'b'], { meta: synced() });
     cloud.row = { payload: backupOf(['a']), version: 1, updatedAt: 'x' };
@@ -263,7 +280,135 @@ describe('failures', () => {
   });
 });
 
+describe('the same data on both sides is not a conflict', () => {
+  /** The app was closed and opened again: a new engine with what this device had saved */
+  const reopened = (cloud: FakeCloud, device: { titles: string[]; meta: SyncMeta | null }) => {
+    const next = setup(device.titles, { meta: device.meta });
+    next.cloud.row = cloud.row;
+    return next;
+  };
+
+  it('a first upload whose answer was lost, then a reload', async () => {
+    const { cloud, device, engine } = setup(['a']);
+    cloud.failNextPush = 'after';
+    expect((await engine.sync()).kind).toBe('unknown');
+    const again = reopened(cloud, device);
+    expect(await again.engine.sync()).toEqual({ kind: 'up-to-date' });
+    expect(again.device.meta).toMatchObject({ userId: USER, baseVersion: 1, syncedFingerprint: fingerprint(backupOf(['a'])) });
+    expect(again.device.applied).toEqual([]);
+    expect(again.cloud.pushes).toBe(0);
+    expect(again.engine.isDirty()).toBe(false);
+  });
+
+  it('a later upload whose answer was lost, then a reload; the next change goes up normally', async () => {
+    const { cloud, device, engine } = setup(['a']);
+    await engine.sync();
+    device.titles = ['a', 'b'];
+    cloud.failNextPush = 'after';
+    expect((await engine.sync()).kind).toBe('unknown');
+    const again = reopened(cloud, device);
+    expect(await again.engine.sync()).toEqual({ kind: 'up-to-date' });
+    again.device.titles = ['a', 'b', 'c'];
+    expect(await again.engine.sync()).toEqual({ kind: 'pushed' });
+    expect(again.cloud.row?.version).toBe(3);
+  });
+
+  it('an upload whose answer was lost, then the plan ends (the copy is hidden) and is renewed', async () => {
+    const { cloud, device, engine } = setup(['a']);
+    await engine.sync();
+    device.titles = ['a', 'b'];
+    cloud.failNextPush = 'after';
+    expect((await engine.sync()).kind).toBe('unknown');
+    const saved = cloud.row;
+    cloud.row = null;
+    cloud.refusal = 'row-level security';
+    expect((await engine.sync()).kind).toBe('error');
+    cloud.row = saved;
+    cloud.refusal = null;
+    expect(await engine.sync()).toEqual({ kind: 'up-to-date' });
+    expect(device.meta?.baseVersion).toBe(2);
+  });
+
+  it('data that differs still asks, also when only one field of one task does', async () => {
+    const { cloud, device, engine } = setup(['a']);
+    const other = JSON.parse(backupOf(['a']));
+    other.data.tasks[0].important = true;
+    cloud.row = { payload: JSON.stringify(other), version: 1, updatedAt: 'x' };
+    expect((await engine.sync()).kind).toBe('conflict');
+    expect(device.meta).toBeNull();
+  });
+
+  it('the same data written differently (fields in another order, an empty one left out) does not ask', async () => {
+    const { cloud, device, engine } = setup(['a']);
+    const other = JSON.parse(backupOf(['a']));
+    other.data.tasks = other.data.tasks.map((t: object) => Object.fromEntries(Object.entries(t).reverse()));
+    delete other.data.customTimePresets;
+    cloud.row = { payload: JSON.stringify(other), version: 4, updatedAt: 'x' };
+    expect(await engine.sync()).toEqual({ kind: 'up-to-date' });
+    expect(device.meta?.baseVersion).toBe(4);
+    expect(engine.isDirty()).toBe(false);
+  });
+
+  it('a difference this app would drop without a word still asks: the end of a very long note, or a field it does not know', async () => {
+    const long = 'x'.repeat(100_000); // an import cuts texts here
+    const { cloud, device, engine } = setup([`${long} mine`]);
+    cloud.otherDeviceSaves([`${long} theirs`]);
+    expect((await engine.sync()).kind).toBe('conflict');
+    expect(device.meta).toBeNull();
+
+    const known = setup(['a']);
+    const newer = JSON.parse(backupOf(['a']));
+    newer.data.tasks[0].addedLater = 'keep me';
+    known.cloud.row = { payload: JSON.stringify(newer), version: 1, updatedAt: 'x' };
+    expect((await known.engine.sync()).kind).toBe('conflict');
+    known.cloud.row = { payload: JSON.stringify({ ...JSON.parse(backupOf(['a'])), besideTheData: 'keep me' }), version: 1, updatedAt: 'x' };
+    expect((await known.engine.sync()).kind).toBe('conflict');
+  });
+
+  it('a cloud copy nested too deep to compare asks, instead of failing on every sync', async () => {
+    const { cloud, engine } = setup(['a']);
+    const depth = 200_000;
+    const nested = `${'['.repeat(depth)}${']'.repeat(depth)}`;
+    cloud.row = { payload: backupOf(['a']).replace('"data": {', () => `"data": { "deep": ${nested},`), version: 1, updatedAt: 'x' };
+    expect((await engine.sync()).kind).toBe('conflict');
+  });
+
+  it('a setting switched off is not the same as one never set', async () => {
+    const { cloud, engine } = setup(['a']);
+    const other = JSON.parse(backupOf(['a']));
+    other.data.tasks[0].addedLater = false;
+    cloud.row = { payload: JSON.stringify(other), version: 1, updatedAt: 'x' };
+    expect((await engine.sync()).kind).toBe('conflict');
+  });
+
+  it('a cloud copy with an item this app would skip still asks, so the item is not lost unseen', async () => {
+    const { cloud, engine } = setup(['a']);
+    const other = JSON.parse(backupOf(['a']));
+    other.data.tasks.push({ id: 'damaged' });
+    cloud.row = { payload: JSON.stringify(other), version: 1, updatedAt: 'x' };
+    expect((await engine.sync()).kind).toBe('conflict');
+  });
+
+  it('a cloud copy in a format this app does not know still asks, even with the same data in it', async () => {
+    const { cloud, device, engine } = setup(['a']);
+    cloud.row = { payload: JSON.stringify({ ...JSON.parse(backupOf(['a'])), formatVersion: 999 }), version: 1, updatedAt: 'x' };
+    expect((await engine.sync()).kind).toBe('conflict');
+    expect(device.meta).toBeNull();
+  });
+});
+
 describe('resolving a conflict', () => {
+  it('choosing the account copy when the server hides it (the plan ended meanwhile): nothing changes, and it is not called missing', async () => {
+    const { cloud, device, engine } = setup(['mine']);
+    cloud.otherDeviceSaves(['theirs']);
+    expect((await engine.sync()).kind).toBe('conflict');
+    cloud.row = null;
+    expect(await engine.resolve('cloud')).toEqual({ kind: 'error', message: 'The account copy can\'t be read right now. Nothing was changed.' });
+    expect(device.titles).toEqual(['mine']);
+    expect(device.applied).toEqual([]);
+    expect(cloud.pushes).toBe(0);
+  });
+
   function conflicted() {
     const ctx = setup(['mine']);
     ctx.cloud.otherDeviceSaves(['theirs']);
@@ -552,5 +697,46 @@ describe('two windows of the app on one device', () => {
     expect(first.engine.isDirty()).toBe(false);
     shared.meta = null;
     expect(first.engine.isDirty()).toBe(false);
+  });
+});
+
+describe('a different account on the same device (for example GitHub after an email account)', () => {
+  it('treats it as a first sync for the new user: device tasks vs. cloud data of that user is a conflict, nothing is overwritten', async () => {
+    const cloud = new FakeCloud();
+    cloud.otherDeviceSaves(['github account data']);
+    let meta: SyncMeta | null = { userId: 'email-user', baseVersion: 3, syncedFingerprint: fingerprint(backupOf(['mine'])), lastSyncedAt: null };
+    const applied: BackupData[] = [];
+    const engine = createSyncEngine('github-user', {
+      remote: cloud,
+      loadMeta: () => meta,
+      saveMeta: (next) => { meta = next; },
+      exportLocal: () => backupOf(['mine']),
+      applyRemote: (data) => { applied.push(data); return { status: 'ok' }; },
+      localIsEmpty: () => false,
+    });
+    expect((await engine.sync()).kind).toBe('conflict');
+    expect(applied).toHaveLength(0);
+    expect(cloud.pushes).toBe(0);
+  });
+
+  it('uploads when the new account has nothing yet, and when the device is empty takes that account\'s data', async () => {
+    const empty = new FakeCloud();
+    let meta: SyncMeta | null = { userId: 'email-user', baseVersion: 3, syncedFingerprint: 'old', lastSyncedAt: null };
+    const engine = createSyncEngine('github-user', {
+      remote: empty, loadMeta: () => meta, saveMeta: (next) => { meta = next; },
+      exportLocal: () => backupOf(['mine']), applyRemote: () => ({ status: 'ok' }), localIsEmpty: () => false,
+    });
+    expect(await engine.sync()).toEqual({ kind: 'pushed' });
+    expect(empty.row?.version).toBe(1);
+
+    const full = new FakeCloud();
+    full.otherDeviceSaves(['theirs']);
+    let device: string[] = [];
+    const second = createSyncEngine('github-user', {
+      remote: full, loadMeta: () => null, saveMeta: () => {},
+      exportLocal: () => backupOf(device), applyRemote: (data) => { device = data.tasks.map((t) => t.title); return { status: 'ok' }; }, localIsEmpty: () => device.length === 0,
+    });
+    expect(await second.sync()).toEqual({ kind: 'pulled' });
+    expect(device).toEqual(['theirs']);
   });
 });

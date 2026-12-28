@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import { useUiStore } from '../stores/uiStore.ts';
 import { HOTKEY_HELP, formatHotkey } from '../utils/hotkeys.ts';
 import { isApplePlatform } from '../utils/platform.ts';
+import { QUICK_ADD_HELP_EXAMPLE } from '../utils/quickAddPreview.ts';
+import { QuickAddHelpList } from './QuickAddPreview.tsx';
 import { focusTaskRowSoon } from '../utils/taskDom.ts';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
 
@@ -55,7 +57,7 @@ export function ShortcutsHelp() {
         className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-xl border border-line bg-canvas shadow-xl"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
-          <h2 id="shortcuts-title" className="text-lg font-semibold text-ink">Keyboard shortcuts</h2>
+          <h2 id="shortcuts-title" className="text-xl font-semibold text-ink">Keyboard shortcuts</h2>
           <button
             ref={closeRef}
             type="button"
@@ -91,9 +93,8 @@ export function ShortcutsHelp() {
           ))}
           <section aria-label="Typing a new task">
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Typing a new task</h3>
-            <p className="text-sm text-ink">
-              Add a <span className="font-medium">#tag</span>, an <span className="font-medium">@list</span>, a lone <span className="font-medium">!</span> for important, and a day at the end: &ldquo;Ship invoice #work ! friday @Clients&rdquo;.
-            </p>
+            <QuickAddHelpList />
+            <p className="mt-3 text-sm text-muted">All together: &ldquo;{QUICK_ADD_HELP_EXAMPLE}&rdquo;</p>
           </section>
           <p className="text-xs text-muted">
             Select a task by clicking it or with the arrow keys. Ctrl+click or Shift+click selects several. Shortcuts are switched off while you type in a field.

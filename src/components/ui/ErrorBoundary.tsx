@@ -1,7 +1,8 @@
 import React, { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { TriangleAlert, Bug, RefreshCw } from 'lucide-react';
 import { Button } from './Button.tsx';
+import { useBugReportStore } from '../../stores/bugReportStore.ts';
 import { cn } from '../../utils/cn.ts';
 
 interface ErrorBoundaryState {
@@ -41,6 +42,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.setState({ hasError: false, error: undefined });
   };
 
+  /** Opens the anonymous report sheet with this error filled in. The sheet shows what would be sent, and the person decides. */
+  handleReport = () => {
+    const { error } = this.state;
+    useBugReportStore.getState().openReport({ message: error?.message ?? 'Unknown error', stack: error?.stack });
+  };
+
   render() {
     if (this.state.hasError) {
       // Use custom fallback if provided
@@ -56,10 +63,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           this.props.className
         )}>
           <div className="flex items-center justify-center w-12 h-12 mb-4 bg-overdue/15 rounded-full">
-            <AlertTriangle className="w-6 h-6 text-overdue" />
+            <TriangleAlert className="w-6 h-6 text-overdue" />
           </div>
           
-          <h3 className="text-lg font-semibold text-ink mb-2">
+          <h3 className="text-xl font-semibold text-ink mb-2">
             {this.props.context ? `Failed to load ${this.props.context}` : 'Something went wrong'}
           </h3>
           
@@ -67,17 +74,28 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             {this.state.error?.message || 'An unexpected error occurred while loading this component.'}
           </p>
 
-          {this.props.showRetry !== false && (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {this.props.showRetry !== false && (
+              <Button
+                onClick={this.handleRetry}
+                variant="secondary"
+                size="sm"
+                className="bg-canvas border-overdue/30 hover:bg-overdue/10"
+              >
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Try Again
+              </Button>
+            )}
             <Button
-              onClick={this.handleRetry}
+              onClick={this.handleReport}
               variant="secondary"
               size="sm"
               className="bg-canvas border-overdue/30 hover:bg-overdue/10"
             >
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Try Again
+              <Bug className="w-4 h-4 mr-2" aria-hidden="true" />
+              Report this problem
             </Button>
-          )}
+          </div>
         </div>
       );
     }

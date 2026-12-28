@@ -52,6 +52,7 @@ export function useContextMenuButtonHandler(getMenuData: (event: MouseEvent<HTML
     const rect = event.currentTarget.getBoundingClientRect();
     show({
       ...menuData,
+      opener: event.currentTarget, // Safari does not focus a button that is clicked
       // Right edge of the button; the provider shifts the menu back inside the viewport if needed
       x: rect.right - 200,
       y: rect.bottom + 4,

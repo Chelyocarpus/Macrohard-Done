@@ -1,0 +1,89 @@
+name: CI
+
+# Runs on every pull request and every push to main. Make "check", "browser" and "sync" required status checks under
+# Settings > Branches > Branch protection rules, so a change can't merge unless lint, all tests and the build pass.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm ci
+        working-directory: worker
+      - run: npm audit --audit-level=high
+        working-directory: worker
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  # The app in a real browser, without a server
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      # What the browser did in a failed test: open a trace.zip with "npx playwright show-trace"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-tests
+          path: |
+            e2e/.results
+            e2e/.report
+          include-hidden-files: true # both folders start with a dot
+          retention-days: 7
+
+  # Sign-in, sync and the plan check against a real Supabase, started in Docker on the runner. No secrets are needed.
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:sync
+      # What the browser did in a failed test: open a trace.zip with "npx playwright show-trace"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sync-tests
+          path: |
+            e2e/.results
+            e2e/.report
+          include-hidden-files: true # both folders start with a dot
+          retention-days: 7

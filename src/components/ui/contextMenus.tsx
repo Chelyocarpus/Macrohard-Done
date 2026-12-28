@@ -1,12 +1,12 @@
 import { 
-  Edit3, 
+  Pencil, 
   Star, 
   Trash2, 
   Copy, 
   Calendar, 
   Sun, 
   Eye, 
-  CheckCircle,
+  CircleCheck,
   Circle,
   Plus,
   Settings,
@@ -16,11 +16,12 @@ import {
   Pin,
   Globe,
   Tag,
-  CheckSquare,
+  SquareCheck,
   ArrowUp,
   ArrowDown
 } from 'lucide-react';
 import type { Task, TaskList } from '../../types/index.ts';
+import { myDayLabel } from '../../utils/myDay.ts';
 import type { ContextMenuData } from '../ui/ContextMenu.tsx';
 
 // Task Context Menu
@@ -53,7 +54,7 @@ export function createTaskContextMenu(
           {
             id: 'edit',
             label: 'Edit task',
-            icon: <Edit3 size={16} />,
+            icon: <Pencil size={16} />,
             onClick: actions.onEdit,
           },
           {
@@ -66,7 +67,7 @@ export function createTaskContextMenu(
             ? [{
                 id: 'select',
                 label: actions.selected ? 'Unselect' : 'Select',
-                icon: <CheckSquare size={16} />,
+                icon: <SquareCheck size={16} />,
                 onClick: actions.onSelect,
               }]
             : []),
@@ -77,7 +78,7 @@ export function createTaskContextMenu(
           {
             id: 'complete',
             label: task.completed ? 'Mark as incomplete' : 'Mark as complete',
-            icon: task.completed ? <Circle size={16} /> : <CheckCircle size={16} />,
+            icon: task.completed ? <Circle size={16} /> : <CircleCheck size={16} />,
             onClick: actions.onToggleComplete,
           },
           {
@@ -88,9 +89,9 @@ export function createTaskContextMenu(
           },
           {
             id: 'my-day',
-            label: task.myDay ? 'Remove from My Day' : 'Add to My Day',
+            label: myDayLabel(task),
             icon: <Sun size={16} />,
-            onClick: actions.onToggleMyDay,
+            onClick: actions.onToggleMyDay, // for a task due today this changes nothing and says why
           },
           {
             id: 'pin',
@@ -178,7 +179,7 @@ export function createListContextMenu(
           {
             id: 'edit',
             label: isSystemList ? 'View details' : 'Edit list',
-            icon: isSystemList ? <Eye size={16} /> : <Edit3 size={16} />,
+            icon: isSystemList ? <Eye size={16} /> : <Pencil size={16} />,
             onClick: actions.onEdit,
           },
           ...(isSystemList ? [] : [

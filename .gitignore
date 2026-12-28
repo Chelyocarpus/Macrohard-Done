@@ -22,7 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-/.github
+/.github/*
+!/.github/workflows/
 /.serena
 /.claude
 /.github/instructions
@@ -30,3 +31,16 @@ dist-ssr
 /tests
 /test-results
 /playwright-report
+
+# Browser tests: builds, traces and the local Supabase's own files
+/e2e/.dist
+/e2e/.results
+/e2e/.report
+/e2e/.sync.log
+/e2e/stack/supabase/.temp
+/e2e/stack/supabase/.branches
+
+# Bug report Worker: local secrets and tooling files
+/worker/.dev.vars
+/worker/.wrangler
+!/.github/dependabot.yml

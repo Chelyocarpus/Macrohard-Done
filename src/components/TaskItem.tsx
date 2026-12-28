@@ -1,6 +1,6 @@
 import { useState, memo, Fragment, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Star, Sun, Pin, MoreHorizontal, Check, Trash2 } from 'lucide-react';
+import { Star, Sun, Pin, Ellipsis, Check, Trash2 } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { Task } from '../types/index.ts';
@@ -8,18 +8,22 @@ import { useTaskStore } from '../stores/taskStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { toggleTaskWithHold } from '../utils/completeTask.ts';
-import { focusTaskRowSoon } from '../utils/taskDom.ts';
+import { findTaskRow, focusTaskRowSoon } from '../utils/taskDom.ts';
 import { checkRangeTo } from '../utils/bulkTasks.ts';
 import { groupIconOverride } from '../utils/emojiUtils.ts';
 import { highlightSegments, sameTerms } from '../utils/search.ts';
+import { MATCH_HIGHLIGHT_CLASS } from '../utils/matchHighlight.ts';
 import { useSwipeRow } from '../hooks/useSwipeRow.ts';
 import { Button } from './ui/Button.tsx';
 import { Tooltip } from './ui/Tooltip.tsx';
 import { cn } from '../utils/cn.ts';
 import { formatDate } from '../utils/dateUtils.ts';
+import { dueTimeLabel } from '../utils/taskMeta.ts';
+import { DUE_TODAY_NOTE, isDueToday, isInMyDay, myDayLabel } from '../utils/myDay.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
+import { useToday } from '../stores/todayStore.ts';
 import { TaskDetailSidebar } from './TaskDetailSidebar.tsx';
-import { TaskMeta, TaskMinimalMeta, TaskFooter, TaskDescription } from './TaskMeta.tsx';
+import { TaskDescription, TaskDue, TaskListLink, TaskMeta } from './TaskMeta.tsx';
 import { useContextMenuHandler, useContextMenuButtonHandler } from './ui/useContextMenu.ts';
 import { createTaskContextMenu } from './ui/contextMenus.tsx';
 
@@ -41,6 +45,7 @@ interface TaskItemProps {
 
 function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIsDragging = false, isOverlay = false, activeTaskId = null, tabbable = false, highlight, extra, showListName = false }: TaskItemProps) {
   useDateTimePrefs(); // dates here follow the chosen style, so draw again when it changes
+  useToday(); // draws from today's date, so draw again on a new day
   // Select only what this item needs (actions are stable; lists/groups change rarely) so
   // unrelated store updates, such as editing another task, don't re-render every item.
   const {
@@ -69,9 +74,11 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
     completed, 
     important, 
     myDay, 
-    dueDate, 
-    reminder, 
-    notes, 
+    dueDate,
+    dueTime,
+    reminder,
+    remindBefore,
+    notes,
     repeat, 
     repeatDays, 
     steps, 
@@ -157,7 +164,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
     addTask(title, listId, {
       important,
       dueDate,
+      dueTime,
       reminder,
+      remindBefore,
       notes,
       myDay,
       repeat,
@@ -186,11 +195,14 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   // Clicking or tapping the row opens the task details (the steps have their own toggle button).
   // Ctrl/Cmd+click ticks the task and Shift+click ticks everything from the selected row to this one (see
   // utils/bulkTasks.ts). Once any task is ticked a plain click ticks too, so a touch screen can pick several.
-  // Pitfalls guarded against: clicks on links, buttons and inputs inside the row keep their own
-  // behaviour, and finishing a text selection by dragging across the title must not open the panel.
+  // Pitfalls guarded against: clicks on links, buttons and inputs inside the row keep their own behaviour. Whether
+  // text is selected somewhere must not matter: a quick second click or a hand that moves a little used to select the
+  // title, and the click was then ignored. The row's text can't be selected (`select-none`); the details have it to copy.
+  // A click on text that can't be selected leaves an older selection standing, so the row clears it itself.
   const handleTaskClick = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('a, button, input, textarea, label, select')) return;
     if (swipe.consumeClick()) return; // the tap a browser sends when a swipe ends
+    window.getSelection()?.removeAllRanges();
     if (!isOverlay) {
       if (e.shiftKey) {
         checkRangeTo(taskId);
@@ -205,8 +217,30 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
         return;
       }
     }
-    if (window.getSelection()?.toString()) return;
+    // Clicking the row whose details are already open closes them again and lets go of the task (no selection,
+    // no focus). The panel saves what was typed when it closes, so nothing is lost.
+    if (!isOverlay && useUiStore.getState().openTask?.id === taskId) {
+      releaseTask();
+      return;
+    }
     handleEdit();
+  };
+
+  // Closes the details and lets go of the task: no selection, no focus on its row
+  // Pitfall guarded against: the modal details (narrow screens) give focus back to the row when they unmount, and the
+  // row selects itself when focused. That happens after this function returns, so the row is released once more in
+  // the next frame, unless the details were opened again (or another row took over) in the meantime.
+  const releaseTask = () => {
+    const ui = useUiStore.getState();
+    ui.closeTaskDetails(taskId);
+    // The keyboard selection may have moved to another row while these details stayed open: leave that one alone
+    if (ui.selectedTaskId === taskId) ui.selectTask(null);
+    window.requestAnimationFrame(() => {
+      if (useUiStore.getState().openTask?.id === taskId) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && findTaskRow(taskId)?.contains(active)) active.blur();
+      if (useUiStore.getState().selectedTaskId === taskId) useUiStore.getState().selectTask(null);
+    });
   };
 
   // A click with Shift or Ctrl/Cmd must not also start a text selection or move focus (the click handler does both jobs)
@@ -248,11 +282,28 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
 
   // The list name only helps where tasks from several lists are mixed (My Day, Planned, ...), not inside a list
   const showListTag = !!taskList && (showListName || (currentView !== 'list' && !taskList.isSystem));
+  // A completed task is one quiet line in every density: title and list. While it is held in place after being ticked it
+  // keeps its full look, so the rows below it do not jump before it moves away.
+  const quiet = completed && !held;
   const minimal = rowDensity === 'minimal';
+  const oneLine = quiet || minimal;
+  // An open minimal row names its list only where it is asked for (Search): two tasks with the same name look alike there
+  const listLink = taskList && (quiet ? showListTag : minimal && showListName)
+    ? <TaskListLink list={taskList} emoji={displayEmoji} className={cn('flex-shrink-0', quiet ? 'max-w-[40%]' : 'max-w-[30%]')} />
+    : null;
+
+  // The next open step in a comfortable row, ticked from the row itself
+  // Pitfall guarded against: the circle goes away with the last step, and the keyboard focus with it, so the row takes it.
+  const handleTickStep = (stepId: string, viaKeyboard: boolean) => {
+    const last = !steps.some((step) => !step.completed && step.id !== stepId);
+    handleToggleStep(stepId);
+    if (last && viaKeyboard) focusTaskRowSoon(taskId);
+  };
 
   // "due tomorrow" but "due Nov 21, 2026": only the relative words are lower-cased
   const dueText = dueDate ? formatDate(dueDate) : '';
-  const dueLabel = dueDate ? `, due ${['Today', 'Tomorrow', 'Yesterday'].includes(dueText) ? dueText.toLowerCase() : dueText}` : '';
+  const dueClock = dueDate ? dueTimeLabel(dueTime) : '';
+  const dueLabel = dueDate ? `, due ${['Today', 'Tomorrow', 'Yesterday'].includes(dueText) ? dueText.toLowerCase() : dueText}${dueClock ? ` ${dueClock}` : ''}` : '';
   // The name stays the same; whether it is done is said by aria-pressed (a changing name plus aria-pressed says it twice)
   const checkLabel = `Complete task: ${title}${dueLabel}`;
 
@@ -261,7 +312,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   const handlePinClick = () => (pinnedGlobally ? handleToggleGlobalPin() : handleTogglePin());
   const pinLabel = pinnedGlobally ? 'Unpin from all views' : pinned ? 'Unpin from the top of the list' : 'Pin to the top of the list';
 
-  // The buttons are always shown, so a card looks the same whether or not it is selected or hovered, and nothing
+  // Which buttons a row has depends on its density: minimal rows leave out the pin (it is in the "more" menu), and
+  // completed ones keep only "more" (see there).
+  // The ones a row has are always shown, so a card looks the same whether or not it is selected or hovered, and nothing
   // appears or disappears as you move through the list with the arrow keys. A button that is set (in My Day,
   // important, pinned) is drawn in its colour; one that is off is drawn quiet.
   // Touch screens have no hover, and narrow screens (under 640px) work like them even with a mouse: a sun or pin that
@@ -269,7 +322,11 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
   // set (the "more" menu and swipes reach them); the star and "more" are always shown.
   // In the My Day page every task is in My Day, so a blue sun on each row says nothing and looks like a status, not a
   // button. There it is drawn like the other buttons that are off, still filled to say "in My Day".
-  const sunIsStatus = myDay && currentView !== 'my-day';
+  // A task due today is in My Day by itself: its sun is on too, but it says why and cannot switch it off.
+  const dueToday = isDueToday(task);
+  const inMyDay = isInMyDay(task);
+  const sunLabel = myDayLabel(task);
+  const sunIsStatus = inMyDay && currentView !== 'my-day';
   const NO_TOUCH_WHEN_OFF = 'max-sm:hidden [@media(hover:none)]:hidden';
 
   // Touch screens get larger targets (44px) and no hover-only controls
@@ -297,7 +354,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
           // (red), today (accent) and important (star).
           // The card keeps an opaque background; hover and selected tints are laid over it as a gradient, so the page's
           // faint list colour never shows through and the copy shown while dragging needs no extra background.
-          'task-item group relative cursor-pointer transition-[background-color,border-color,box-shadow] px-4 py-2 rounded-xl border border-line bg-canvas shadow-sm [@media(pointer:coarse)]:touch-pan-y',
+          'task-item group relative cursor-pointer select-none transition-[background-color,border-color,box-shadow] px-4 py-2 rounded-xl border border-line bg-canvas shadow-sm [@media(pointer:coarse)]:touch-pan-y',
           'hover:bg-[image:linear-gradient(var(--row-hover),var(--row-hover))] hover:shadow-md',
           // Selected: a border in the list's colour plus a stronger tint than hover, so the two never look alike.
           // Only for a mouse or keyboard: they use the selection (arrow keys, shortcuts). On a touch screen a tap
@@ -330,7 +387,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
             )}
           >
             {swipe.offset > 0
-              ? <span className="flex items-center gap-2"><Sun size={18} />{myDay ? 'Remove from My Day' : 'Add to My Day'}</span>
+              ? <span className="flex items-center gap-2"><Sun size={18} />{dueToday ? DUE_TODAY_NOTE[0] : sunLabel}</span>
               : <span className="flex items-center gap-2">Delete<Trash2 size={18} /></span>}
           </div>
         )}
@@ -373,13 +430,18 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
           </button>
           </Tooltip>
 
-          {/* Title */}
+          {/* Title, and beside it what a one-line row shows: the due date or reminder (minimal; in Search also the list) or
+              the list (completed). In a minimal row that is too narrow for that, such as on a phone, they go under the title
+              (.task-line in index.css). */}
+          {/* The space on top puts the first line at the middle of the circle */}
+          <div className={cn('pt-[0.2rem]', oneLine ? 'task-line' : 'min-w-0 flex-1')}>
+          <div className={cn(oneLine && 'task-line-parts', quiet ? 'task-line-done' : minimal && (listLink || !dueDate) && 'task-line-long')}>
           <div className="task-content min-w-0 flex-1">
             <div
               className={cn(
-                // Minimal cards keep the title to one line (cut with an ellipsis; the full title is in the tooltip and the details panel)
-                'text-[0.9375rem] leading-[1.4] font-normal',
-                minimal ? 'line-clamp-1' : 'line-clamp-2',
+                // One-line rows cut the title with an ellipsis; all of it is in the tooltip and the details panel
+                'text-sm leading-[1.4] font-normal',
+                oneLine ? 'line-clamp-1' : 'line-clamp-2',
                 completed ? 'line-through text-muted' : 'text-ink'
               )}
               style={{
@@ -392,36 +454,47 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               {highlight && highlight.length > 0
                 ? highlightSegments(title, highlight).map((segment, index) => (
                     segment.match
-                      ? <mark key={index} className="rounded bg-accent/20 text-inherit">{segment.text}</mark>
+                      ? <mark key={index} className={MATCH_HIGHLIGHT_CLASS}>{segment.text}</mark>
                       : <Fragment key={index}>{segment.text}</Fragment>
                   ))
                 : title}
             </div>
           </div>
+          {!quiet && minimal && <TaskDue task={task} />}
+          {listLink}
+          </div>
+          </div>
 
-          {/* Actions on the right: sun (My Day), pin, star, and "more". Always shown; set ones are in colour. */}
+          {/* Actions on the right: sun (My Day), pin, star, and "more"; see above for which rows have which. Set ones are in colour. */}
           {/* The negative top and bottom margins cancel the buttons' extra height, so the note and details start right
               under the title instead of under the taller buttons. */}
           <div className="flex items-center gap-0.5 self-start -my-1.5 -mr-1 [@media(pointer:coarse)]:-my-[11px] [@media(pointer:coarse)]:gap-1">
-            <Tooltip label={myDay ? 'Remove from My Day' : 'Add to My Day'}>
+            {!quiet && (
+            <Tooltip label={sunLabel}>
             <Button
               variant="ghost"
               size="sm"
-              aria-label={myDay ? 'Remove from My Day' : 'Add to My Day'}
-              aria-pressed={myDay}
+              aria-label={sunLabel}
+              aria-pressed={dueToday ? undefined : myDay}
+              aria-disabled={dueToday || undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 handleToggleMyDay();
               }}
               className={cn(
                 ACTION_BUTTON,
-                sunIsStatus ? 'text-accent' : cn('text-muted hover:text-ink', NO_TOUCH_WHEN_OFF)
+                sunIsStatus ? 'text-accent' : 'text-muted hover:text-ink',
+                // Only a sun the person set themselves is worth the room on a narrow card
+                !(myDay && sunIsStatus) && NO_TOUCH_WHEN_OFF,
+                dueToday && 'cursor-default'
               )}
             >
-              <Sun size={16} className={myDay ? 'fill-current' : ''} />
+              <Sun size={16} className={inMyDay ? 'fill-current' : ''} />
             </Button>
             </Tooltip>
+            )}
 
+            {!oneLine && (
             <Tooltip label={pinLabel}>
             <Button
               variant="ghost"
@@ -441,7 +514,9 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               <Pin size={16} className={pinned || pinnedGlobally ? 'fill-current' : ''} />
             </Button>
             </Tooltip>
+            )}
 
+            {!quiet && (
             <Tooltip label={important ? 'Remove importance' : 'Mark as important'}>
             <Button
               variant="ghost"
@@ -452,14 +527,16 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 e.stopPropagation();
                 handleToggleImportant();
               }}
-              className={cn(ACTION_BUTTON, important ? 'text-important' : 'text-muted hover:text-important')}
+              className={cn(ACTION_BUTTON, important ? 'text-star-edge' : 'text-muted hover:text-star-edge')}
             >
-              <Star size={16} className={important ? 'fill-current' : ''} />
+              <Star size={16} className={important ? 'fill-star' : ''} />
             </Button>
             </Tooltip>
+            )}
 
             {/* More - same menu as right-click, so touch screens can reach every task action.
-                Always shown, like the buttons beside it. */}
+                On a completed task the sun, pin and star are gone, and without a touch screen this one is out of sight too, as a
+                right-click opens the same menu. It stays there for screen readers, and shows when Tab reaches it. */}
             <Tooltip label="More actions">
             <Button
               variant="ghost"
@@ -469,10 +546,11 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               onClick={handleMenuButtonClick}
               className={cn(
                 ACTION_BUTTON,
-                'text-muted hover:text-ink'
+                'text-muted hover:text-ink',
+                quiet && '[@media_not_all_and_(any-pointer:coarse)]:[&:not(:focus-visible)]:sr-only'
               )}
             >
-              <MoreHorizontal size={16} />
+              <Ellipsis size={16} />
             </Button>
             </Tooltip>
           </div>
@@ -482,32 +560,26 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
               matters on a phone): the note as a description, the date pills, the steps, and the tags and list. The left
               margin lines it up with the title: the 24px check plus the 12px gap (both in rem, so it follows the text size). */}
           <div className="ml-9 min-w-0">
-            {/* The note, as a description right under the title (minimal rows fold everything into one line below) */}
-            {!minimal && <TaskDescription task={task} density={rowDensity} />}
+            {!oneLine && rowDensity === 'comfortable' && <TaskDescription task={task} />}
 
             {extra}
 
-            {minimal ? (
-              <TaskMinimalMeta
+            {!quiet && rowDensity !== 'minimal' && (
+              <TaskMeta
                 task={task}
+                density={rowDensity}
                 list={taskList}
                 listEmoji={displayEmoji}
                 showList={showListTag}
                 categories={categories}
                 stepsOpen={showSteps}
                 onToggleSteps={() => setShowSteps((open) => !open)}
-              />
-            ) : (
-              <TaskMeta
-                task={task}
-                density={rowDensity}
-                stepsOpen={showSteps}
-                onToggleSteps={() => setShowSteps((open) => !open)}
+                onTickStep={handleTickStep}
               />
             )}
 
             {/* Steps - expandable if they exist */}
-            {steps.length > 0 && showSteps && (
+            {!oneLine && steps.length > 0 && showSteps && (
               <div className="mt-2 w-full min-w-0 overflow-hidden space-y-1">
                 {steps.map((step) => (
                   // The whole line is the label, so tapping the words ticks the step too (a 14px box was hard to hit)
@@ -524,7 +596,7 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                         e.stopPropagation();
                         handleToggleStep(step.id);
                       }}
-                      className="rounded accent-accent focus:ring-accent h-5 w-5 flex-shrink-0"
+                      className="rounded accent-done focus:ring-accent h-5 w-5 flex-shrink-0"
                     />
                     <span className={cn(
                       'text-sm flex-1 leading-snug',
@@ -538,8 +610,6 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
                 ))}
               </div>
             )}
-
-            {!minimal && <TaskFooter task={task} list={taskList} listEmoji={displayEmoji} showList={showListTag} categories={categories} density={rowDensity} />}
           </div>
         </div>
       </div>
@@ -565,6 +635,8 @@ function TaskItemComponent({ task, isDragEnabled = false, isDragging: providedIs
             // Back to the row that was being edited, so keyboard users keep their place
             focusTaskRowSoon(taskId);
           }}
+          // Clicking outside the panel (the dimmed list) closes it and lets go of the task, like clicking the row again
+          onBackdropClick={releaseTask}
           mode="edit"
           panelRequest={detailRequest}
         />

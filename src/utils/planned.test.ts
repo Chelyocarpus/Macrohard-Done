@@ -51,3 +51,37 @@ describe('sortByPlannedDate', () => {
     expect(input.map((t) => t.id)).toEqual(['none', 'a', 'b']);
   });
 });
+
+describe('sortByPlannedDate with a due time', () => {
+  it('puts tasks due on the same day in order of their time, one with no time first', () => {
+    const late = { id: 'late', dueDate: d(2026, 3, 10, 12), dueTime: 17 * 60 };
+    const early = { id: 'early', dueDate: d(2026, 3, 10, 12), dueTime: 8 * 60 };
+    const none = { id: 'none', dueDate: d(2026, 3, 10, 12) };
+    const nextDay = { id: 'next', dueDate: d(2026, 3, 11), dueTime: 0 };
+    expect(sortByPlannedDate([nextDay, late, none, early]).map((t) => t.id)).toEqual(['none', 'early', 'late', 'next']);
+  });
+
+  it('ignores a damaged time and a time on a task with no due date', () => {
+    const a = { id: 'a', dueDate: d(2026, 3, 10), dueTime: 5000 };
+    const b = { id: 'b', dueDate: d(2026, 3, 10) };
+    const c = { id: 'c', reminder: d(2026, 3, 9, 9), dueTime: 600 };
+    expect(sortByPlannedDate([a, b, c]).map((t) => t.id)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('sortByPlannedDate counts a due date as a day', () => {
+  it('orders by due time whether the day was stored at noon (date picker) or at midnight (other changes)', () => {
+    const storedAtMidnight = { id: 'mid', dueDate: d(2026, 3, 10, 0), dueTime: 15 * 60 };
+    const storedAtNoon = { id: 'noon', dueDate: d(2026, 3, 10, 12), dueTime: 8 * 60 };
+    expect(sortByPlannedDate([storedAtMidnight, storedAtNoon]).map((t) => t.id)).toEqual(['noon', 'mid']);
+  });
+});
+
+describe('sortByPlannedDate across a clock change', () => {
+  it('keeps a late task on a 23-hour day before an early task on the next day (Europe/Berlin spring forward)', () => {
+    // 2026-03-29 is a 23-hour day in Europe/Berlin, so midnight-plus-minutes overshoots the next midnight
+    const lateSameDay = { id: 'late', dueDate: d(2026, 3, 29, 12), dueTime: 23 * 60 + 30 };
+    const earlyNextDay = { id: 'early', dueDate: d(2026, 3, 30, 12), dueTime: 10 };
+    expect(sortByPlannedDate([earlyNextDay, lateSameDay]).map((t) => t.id)).toEqual(['late', 'early']);
+  });
+});

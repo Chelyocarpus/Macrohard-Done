@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { X, CheckCircle, AlertCircle, AlertTriangle, Info } from 'lucide-react';
+import { X, CircleCheck, CircleAlert, TriangleAlert, Info, AlarmClock } from 'lucide-react';
 import { cn } from '../../utils/cn.ts';
 import type { Toast } from '../../types/index.ts';
 import { useDisplayPrefsStore } from '../../stores/displayPrefsStore.ts';
@@ -13,7 +13,7 @@ interface ToastProps {
 
 const toastVariants = {
   success: {
-    icon: CheckCircle,
+    icon: CircleCheck,
     bgColor: 'bg-canvas',
     borderColor: 'border-done/30',
     iconColor: 'text-done',
@@ -21,7 +21,7 @@ const toastVariants = {
     descriptionColor: 'text-muted',
   },
   error: {
-    icon: AlertCircle,
+    icon: CircleAlert,
     bgColor: 'bg-canvas',
     borderColor: 'border-overdue/30',
     iconColor: 'text-overdue',
@@ -29,7 +29,7 @@ const toastVariants = {
     descriptionColor: 'text-overdue',
   },
   warning: {
-    icon: AlertTriangle,
+    icon: TriangleAlert,
     bgColor: 'bg-canvas',
     borderColor: 'border-important/30',
     iconColor: 'text-important',
@@ -48,7 +48,7 @@ const toastVariants = {
 
 export function Toast({ toast, onClose }: ToastProps) {
   const variant = toastVariants[toast.variant];
-  const Icon = variant.icon;
+  const Icon = toast.icon === 'alarm' ? AlarmClock : variant.icon;
   const [progress, setProgress] = useState(100);
   const isPausedRef = useRef(false);
   // "How long messages stay" in Settings: normal, 30 seconds, or until the person closes them
@@ -60,7 +60,8 @@ export function Toast({ toast, onClose }: ToastProps) {
   // (`inert`: not clickable, not focusable, not read out), dimmed, and its countdown waits, so the Undo is still there
   // when the dialog closes. Plain messages stay as they are, so a dialog can still tell you "Saved".
   const modalOpen = useModalOpen();
-  const frozen = modalOpen && !!toast.action;
+  const hasButtonRow = !!toast.buttonGroups?.some((group) => group.buttons.length > 0);
+  const frozen = modalOpen && !!(toast.action || toast.secondaryAction || hasButtonRow);
   const frozenRef = useRef(false);
   useEffect(() => {
     frozenRef.current = frozen;
@@ -158,20 +159,80 @@ export function Toast({ toast, onClose }: ToastProps) {
           {toast.title}
         </h4>
         {toast.description && (
-          <p className={cn('text-sm leading-snug', variant.descriptionColor)}>
+          // Under a row of buttons the words are plain information: in the accent colour they would read as one more link
+          <p className={cn('text-sm leading-snug', hasButtonRow ? 'text-muted' : variant.descriptionColor)}>
             {toast.description}
           </p>
         )}
       </div>
 
-      {toast.action && (
-        <button
-          type="button"
-          onClick={toast.action.onClick}
-          className="ml-auto flex-shrink-0 self-center rounded-md px-4 py-2 min-h-11 text-base font-semibold text-accent hover:bg-accent/10 focus:outline-none focus:ring-2 focus:ring-accent transition-colors"
-        >
-          {toast.action.label}
-        </button>
+      {(toast.action || toast.secondaryAction) && (
+        // Together on the right; with large text they wrap under the words
+        <div className="ml-auto flex flex-shrink-0 flex-wrap items-center justify-end gap-1 self-center">
+          {toast.secondaryAction && (
+            <button
+              type="button"
+              onClick={toast.secondaryAction.onClick}
+              className="rounded-md px-3 py-2 min-h-11 text-base font-medium text-accent underline hover:bg-accent/10 focus:outline-none focus:ring-2 focus:ring-accent transition-colors"
+            >
+              {toast.secondaryAction.label}
+            </button>
+          )}
+          {toast.action && (
+            <button
+              type="button"
+              onClick={toast.action.onClick}
+              className="flex-shrink-0 rounded-md px-4 py-2 min-h-11 text-base font-semibold text-accent hover:bg-accent/10 focus:outline-none focus:ring-2 focus:ring-accent transition-colors"
+            >
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
+
+      {hasButtonRow && (
+        // Under the words, lined up with the title, one row per group: a reminder's snooze lengths as one segmented
+        // control (one choice of three), then its own actions with the main one filled. Buttons are 32px to see; .hit-area
+        // makes them 44px to touch, and the 12px gap between rows keeps those touch areas from overlapping. On a phone the
+        // row starts under the icon instead, so the three snooze lengths still fit on one line.
+        <div className="flex basis-full flex-col items-start gap-3 sm:pl-8">
+          {toast.buttonGroups!.filter((group) => group.buttons.length > 0).map((group) => (
+            group.style === 'choice' ? (
+              <div key={group.label} role="group" aria-label={group.label} className="inline-flex max-w-full flex-wrap rounded-md border border-line">
+                {group.buttons.map((button) => (
+                  <button
+                    key={button.label}
+                    type="button"
+                    onClick={button.onClick}
+                    aria-label={button.ariaLabel}
+                    className="hit-area whitespace-nowrap border-line px-2.5 py-1.5 text-sm font-medium text-ink transition-colors first:rounded-l-md last:rounded-r-md [&:not(:first-child)]:border-l hover:bg-hover focus:outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    {button.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div key={group.label} role="group" aria-label={group.label} className="flex flex-wrap items-center gap-2">
+                {group.buttons.map((button) => (
+                  <button
+                    key={button.label}
+                    type="button"
+                    onClick={button.onClick}
+                    aria-label={button.ariaLabel}
+                    className={cn(
+                      'hit-area rounded-md px-3 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2',
+                      button.primary
+                        ? 'bg-accent font-semibold text-on-accent hover:bg-accent-hover'
+                        : 'font-medium text-accent hover:bg-accent/10'
+                    )}
+                  >
+                    {button.label}
+                  </button>
+                ))}
+              </div>
+            )
+          ))}
+        </div>
       )}
       
       {/* Close button */}

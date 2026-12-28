@@ -16,12 +16,28 @@ export default {
       xl: '0.75rem',      // 12 px: surfaces (cards, task rows, panels, dialogs, menus, messages)
       full: '9999px',     // pills, avatars and round buttons
     },
+    // Type scale. Six sizes, each with one job; there is no 10, 11, 13, 15 or 18 px step, and a class that is not listed
+    // here (text-lg, text-[0.9375rem]) sets no size at all. A test keeps the code to this scale.
+    // Sizes are in rem, so the Large and Extra large text settings scale all of them. The pixel values are for Standard.
+    fontSize: {
+      xs: ['0.75rem', { lineHeight: '1rem' }],       // 12 px: the smallest text; meta lines, badges, key caps, small labels
+      sm: ['0.875rem', { lineHeight: '1.25rem' }],   // 14 px: body text: task titles, buttons, fields, list names
+      base: ['1rem', { lineHeight: '1.5rem' }],      // 16 px: sub-headings, large buttons, editor text
+      xl: ['1.25rem', { lineHeight: '1.75rem' }],    // 20 px: panel and dialog titles, emoji icons
+      '2xl': ['1.5rem', { lineHeight: '2rem' }],     // 24 px: page title on a phone, top editor heading
+      '3xl': ['1.75rem', { lineHeight: '2.25rem' }], // 28 px: page title from 700 px up
+    },
     extend: {
       screens: {
         'xs': '475px',
         // The UI spec's layout breakpoints: phone under 700px, three panes from 1100px
         'md': '700px',
         'lg': '1100px',
+      },
+      maxWidth: {
+        // The column that holds a page's title, its tasks and the add bar, so on a wide screen a row's buttons stay near its title
+        page: '60rem',        // 960px, with the space at its sides
+        'page-inner': '58rem', // 928px: the task cards themselves (without the 16px at each side), for the bar over them
       },
       spacing: {
         '68': '17rem', // 272px (w-64 + padding)
@@ -40,12 +56,17 @@ export default {
         ink: 'rgb(var(--c-ink) / <alpha-value>)',
         muted: 'rgb(var(--c-muted) / <alpha-value>)',
         line: 'rgb(var(--c-line) / <alpha-value>)',
+        field: 'rgb(var(--c-field) / <alpha-value>)', // the border of an input; `line` is for dividers and cards
         accent: {
           DEFAULT: 'rgb(var(--c-accent) / <alpha-value>)',
           hover: 'rgb(var(--c-accent-hover) / <alpha-value>)',
         },
         'on-accent': 'rgb(var(--c-on-accent) / <alpha-value>)',
         important: 'rgb(var(--c-important) / <alpha-value>)',
+        star: {
+          DEFAULT: 'rgb(var(--c-star) / <alpha-value>)', // an important star: `fill-star` with `text-star-edge`
+          edge: 'rgb(var(--c-star-edge) / <alpha-value>)',
+        },
         overdue: 'rgb(var(--c-overdue) / <alpha-value>)',
         done: 'rgb(var(--c-done) / <alpha-value>)',
         // Row hover and selected backgrounds: soft neutrals normally, tints of the list or tag colour on its page

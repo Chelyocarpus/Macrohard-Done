@@ -35,11 +35,7 @@ export const PROFILES_KEY = 'todo-clone-profiles';
 export const PROFILES_CORRUPT_KEY = 'todo-clone-profiles-corrupt-backup';
 export const DEFAULT_PROFILE_ID = 'default';
 export const DEFAULT_PROFILE_NAME = 'Personal';
-/** How many profiles a person can make (the app asks for confirmation of nothing beyond this: it is a plain limit) */
-export const MAX_PROFILES = 8;
 export const MAX_PROFILE_NAME = 30;
-/** Never drop profiles that already exist when reading, however many there are (only creating is limited) */
-const MAX_READ_PROFILES = 50;
 
 export const PROFILE_COLORS: readonly { value: string; label: string }[] = [
   { value: '#3b82f6', label: 'Blue' },
@@ -96,6 +92,12 @@ export function profileInitial(name: string): string {
   return first ? first.toLocaleUpperCase() : '?';
 }
 
+/** The size in px of the letter in a profile badge: a step of the type scale (12, 14 or 16; see tailwind.config.js) that fits the badge. */
+export function initialSize(badge: number): number {
+  if (badge < 28) return 12;
+  return badge < 40 ? 14 : 16;
+}
+
 // ---- Reading and repairing the list ----------------------------------------------------------
 
 export function defaultProfilesState(now: string = new Date().toISOString()): ProfilesState {
@@ -116,7 +118,8 @@ const nameKey = (name: string) => cleanName(name).toLowerCase();
  *   one bad entry never costs the person the others.
  * - Nothing left, or not an object at all: the single default profile, so the app always has somewhere to put data.
  * - An active id that no longer exists falls back to the first profile.
- * - Existing profiles are never dropped for being "too many".
+ * - Existing profiles are never dropped for being "too many": the next save would lose them for good. (The browser's own
+ *   storage limit bounds how long this list can get.)
  */
 export function normalizeProfiles(raw: unknown, now: string = new Date().toISOString()): ProfilesState {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaultProfilesState(now);
@@ -125,7 +128,6 @@ export function normalizeProfiles(raw: unknown, now: string = new Date().toISOSt
   const profiles: Profile[] = [];
   if (Array.isArray(source.profiles)) {
     for (const item of source.profiles) {
-      if (profiles.length >= MAX_READ_PROFILES) break;
       if (!item || typeof item !== 'object') continue;
       const entry = item as Record<string, unknown>;
       if (!isProfileId(entry.id) || seen.has(entry.id)) continue;
@@ -180,12 +182,14 @@ export function nameProblem(name: string, profiles: readonly Profile[], exceptId
   return null;
 }
 
+/** `limit`: how many profiles there may be afterwards, or null for no limit. Profiles beyond it that already exist stay. */
 export function addProfileTo(
   state: ProfilesState,
   input: { id: string; name: string; color: string },
   now: string,
+  limit: number | null = null,
 ): ProfileResult<{ state: ProfilesState; profile: Profile }> {
-  if (state.profiles.length >= MAX_PROFILES) return { ok: false, error: `You can have up to ${MAX_PROFILES} profiles.` };
+  if (limit !== null && state.profiles.length >= limit) return { ok: false, error: `Adding more than ${limit} profiles needs a sync plan.` };
   if (!isProfileId(input.id) || state.profiles.some((p) => p.id === input.id)) return { ok: false, error: 'That profile could not be created. Try again.' };
   const problem = nameProblem(input.name, state.profiles);
   if (problem) return { ok: false, error: problem };
@@ -246,15 +250,15 @@ export interface LabelPlan {
  * Robustness / pitfalls guarded against:
  * - A profile that exists only on this device is left alone (it is uploaded with its first data sync); it is never
  *   treated as "deleted in the account".
- * - Creating profiles from the account stops at MAX_PROFILES, so a crowded account can't flood this device; the
- *   profiles that did not fit are counted in `skipped` so the caller can say the result is incomplete.
+ * - Every profile of the account is added, however many: only an account that may sync is listed at all.
+ * - Many profiles with the same name: a free number is always found, and the name stays within its length, so none is
+ *   refused later for its name.
  * - Damaged cloud entries (bad id, name or colour) are ignored, never copied in.
  * - Equal or unreadable times change nothing (this device keeps its own), so two devices can't swap names back and forth.
  */
-export function planLabelSync(local: readonly Profile[], cloud: readonly CloudProfile[]): LabelPlan & { skipped: number } {
-  const plan: LabelPlan & { skipped: number } = { create: [], applyLocally: [], pushToCloud: [], skipped: 0 };
+export function planLabelSync(local: readonly Profile[], cloud: readonly CloudProfile[]): LabelPlan {
+  const plan: LabelPlan = { create: [], applyLocally: [], pushToCloud: [] };
   const byId = new Map(local.map((p) => [p.id, p]));
-  let room = Math.max(0, MAX_PROFILES - local.length);
   const takenNames = new Set(local.map((p) => nameKey(p.name)));
   for (const remote of cloud) {
     if (!isProfileId(remote.id)) continue;
@@ -262,11 +266,13 @@ export function planLabelSync(local: readonly Profile[], cloud: readonly CloudPr
     if (!name || !HEX.test(remote.color)) continue;
     const own = byId.get(remote.id);
     if (!own) {
-      if (room <= 0) { plan.skipped += 1; continue; }
-      room -= 1;
       // A different profile with the same name already exists here: keep both, tell them apart
       let unique = name;
-      for (let n = 2; takenNames.has(nameKey(unique)) && n < 100; n++) unique = `${name.slice(0, MAX_PROFILE_NAME - 4)} (${n})`;
+      // (One more number than there are names in use, so one of them is free)
+      for (let n = 2; takenNames.has(nameKey(unique)) && n <= takenNames.size + 2; n++) {
+        const suffix = ` (${n})`;
+        unique = `${name.slice(0, MAX_PROFILE_NAME - suffix.length).trimEnd()}${suffix}`;
+      }
       takenNames.add(nameKey(unique));
       plan.create.push({ id: remote.id, name: unique, color: remote.color, updatedAt: remote.updatedAt });
       continue;

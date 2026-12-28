@@ -37,7 +37,7 @@ const INLINE_STYLES: MarkdownElementStyles = {
 // Regular spacing for full display
 const FULL_STYLES: MarkdownElementStyles = {
   ...SHARED_STYLES,
-  h1: 'font-bold text-ink text-lg mb-2 mt-3 first:mt-0',
+  h1: 'font-bold text-ink text-xl mb-2 mt-3 first:mt-0',
   h2: 'font-semibold text-ink text-base mb-2 mt-2 first:mt-0',
   h3: 'font-medium text-ink text-sm mb-1 mt-2 first:mt-0',
   p: 'text-muted mb-2 last:mb-0 leading-relaxed',

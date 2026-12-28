@@ -122,3 +122,37 @@ describe('noteExcerpt', () => {
     expect(text.endsWith('…')).toBe(true);
   });
 });
+
+describe('reminderLabel for a "remind before"', () => {
+  const due = { dueDate: new Date(2026, 10, 26, 12, 0), dueTime: 15 * 60 };
+
+  it('says how long before the due time', () => {
+    expect(reminderLabel({ ...due, remindBefore: 30 })).toBe('Remind 30 min before');
+    expect(reminderLabel({ ...due, remindBefore: 60 })).toBe('Remind 1 hour before');
+    expect(reminderLabel({ ...due, remindBefore: 1440 })).toBe('Remind 1 day before');
+    expect(reminderLabel({ ...due, remindBefore: 0 })).toBe('Remind at due time');
+  });
+
+  it('says a due time is missing when there is nothing to count from', () => {
+    expect(reminderLabel({ remindBefore: 30 })).toBe('Remind 30 min before (needs a due time)');
+    expect(reminderLabel({ dueDate: due.dueDate, remindBefore: 0 })).toBe('Remind at due time (needs a due time)');
+  });
+
+  it('is not used for a damaged value', () => {
+    expect(reminderLabel({ ...due, remindBefore: -1 })).toBe('');
+  });
+});
+
+describe('dueLabel with a due time', () => {
+  it('adds the time after the day', () => {
+    const date = new Date(2020, 0, 15);
+    expect(dueLabel(date, false, 16 * 60 + 30)).toBe('Due Jan 15, 2020, 4:30 PM');
+    expect(dueLabel(date, true, 9 * 60)).toBe('Overdue: Jan 15, 2020, 9:00 AM');
+  });
+
+  it('leaves the time out when there is none or it is damaged', () => {
+    const date = new Date(2020, 0, 15);
+    expect(dueLabel(date, false, undefined)).toBe('Due Jan 15, 2020');
+    expect(dueLabel(date, false, 1440)).toBe('Due Jan 15, 2020');
+  });
+});

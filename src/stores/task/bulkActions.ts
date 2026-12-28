@@ -2,6 +2,8 @@ import { startOfDay } from 'date-fns';
 import type { Task } from '../../types/index.ts';
 import { useToastStore } from '../toastStore.ts';
 import { buildNextOccurrence, deduplicateCategoryIds, toDayKey } from './helpers.ts';
+import { settleSnooze } from '../../utils/reminderTime.ts';
+import { isDueToday } from '../../utils/myDay.ts';
 import type { BulkChange, StoreContext, TaskStore } from './types.ts';
 
 /** More than this in one go is a mistake (or a script), and one message could not describe it */
@@ -15,14 +17,16 @@ export function applyBulkChange(task: Task, change: BulkChange, now: Date, order
   const set = (patch: Partial<Task>) => { next = { ...next, ...patch }; };
 
   if (change.important !== undefined && task.important !== change.important) set({ important: change.important });
-  if (change.myDay !== undefined && task.myDay !== change.myDay) {
+  // A task due today is in My Day whatever the flag says, so it is left alone and not counted
+  if (change.myDay !== undefined && task.myDay !== change.myDay && !isDueToday(task, now)) {
     set({ myDay: change.myDay, myDayDate: change.myDay ? toDayKey() : undefined });
   }
   if (change.pinned !== undefined && task.pinned !== change.pinned) set({ pinned: change.pinned });
   if (change.dueDate !== undefined) {
     const current = task.dueDate ? new Date(task.dueDate).getTime() : null;
     const wanted = change.dueDate ? startOfDay(change.dueDate).getTime() : null;
-    if (current !== wanted) set({ dueDate: change.dueDate ? startOfDay(change.dueDate) : undefined });
+    // Clearing the date clears the due time with it (a time needs a day); a new day keeps the time the task had
+    if (current !== wanted) set({ dueDate: change.dueDate ? startOfDay(change.dueDate) : undefined, ...(change.dueDate ? {} : { dueTime: undefined }) });
   }
   if (change.listId !== undefined && task.listId !== change.listId) {
     set({ listId: change.listId, ...(order !== undefined ? { order } : {}) });
@@ -32,7 +36,8 @@ export function applyBulkChange(task: Task, change: BulkChange, now: Date, order
     const tags = deduplicateCategoryIds([...task.categoryIds, ...(change.addTagIds ?? [])]).filter((id) => !removed.has(id));
     if (tags.length !== task.categoryIds.length || tags.some((id, index) => id !== task.categoryIds[index])) set({ categoryIds: tags });
   }
-  return next === task ? task : { ...next, updatedAt: now };
+  // A new due date can move a "remind before": its snooze goes with it (see settleSnooze)
+  return next === task ? task : settleSnooze(task, { ...next, updatedAt: now });
 }
 
 /** A short sentence for the Undo message, e.g. "Moved 3 tasks to Work" */
@@ -160,7 +165,7 @@ export const createBulkActions = ({ set, get, saveState }: StoreContext): Pick<T
         const next = completed ? buildNextOccurrence(before, now) : undefined;
         return {
           before,
-          after: { ...before, completed, repeatSpawnedId: next?.id, updatedAt: now },
+          after: settleSnooze(before, { ...before, completed, repeatSpawnedId: next?.id, updatedAt: now }),
           added: next,
         };
       });

@@ -1,11 +1,16 @@
 import type { StoreApi } from 'zustand';
 import type { Task, TaskList, ListGroup, AppState, ViewType, TaskFilter, Category, ThemePreference, RowDensity } from '../../types/index.ts';
 import type { BackupData, CommitResult } from '../../utils/backup.ts';
+import type { Data } from '../../utils/windowSync.ts';
 
 export interface NewTaskOptions {
   important?: boolean;
   dueDate?: Date;
+  /** Time of day the task is due, in minutes after midnight (needs a due date) */
+  dueTime?: number;
   reminder?: Date;
+  /** Remind this many minutes before the due time (replaces `reminder`) */
+  remindBefore?: number;
   notes?: string;
   myDay?: boolean;
   repeat?: string;
@@ -52,6 +57,8 @@ export interface TaskStore extends AppState {
   rolloverMyDay: () => void;
   deleteTask: (id: string) => void;
   toggleTask: (id: string) => void;
+  /** Makes these tasks' reminders alert again at `until`. Says how many were snoozed, already done, gone, or had their reminder changed. */
+  snoozeTasks: (ids: readonly string[], until: Date, expected?: Readonly<Record<string, unknown>>) => { snoozed: number; alreadyDone: number; missing: number; changed: number };
   toggleImportant: (id: string) => void;
   toggleMyDay: (id: string) => void;
   togglePin: (id: string) => void;
@@ -80,12 +87,16 @@ export interface TaskStore extends AppState {
   updateGroup: (id: string, updates: Partial<ListGroup>) => void;
   deleteGroup: (id: string, moveListsToGroupId?: string | null) => void;
   reorderGroups: (groupIds: string[]) => void;
+  /** Puts a group in the place of another one; the ones in between move by one */
+  moveGroup: (id: string, overId: string) => void;
   toggleGroupCollapsed: (id: string) => void;
   
   // Category actions
   addCategory: (name: string, color?: string, emoji?: string, description?: string) => Category;
   updateCategory: (id: string, updates: Partial<Category>) => void;
   deleteCategory: (id: string) => void;
+  /** Puts a tag in the place of another one; the ones in between move by one */
+  moveCategory: (id: string, overId: string) => void;
   assignTaskToCategory: (taskId: string, categoryId: string) => void;
   removeTaskFromCategory: (taskId: string, categoryId: string) => void;
   assignTaskToCategories: (taskId: string, categoryIds: string[]) => void;
@@ -153,8 +164,10 @@ export interface StoreContext {
   toPersistedState: (state: AppState) => AppState;
   /** True when the tasks, lists, groups, tags or time presets changed since the last successful write (moving to another list alone does not count; a failed save still counts) */
   hasUnsavedData: () => boolean;
-  /** Says that what the store holds now is what storage holds (after following another window, or an import) */
-  markDataSaved: () => void;
+  /** The data as storage last held it, as far as this window knows: what it and another window both started from */
+  savedData: () => Data;
+  /** Says what storage holds (after following another window, or an import): what the store holds now, or `data` */
+  markDataSaved: (data?: Data) => void;
   /** True once saving has stopped for good (the page is about to reload) */
   isPersistenceFrozen: () => boolean;
 }
