@@ -1,11 +1,12 @@
 import type { Category } from '../../types/index.ts';
 import { generateId } from '../../utils/storage.ts';
+import { moveTo } from '../../utils/listOrder.ts';
 import { useToastStore } from '../toastStore.ts';
 import { deduplicateCategoryIds, normalizeCategoryName } from './helpers.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
 /** Tag actions (called "categories" in the code): creating, editing, deleting and assigning tags. */
-export const createCategoryActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addCategory' | 'updateCategory' | 'deleteCategory' | 'assignTaskToCategory' | 'removeTaskFromCategory' | 'assignTaskToCategories' | 'getTaskCountForCategory' | 'getCategoriesForTask'> => ({
+export const createCategoryActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addCategory' | 'updateCategory' | 'deleteCategory' | 'moveCategory' | 'assignTaskToCategory' | 'removeTaskFromCategory' | 'assignTaskToCategories' | 'getTaskCountForCategory' | 'getCategoriesForTask'> => ({
   addCategory: (name: string, color?: string, emoji?: string, description?: string) => {
     const trimmedName = name.trim();
     
@@ -110,6 +111,24 @@ export const createCategoryActions = ({ set, get, saveState }: StoreContext): Pi
     } else {
       useToastStore.getState().showInfo('Tag deleted', `"${categoryName}" was removed`);
     }
+  },
+
+  /**
+   * Puts a tag in the place of another one. The tags' order is the order they are stored in.
+   *
+   * Robustness / pitfalls guarded against:
+   * - Stale order: the tags are read from the store at the moment of the drop, so a tag added or removed meanwhile
+   *   (another tab, sync) is neither lost nor brought back; a tag that is gone changes nothing.
+   * - Tags out of sight behind "Show more" keep their order among themselves.
+   * - Dropped on itself: nothing is written or uploaded.
+   */
+  moveCategory: (id: string, overId: string) => {
+    const { categories } = get();
+    const next = moveTo(categories.map((category) => category.id), id, overId);
+    if (!next) return;
+    const byId = new Map(categories.map((category) => [category.id, category]));
+    set({ categories: next.map((categoryId) => byId.get(categoryId)!) });
+    saveState();
   },
 
   assignTaskToCategory: (taskId: string, categoryId: string) => {

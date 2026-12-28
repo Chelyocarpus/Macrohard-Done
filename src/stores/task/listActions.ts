@@ -1,10 +1,11 @@
 import type { TaskList, ListGroup, Task } from '../../types/index.ts';
 import { generateId } from '../../utils/storage.ts';
 import { useToastStore } from '../toastStore.ts';
+import { moveTo } from '../../utils/listOrder.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
 /** List and list-group actions: creating, editing, ordering and moving lists and groups, and reading them back. */
-export const createListActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addList' | 'updateList' | 'deleteList' | 'duplicateList' | 'reorderLists' | 'moveListToGroup' | 'insertListAtPosition' | 'moveListToPosition' | 'addGroup' | 'updateGroup' | 'deleteGroup' | 'reorderGroups' | 'toggleGroupCollapsed' | 'getListsInGroup' | 'getGroupedLists' | 'getGroupForList'> => ({
+export const createListActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addList' | 'updateList' | 'deleteList' | 'duplicateList' | 'reorderLists' | 'moveListToGroup' | 'insertListAtPosition' | 'moveListToPosition' | 'addGroup' | 'updateGroup' | 'deleteGroup' | 'reorderGroups' | 'moveGroup' | 'toggleGroupCollapsed' | 'getListsInGroup' | 'getGroupedLists' | 'getGroupForList'> => ({
   addList: (name: string, color?: string, emoji?: string, groupId?: string | null) => {
     const newList: TaskList = {
       id: generateId(),
@@ -341,6 +342,21 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
       }),
     }));
     saveState();
+  },
+
+  /**
+   * Puts a group in the place of another one (dragging its heading, or "Move up" / "Move down" in its menu).
+   *
+   * Robustness / pitfalls guarded against:
+   * - Stale order: the order is read from the store at the moment of the drop, so a group added or removed meanwhile
+   *   (another tab, sync) is kept, and a group that is gone changes nothing.
+   * - Clashing order numbers (left by a removed group): every group is numbered again in one write.
+   * - Dropped on itself: nothing is written or uploaded.
+   */
+  moveGroup: (id: string, overId: string) => {
+    const ids = [...get().listGroups].sort((a, b) => a.order - b.order).map((group) => group.id);
+    const next = moveTo(ids, id, overId);
+    if (next) get().reorderGroups(next);
   },
 
   toggleGroupCollapsed: (id: string) => {

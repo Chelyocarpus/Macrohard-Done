@@ -4,7 +4,7 @@ import { loadInitialState } from './initialState.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
 /** Following the other windows of the app (a browser tab and the installed app, or two tabs) */
-export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, markDataSaved, isPersistenceFrozen, freezePersistence }: StoreContext): Pick<TaskStore, 'adoptStoredData' | 'stopSaving'> => ({
+export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, isPartUnsaved, markDataSaved, isPersistenceFrozen, freezePersistence }: StoreContext): Pick<TaskStore, 'adoptStoredData' | 'stopSaving'> => ({
   /**
    * The saved data was removed by another window ("remove all data"): stop saving for good, as the window that did the
    * removal does, so nothing from here can write the old data back before the page reloads.
@@ -24,7 +24,8 @@ export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, m
    *   follows every save made elsewhere, so what it writes next already includes it.
    * - A change to the data (tasks, lists, groups, tags, time presets) waiting to be saved here at that moment (saves are
    *   delayed a moment): the two copies are joined instead of one replacing the other (utils/windowSync.ts), and a save
-   *   of the join is requested, so neither window's edit is lost. A waiting save that only holds a move to another
+   *   of the join is requested, so neither window's edit is lost. That includes an order (of tags, lists or groups) set in
+   *   the other window while something else was edited here. A waiting save that only holds a move to another
    *   list, the sidebar or the theme is not a data change: the other window's data is simply taken, so it can't bring
    *   back what that window deleted or keep a list it renamed.
    * - The cloud sync is not asked to upload a copy of another window's save (that window does it).
@@ -45,7 +46,7 @@ export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, m
     const incoming = loadInitialState(saved).initialState;
     const current = get();
     const merging = hasUnsavedData();
-    const data = merging ? mergeAppData(current, incoming) : {
+    const data = merging ? mergeAppData(current, incoming, isPartUnsaved) : {
       tasks: incoming.tasks,
       lists: incoming.lists,
       listGroups: incoming.listGroups,

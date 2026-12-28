@@ -95,6 +95,46 @@ describe('following another window of the app', () => {
     expect(JSON.parse(data.get(STORAGE_KEY)!).tasks).toHaveLength(2); // and the join is saved now that storage works
   });
 
+  describe('an order changed in the other window', () => {
+    const tag = (id: string) => ({ id, name: id, color: '#ff0000', createdAt: stamp, updatedAt: stamp });
+    const group = (id: string, order: number) => ({ id, name: id, order, collapsed: false, createdAt: stamp });
+    const before = { categories: [tag('a'), tag('b'), tag('c')], listGroups: [group('x', 0), group('y', 1)] };
+    const after = { categories: [tag('c'), tag('a'), tag('b')], listGroups: [group('x', 1), group('y', 0)] };
+    async function opened() {
+      const window = await freshStore();
+      window.data.set(window.STORAGE_KEY, otherWindowSave(before));
+      window.useTaskStore.getState().adoptStoredData();
+      const { getState } = window.useTaskStore;
+      const orders = () => ({
+        tags: getState().categories.map((entry) => entry.id).join(''),
+        groups: [...getState().listGroups].sort((one, two) => one.order - two.order).map((entry) => entry.id).join(''),
+      });
+      return { ...window, orders };
+    }
+
+    it('is kept when something else is still waiting to be saved here', async () => {
+      const { useTaskStore, STORAGE_KEY, data, orders } = await opened();
+      useTaskStore.getState().addTask('Typed here a moment ago');
+      data.set(STORAGE_KEY, otherWindowSave(after));
+
+      expect(useTaskStore.getState().adoptStoredData()).toBe('merged');
+      expect(orders()).toEqual({ tags: 'cab', groups: 'yx' });
+      await vi.advanceTimersByTimeAsync(1000);
+      const saved = JSON.parse(data.get(STORAGE_KEY)!);
+      expect(saved.categories.map((entry: { id: string }) => entry.id)).toEqual(['c', 'a', 'b']);
+      expect(saved.tasks).toHaveLength(1);
+    });
+
+    it('gives way to an order changed here that is still waiting to be saved', async () => {
+      const { useTaskStore, STORAGE_KEY, data, orders } = await opened();
+      useTaskStore.getState().moveCategory('b', 'a');
+      data.set(STORAGE_KEY, otherWindowSave({ ...after, categories: [...after.categories, tag('new')] }));
+
+      expect(useTaskStore.getState().adoptStoredData()).toBe('merged');
+      expect(orders()).toEqual({ tags: 'bacnew', groups: 'yx' }); // the groups were not touched here
+    });
+  });
+
   it('keeps the newer version of a task that both windows changed', async () => {
     const { useTaskStore, STORAGE_KEY, data } = await freshStore();
     data.set(STORAGE_KEY, otherWindowSave({ tasks: [savedTask('t1', 'Old title', '2026-11-30T09:00:00.000Z')] }));

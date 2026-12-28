@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ui/ToastProvider.tsx';
 import { DragProvider } from './contexts/DragProvider.tsx';
 import { cn } from './utils/cn.ts';
 import { useLayoutMode } from './hooks/useMediaQuery.ts';
+import { useSidebarPrefsStore } from './stores/sidebarPrefsStore.ts';
 import { useUiStore } from './stores/uiStore.ts';
 import { contentInsets } from './utils/layout.ts';
 import { SIDEBAR_SEARCH_ID } from './components/SidebarSearch.tsx';
@@ -43,6 +44,7 @@ function App() {
   const lists = useTaskStore((state) => state.lists);
   const categories = useTaskStore((state) => state.categories);
   const layout = useLayoutMode();
+  const sidebarSide = useSidebarPrefsStore((state) => state.side);
   const isMobile = layout === 'narrow';
   const detailPaneOpen = useUiStore((state) => state.detailPaneCount > 0);
   // Phone only: the Lists screen is home. It shows until a list or view is chosen, and "Lists" in the header returns to it.
@@ -175,7 +177,7 @@ function App() {
     };
   }, []);
 
-  const insets = contentInsets(layout, sidebarCollapsed, detailPaneOpen);
+  const insets = contentInsets(layout, sidebarCollapsed, detailPaneOpen, sidebarSide);
 
   return (
     <DragProvider>
@@ -210,7 +212,7 @@ function App() {
               isMobile && phoneShowsLists && 'hidden'
             )}
             // --page-space: the width that is left for the page (.page-column in index.css centres the tasks in it)
-            style={{ marginLeft: insets.left, marginRight: insets.right, '--page-space': `calc(100vw - ${insets.left + insets.right}px)` } as CSSProperties}
+            style={{ marginLeft: insets.left, marginRight: insets.right, '--page-space': `calc(100vw - ${insets.left} - ${insets.right})` } as CSSProperties}
           >
             <TaskView onBack={goToLists} />
           </main>

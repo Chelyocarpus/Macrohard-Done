@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.15] - 2026-12-28
+
+### Added
+- You can now drag more things in the sidebar:
+  - **Groups**: drag a group's heading to move the whole group with its lists, or use **Move up** and **Move down** in its menu.
+  - **Tags**: drag them into the order you want. The first five show before "Show more". The arrows in **Manage tags** do the same.
+  - **Its width**: drag the sidebar's edge. Double-click the edge for the usual width.
+  - **Its side**: drag the dots next to "Done" to the other half of the window, or click them. Task details then open on the opposite side. **Settings > Appearance > Sidebar** has the same choice.
+
+  Width and side are remembered on each device, for all profiles.
+
+### Changed
+- **Manage tags** now lists your tags in the sidebar's order instead of by alphabet.
+
+### Fixed
+- With the app open in two windows, a new order of lists set in one window could be lost if you edited something else, such as a task, in the other at the same moment. It is now kept.
+
 ## [0.2.14] - 2026-12-27
 
 ### Added

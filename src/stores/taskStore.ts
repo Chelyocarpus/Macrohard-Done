@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { isNewDay, msUntilTomorrow, showToday } from './todayStore.ts';
 import { saveToStorage } from '../utils/storage.ts';
 import { createWriteScheduler } from '../utils/writeScheduler.ts';
+import type { DataPart } from '../utils/windowSync.ts';
 import type { AppState } from '../types/index.ts';
 import type { StoreContext, TaskStore } from './task/types.ts';
 import { loadInitialState, toPersistedState } from './task/initialState.ts';
@@ -32,7 +33,14 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
   // The data parts (not the view or look) as they were when last written or loaded. Updates always make new arrays, so a
   // part that is not the same one any more has changed. Used to tell a waiting save of real data from one that only holds
   // a move to another list (see `hasUnsavedData`).
-  const dataParts = (state: AppState) => [state.tasks, state.lists, state.listGroups, state.categories, state.customTimePresets, state.disabledBuiltInPresets];
+  const dataParts = (state: AppState) => ({
+    tasks: state.tasks,
+    lists: state.lists,
+    listGroups: state.listGroups,
+    categories: state.categories,
+    customTimePresets: state.customTimePresets,
+    disabledBuiltInPresets: state.disabledBuiltInPresets,
+  });
   let savedParts = dataParts(initialState);
   const markDataSaved = () => { savedParts = dataParts(get()); };
 
@@ -61,7 +69,8 @@ export const useTaskStore = create<TaskStore>()((set, get) => {
     freezePersistence,
     toPersistedState,
     // Not tied to a save being queued: a save that failed (storage full) is no longer queued, but its data is still unsaved
-    hasUnsavedData: () => dataParts(get()).some((part, index) => part !== savedParts[index]),
+    hasUnsavedData: () => (Object.keys(savedParts) as DataPart[]).some((part) => get()[part] !== savedParts[part]),
+    isPartUnsaved: (part) => get()[part] !== savedParts[part],
     markDataSaved,
     isPersistenceFrozen: () => persistenceFrozen,
   };

@@ -1,5 +1,8 @@
 import { useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { cn } from '../../utils/cn.ts';
+import { useSidebarPrefsStore } from '../../stores/sidebarPrefsStore.ts';
+import { useLayoutMode } from '../../hooks/useMediaQuery.ts';
 import { useFocusTrap } from '../../hooks/useFocusTrap.ts';
 import { Button } from './Button.tsx';
 
@@ -13,16 +16,18 @@ interface SidePanelProps {
 }
 
 /**
- * The panel that slides in from the right to make or change something (a list, a group): a dimmed backdrop you can click
+ * The panel across from the sidebar (so usually on the right) to make or change something (a list, a group): a dimmed backdrop you can click
  * to close, a heading with a close button, a scrolling body and a footer for the buttons. Render it only while it is open.
  * Escape is handled by the form inside, because it may have something of its own to close first (the emoji picker).
  */
 export function SidePanel({ title, onClose, children, footer }: SidePanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, true);
+  const sidebarOnRight = useSidebarPrefsStore((state) => state.side === 'right');
+  const onLeft = useLayoutMode() !== 'narrow' && sidebarOnRight; // a small window has no sidebar beside the page
 
   return (
-    <div ref={ref} className="fixed inset-0 z-40 flex" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={ref} className={cn('fixed inset-0 z-40 flex', onLeft && 'flex-row-reverse')} role="dialog" aria-modal="true" aria-label={title}>
       <div className="flex-1 bg-black/25" onClick={onClose} />
       <div className="relative flex w-full flex-col bg-canvas shadow-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:w-96">
         <div className="flex items-center justify-between border-b border-line px-6 py-3">

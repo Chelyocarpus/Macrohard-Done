@@ -23,7 +23,10 @@ function placeMenu(rect: DOMRect, variant: Variant): Anchor {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (variant === 'rail') {
-    return { top: Math.max(EDGE, rect.top), left: rect.right + EDGE, maxHeight: vh - Math.max(EDGE, rect.top) - EDGE };
+    // Beside the badge, on the side with room: the sidebar can be at either edge of the window
+    const fitsRight = rect.right + EDGE + MENU_WIDTH + EDGE <= vw;
+    const left = fitsRight ? rect.right + EDGE : Math.max(EDGE, rect.left - EDGE - MENU_WIDTH);
+    return { top: Math.max(EDGE, rect.top), left, maxHeight: vh - Math.max(EDGE, rect.top) - EDGE };
   }
   const top = rect.bottom + 6;
   return { top, left: Math.min(Math.max(EDGE, rect.left), Math.max(EDGE, vw - MENU_WIDTH - EDGE)), maxHeight: vh - top - EDGE };

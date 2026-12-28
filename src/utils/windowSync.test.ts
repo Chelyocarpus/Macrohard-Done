@@ -96,6 +96,12 @@ describe('containsAll', () => {
     expect(contains({ ...empty, lists: [list('l', 'Same')] }, { ...empty, lists: [list('l', 'Same')] })).toBe(true);
   });
 
+  it('is false when the tags are in another order there, and true when only new ones were added here', () => {
+    const tag = (id: string, created = -30) => ({ id, name: id, updatedAt: at(-30), createdAt: at(created) }) as unknown as Data['categories'][number];
+    expect(contains({ ...empty, categories: [tag('a'), tag('b')] }, { ...empty, categories: [tag('b'), tag('a')] })).toBe(false);
+    expect(contains({ ...empty, categories: [tag('a'), tag('new', 30), tag('b')] }, { ...empty, categories: [tag('a'), tag('b')] })).toBe(true);
+  });
+
   it('is false when a disabled preset of the cloud copy is not disabled here', () => {
     expect(contains({ ...empty, disabledBuiltInPresets: ['a'] }, { ...empty, disabledBuiltInPresets: ['a', 'b'] })).toBe(false);
     expect(contains({ ...empty, disabledBuiltInPresets: ['a', 'b'] }, { ...empty, disabledBuiltInPresets: ['b'] })).toBe(false); // re-enabled in the cloud copy

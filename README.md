@@ -30,8 +30,8 @@ The Welcome card has three short hints (the add bar, what My Day is, the keyboar
 
 - **My Day** is a short list for today. Tasks due today appear by themselves and stay there that day, and the sun button on any other task adds it. It starts empty again the next day.
 - **Important**, **Planned** (grouped by Earlier, Today, Tomorrow, This week, Later; tasks with only a reminder appear here too), **Tasks** (everything) and **Search** are built-in views.
-- **Lists** have a colour and an emoji, can be sorted (manually, by importance, due date, My Day, alphabet or creation date), can hide completed tasks, and can put new tasks at the top. Lists can be put into **groups** that collapse in the sidebar. Reorder by dragging or with "Move up" and "Move down" in a list's menu.
-- **Tags** have a colour and a name and show as `#name`. Click a tag in a task's details to filter the current view by it.
+- **Lists** have a colour and an emoji, can be sorted (manually, by importance, due date, My Day, alphabet or creation date), can hide completed tasks, and can put new tasks at the top. Lists can be put into **groups** that collapse in the sidebar. Reorder lists and whole groups by dragging or with "Move up" and "Move down" in their menus.
+- **Tags** have a colour and a name and show as `#name`. Click a tag in a task's details to filter the current view by it. Drag tags in the sidebar to put them in order, or use the arrows in **Manage tags**.
 - **Profiles** (for example Personal and Work) each have their own lists, tasks and tags. There is no limit, except in a copy with a [sync plan](#sync-plan-optional-for-a-hosted-copy): there, people who are signed out or have no plan can have 2. Theme and layout settings are shared. The current profile is always shown at the top of the sidebar.
 
 ### Capture quickly
@@ -62,7 +62,7 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 
 ### Works on every screen
 
-- 1100 px and wider: sidebar, list and a permanent details pane side by side.
+- 1100 px and wider: sidebar, list and a permanent details pane side by side. Drag the sidebar's edge to resize it (200 to 340 px; double-click for the usual 260), and drag or click the dots at its top to move it to the other side of the window. The details are always on the opposite side.
 - 700 to 1099 px: sidebar and list side by side (the sidebar can shrink to icons); details open over the list.
 - Under 700 px: one screen at a time (Lists, then a list), details as a bottom sheet, and a round plus button to add tasks.
 - On touch screens, swipe a task right to add it to My Day or left to delete it. Every action is also in the task's "more" menu, and small buttons have a 44 px tap area.
@@ -73,7 +73,7 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 
 Open Settings from the bottom of the sidebar:
 
-- **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, and how much each task row shows (minimal: title and due date; compact: all details on one line when they fit; comfortable: also the note and the next step).
+- **Appearance**: theme (follow device, light, dark), text size (standard, large, extra large), how long messages stay, which side the sidebar is on (windows from 700 px), and how much each task row shows (minimal: title and due date; compact: all details on one line when they fit; comfortable: also the note and the next step).
 - **Date and time**: seven date styles plus 12-hour or 24-hour clock.
 - **Reminders**, **Profiles** and **Data** (backups, remove all data).
 - **Account**, where you sign in once sync is set up (see [Cloud sync](#cloud-sync-optional)). Until a server is set up it asks for your Supabase project (or, in a build that has one built in, shows a **Sign in** button that opens the sign-in dialog; the sidebar and the Welcome card open it too). Once you are signed in, your name in the sidebar opens your account: your plan and when it ends, sync status, what syncs, and signing out.

@@ -1,5 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { resolveListDrop, UNGROUP_TARGET_ID } from './listDnd.ts';
+import { groupIdFromOrderId, groupOrderId, resolveListDrop, rowToReplace, UNGROUP_TARGET_ID } from './listDnd.ts';
+
+describe('rowToReplace', () => {
+  // A short row, a tall one (an open group) and another short one
+  const rows = [{ id: 'short', top: 100, bottom: 130 }, { id: 'tall', top: 130, bottom: 430 }, { id: 'last', top: 430, bottom: 460 }];
+
+  it('stays in its own place until it is half over a neighbour', () => {
+    expect(rowToReplace(rows, 'short', { top: 100, bottom: 130 })).toBe('short');
+    expect(rowToReplace(rows, 'last', { top: 285, bottom: 315 })).toBe('last');
+    expect(rowToReplace(rows, 'last', { top: 275, bottom: 305 })).toBe('tall');
+  });
+
+  it('lets a tall row pass a short one after half of the short one, not after its own height', () => {
+    expect(rowToReplace(rows, 'tall', { top: 140, bottom: 440 })).toBe('tall');
+    expect(rowToReplace(rows, 'tall', { top: 150, bottom: 450 })).toBe('last');
+    expect(rowToReplace(rows, 'tall', { top: 110, bottom: 410 })).toBe('short');
+  });
+
+  it('takes the first or last place when dragged past all rows, and passes several at once', () => {
+    expect(rowToReplace(rows, 'last', { top: -50, bottom: -20 })).toBe('short');
+    expect(rowToReplace(rows, 'short', { top: 900, bottom: 930 })).toBe('last');
+  });
+
+  it('is nothing for a row that is not there', () => {
+    expect(rowToReplace(rows, 'gone', { top: 0, bottom: 10 })).toBeNull();
+    expect(rowToReplace([], 'gone', { top: 0, bottom: 10 })).toBeNull();
+  });
+});
+
+describe('groupOrderId', () => {
+  it('can be told apart from lists and from the drop target of a group heading', () => {
+    expect(groupIdFromOrderId(groupOrderId('g1'))).toBe('g1');
+    expect(groupIdFromOrderId('group-g1')).toBeNull();
+    expect(groupIdFromOrderId('some-list')).toBeNull();
+  });
+});
 
 const lists = [
   { id: 'a', groupId: null },

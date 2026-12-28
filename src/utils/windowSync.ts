@@ -10,7 +10,8 @@ import type { AppState } from '../types/index.ts';
  * Robustness / pitfalls guarded against:
  * - A task, list, tag or group that exists in only one copy is kept: nothing created in either window is lost.
  * - The same item in both copies: the one changed last wins (`updatedAt`). Items without that stamp (lists, groups,
- *   time presets) keep this window's version, because this window's change is the one still waiting to be saved.
+ *   time presets) and the order of tags carry no time. There this window wins if it changed that kind of data since its
+ *   last save; if it did not (only a task was edited here), the other window's version and order are kept.
  * - An item with an unreadable change time never wins by accident: it counts as "not newer".
  * - Known limit: a copy has no record of what was deleted, so an item deleted in one window and still present in the other
  *   comes back. Coming back is the safe side: a deleted task can be deleted again, a lost one can't be recovered.
@@ -50,7 +51,7 @@ function time(value: Date | undefined): number {
   return Number.isNaN(t) ? -Infinity : t;
 }
 
-/** Everything in `local` (kept in its order), then what only `incoming` has. For an item in both, the newer one. */
+/** Everything in `local` (kept in its order), then what only `incoming` has. For an item in both, the newer one, or else `local`'s. */
 export function mergeById<T extends Item>(local: readonly T[], incoming: readonly T[]): T[] {
   const incomingById = new Map<string, T>();
   for (const item of incoming) if (!incomingById.has(item.id)) incomingById.set(item.id, item);
@@ -72,7 +73,7 @@ export function mergeById<T extends Item>(local: readonly T[], incoming: readonl
 
 /**
  * True when `local` already holds everything `cloud` holds, so replacing the cloud copy with `local` loses none of it:
- * every task and tag is there and at least as new, every list, group and time preset is there exactly as in the cloud,
+ * every task and tag is there and at least as new, the tags are in the same order, every list, group and time preset is there exactly as in the cloud,
  * every disabled built-in preset is disabled here too. Used by the sync engine to tell "this window already took in the
  * other window's upload" from "this window has not seen it".
  *
@@ -110,7 +111,14 @@ export function containsAll(local: Data, cloud: Data, since: number): boolean {
       return !!found && JSON.stringify(found) === JSON.stringify(item);
     });
   };
+  // Tags are put in order by hand, and that order is only their place in the array
+  const sameOrder = <T extends Item>(mine: readonly T[], theirs: readonly T[]) => {
+    const known = index(theirs);
+    const shared = mine.filter((item) => known.has(item.id));
+    return shared.length === theirs.length && shared.every((item, place) => item.id === theirs[place].id);
+  };
   return asNew(local.tasks, cloud.tasks)
+    && sameOrder(local.categories, cloud.categories)
     && asNew(local.categories, cloud.categories)
     && identical(local.lists, cloud.lists)
     && identical(local.listGroups, cloud.listGroups)
@@ -124,14 +132,20 @@ export function containsAll(local: Data, cloud: Data, since: number): boolean {
     && cloud.disabledBuiltInPresets.every((id) => local.disabledBuiltInPresets.includes(id));
 }
 
-/** The data of both windows joined (see the notes above) */
-export function mergeAppData(local: Data, incoming: Data): Data {
+/** The kinds of data in the app's state, each one array that is replaced whenever something in it changes */
+export type DataPart = keyof Data;
+
+/** The data of both windows joined (see the notes above). `changedHere` says which parts have changes not saved yet. */
+export function mergeAppData(local: Data, incoming: Data, changedHere: (part: DataPart) => boolean = () => true): Data {
+  /** The first copy gives the order, and wins where the times are equal or missing */
+  const merge = <T extends Item>(part: DataPart, mine: readonly T[], theirs: readonly T[]) =>
+    changedHere(part) ? mergeById(mine, theirs) : mergeById(theirs, mine);
   return {
     tasks: mergeById(local.tasks, incoming.tasks),
-    lists: mergeById(local.lists, incoming.lists),
-    listGroups: mergeById(local.listGroups, incoming.listGroups),
-    categories: mergeById(local.categories, incoming.categories),
-    customTimePresets: mergeById(local.customTimePresets, incoming.customTimePresets),
+    lists: merge('lists', local.lists, incoming.lists),
+    listGroups: merge('listGroups', local.listGroups, incoming.listGroups),
+    categories: merge('categories', local.categories, incoming.categories),
+    customTimePresets: merge('customTimePresets', local.customTimePresets, incoming.customTimePresets),
     disabledBuiltInPresets: [...new Set([...local.disabledBuiltInPresets, ...incoming.disabledBuiltInPresets])],
   };
 }

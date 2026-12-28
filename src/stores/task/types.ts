@@ -1,6 +1,7 @@
 import type { StoreApi } from 'zustand';
 import type { Task, TaskList, ListGroup, AppState, ViewType, TaskFilter, Category, ThemePreference, RowDensity } from '../../types/index.ts';
 import type { BackupData, CommitResult } from '../../utils/backup.ts';
+import type { DataPart } from '../../utils/windowSync.ts';
 
 export interface NewTaskOptions {
   important?: boolean;
@@ -86,12 +87,16 @@ export interface TaskStore extends AppState {
   updateGroup: (id: string, updates: Partial<ListGroup>) => void;
   deleteGroup: (id: string, moveListsToGroupId?: string | null) => void;
   reorderGroups: (groupIds: string[]) => void;
+  /** Puts a group in the place of another one; the ones in between move by one */
+  moveGroup: (id: string, overId: string) => void;
   toggleGroupCollapsed: (id: string) => void;
   
   // Category actions
   addCategory: (name: string, color?: string, emoji?: string, description?: string) => Category;
   updateCategory: (id: string, updates: Partial<Category>) => void;
   deleteCategory: (id: string) => void;
+  /** Puts a tag in the place of another one; the ones in between move by one */
+  moveCategory: (id: string, overId: string) => void;
   assignTaskToCategory: (taskId: string, categoryId: string) => void;
   removeTaskFromCategory: (taskId: string, categoryId: string) => void;
   assignTaskToCategories: (taskId: string, categoryIds: string[]) => void;
@@ -159,6 +164,8 @@ export interface StoreContext {
   toPersistedState: (state: AppState) => AppState;
   /** True when the tasks, lists, groups, tags or time presets changed since the last successful write (moving to another list alone does not count; a failed save still counts) */
   hasUnsavedData: () => boolean;
+  /** The same for one kind of data, such as the tags */
+  isPartUnsaved: (part: DataPart) => boolean;
   /** Says that what the store holds now is what storage holds (after following another window, or an import) */
   markDataSaved: () => void;
   /** True once saving has stopped for good (the page is about to reload) */
