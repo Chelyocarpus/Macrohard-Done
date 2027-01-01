@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # A major version of the React plugin often needs the matching major version of Vite, so each alone fails to install
+      vite-major:
+        patterns: [vite, '@vitejs/*']
+        update-types: [major]
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: npm
@@ -18,3 +22,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # CodeQL stops when its steps (init, analyze) are on different versions
+      codeql-action:
+        patterns: ['github/codeql-action/*']
