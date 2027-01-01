@@ -132,7 +132,7 @@ export function AccountPanel({ onSwitch, onSignOut, firstLook }: { onSwitch: () 
           </div>
         ) : phase === 'needs-plan' ? (
           <div role="status" className="rounded-lg border border-line bg-canvas p-3 text-sm text-ink">
-            <p className="font-medium">Syncing needs a monthly plan.</p>
+            <p className="font-medium">Syncing needs a plan.</p>
             <p className="mt-1 text-muted">
               Your account has no current plan, so nothing is synced. Your tasks stay on this device and keep working.
               {message ? ` ${message}` : ''}

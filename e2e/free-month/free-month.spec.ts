@@ -72,11 +72,19 @@ test('the Plans page shows the price and which plan you have, before, during and
   await expect(sync).toContainText('New accounts start with a free month.');
   await expect(currentPlan(page)).toHaveAccessibleName('Without a plan');
   await expect(page.getByRole('button', { name: /^Add a task/ })).toBeHidden();
+  await sync.getByText('Monthly', { exact: true }).click();
+  await expect(sync).toContainText('Billed €4 every month, incl. VAT');
 
   await signUp(page, email);
   await expectSynced(page, email);
   await expect(currentPlan(page)).toHaveAccessibleName('Sync');
   await expect(sync).toContainText('Free month. Syncing is free until');
+  // Signing in keeps the choice, and the prices don't read as a bill for someone who pays nothing now
+  await expect(sync.getByRole('radio', { name: 'Monthly' })).toBeChecked();
+  await expect(sync).toContainText('€4 if paid every month, incl. VAT');
+  await sync.getByText('Yearly (save €12)').click();
+  await expect(sync).toContainText('€36 if paid once a year, incl. VAT');
+  await expect(sync).not.toContainText('Billed');
 
   // Coming back to the window later looks the plan up again
   let minutes = 0;
@@ -119,6 +127,29 @@ test('the Plans page shows the price and which plan you have, before, during and
   await comeBack();
   await expect(sync).toContainText('Could not check for changes just now.');
   await expect(sync).toContainText('The end date is');
+});
+
+test('the Plans page starts with the yearly price and its total, and the switch shows the monthly one', async ({ page }) => {
+  await openApp(page, '#/plans');
+  const sync = page.getByRole('article', { name: 'Sync' });
+  const yearly = sync.getByRole('radio', { name: 'Yearly (save €12)' });
+  const monthly = sync.getByRole('radio', { name: 'Monthly' });
+  await expect(yearly).toBeChecked();
+  await expect(sync).toContainText('€3/ month');
+  await expect(sync.getByText('Billed €36 once a year, incl. VAT')).toBeVisible();
+
+  await sync.getByText('Monthly', { exact: true }).click();
+  await expect(monthly).toBeChecked();
+  await expect(sync).toContainText('€4/ month');
+  await expect(sync.getByText('Billed €4 every month, incl. VAT')).toBeVisible();
+  await expect(sync).not.toContainText('€36');
+
+  await monthly.press('ArrowLeft');
+  await expect(yearly).toBeChecked();
+  await expect(yearly).toBeFocused();
+  await expect(sync.getByText('Billed €36 once a year, incl. VAT')).toBeVisible();
+  // Both prices are also there without touching the switch
+  await expect(page.getByRole('row', { name: /^Price/ })).toContainText('€36 a year (€3 a month), or €4 month by month, incl. VAT');
 });
 
 for (const { on, viewport } of [{ on: 'a computer', viewport: { width: 1280, height: 800 } }, { on: 'a phone', viewport: { width: 390, height: 844 } }]) {

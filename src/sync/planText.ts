@@ -50,7 +50,7 @@ export function describePlan(plan: AccountPlan, { stopped, now }: { stopped: boo
       }
       const days = differenceInCalendarDays(plan.endsAt, now);
       const line = days < 0 ? endDate : `${plan.freeMonth ? 'Syncing is free until' : 'Runs until'} ${date}${timeLeft(days)}.`;
-      const next = plan.freeMonth ? 'After that, syncing needs a monthly plan.' : 'Syncing stops then, unless the plan is renewed.';
+      const next = plan.freeMonth ? 'After that, syncing needs a plan.' : 'Syncing stops then, unless the plan is renewed.';
       return text(name, line, days < 0 ? KEEPS_WORKING : `${next} ${KEEPS_WORKING}`, days >= 0 && days <= SOON_DAYS);
     }
   }

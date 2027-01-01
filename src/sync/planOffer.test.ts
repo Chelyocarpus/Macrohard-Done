@@ -1,11 +1,106 @@
 import { describe, expect, it } from 'vitest';
 import { planQuickAdd } from '../utils/quickAdd.ts';
-import { FREE_PROFILES, parsePrice, profileLimit, QUICK_ADD_EXAMPLE } from './planOffer.ts';
+import { FREE_PROFILES, parsePrice, planPrices, profileLimit, QUICK_ADD_EXAMPLE } from './planOffer.ts';
 
 describe('parsePrice', () => {
   it('shows the price as it was written, and nothing when it is missing or too long to be one', () => {
     expect(parsePrice(' €3 ')).toBe('€3');
     for (const value of [undefined, '', '   ', 'x'.repeat(21)]) expect(parsePrice(value)).toBeNull();
+  });
+});
+
+describe('planPrices', () => {
+  const monthly = { price: '€3.50', per: '/ month', billed: 'Billed €3.50 every month', ifPaid: '€3.50 if paid every month' };
+  const perMonth = (year: string, month?: string) => planPrices(month, year).yearly?.price;
+
+  it('shows a yearly price per month, with what is charged and what it saves', () => {
+    expect(planPrices('€3.50', '€30')).toEqual({
+      yearly: { price: '€2.50', per: '/ month', billed: 'Billed €30 once a year', ifPaid: '€30 if paid once a year' },
+      monthly,
+      saving: '€12',
+      summary: '€30 a year (€2.50 a month), or €3.50 month by month',
+    });
+  });
+
+  it('rounds the month up, so it never says less than people pay', () => {
+    expect(perMonth('€29')).toBe('€2.42'); // 2.4166…
+    expect(perMonth('€25')).toBe('€2.09'); // 2.0833…
+    expect(perMonth('€0.01')).toBe('€0.01');
+    expect(perMonth('€36')).toBe('€3');
+  });
+
+  it('writes the calculated amounts the way the prices are written', () => {
+    expect(perMonth('30 €')).toBe('2.50 €');
+    expect(perMonth('CHF 30')).toBe('CHF 2.50');
+    expect(perMonth('US$30')).toBe('US$2.50');
+    expect(perMonth('300 kr')).toBe('25 kr');
+    expect(perMonth('30\u00a0€')).toBe('2.50\u00a0€');
+    expect(perMonth('30')).toBe('2.50');
+    expect(perMonth('29,40 €')).toBe('2,45 €');
+    expect(perMonth('30 €', '3,50 €')).toBe('2,50 €');
+    expect(planPrices('3,55 €', '30 €').saving).toBe('12,60 €');
+    expect(planPrices('€3.5', '€30').saving).toBe('€12');
+  });
+
+  it('writes no decimals in a currency that has no cents', () => {
+    expect(planPrices('¥500', '¥5000')).toMatchObject({ yearly: { price: '¥417' }, saving: '¥1000', summary: '¥5000 a year (¥417 a month), or ¥500 month by month' });
+    for (const [year, month] of [['₩50000', '₩4167'], ['50000 ₫', '4167 ₫'], ['JP¥5000', 'JP¥417'], ['￥5000', '￥417'], ['JPY 5000', 'JPY 417'], ['5000 KRW', '417 KRW'], ['JPY 5000.00', 'JPY 417'], ['¥6000', '¥500']]) {
+      expect(perMonth(year), year).toBe(month);
+    }
+    // Decimals in another currency say nothing about the yen
+    expect(perMonth('¥5000', '$3.50')).toBe('¥417');
+    // The saving is rounded down, so it never promises more than people save
+    expect(planPrices('JPY 3.55', 'JPY 30').saving).toBe('JPY 12');
+    expect(planPrices('JPY 2.55', 'JPY 30').saving).toBeNull();
+  });
+
+  it('keeps the decimals of a yuan price, which has the sign of the yen', () => {
+    expect(perMonth('CN¥30')).toBe('CN¥2.50');
+    expect(perMonth('CNY 30')).toBe('CNY 2.50');
+    expect(perMonth('¥29.40')).toBe('¥2.45');
+    expect(planPrices('¥3.50', '¥30')).toMatchObject({ yearly: { price: '¥2.50' }, saving: '¥12' });
+  });
+
+  it('names a saving only when both prices are in the same currency and a year at once really costs less', () => {
+    for (const [month, year] of [['$3.50', '€30'], ['3', '€30'], ['€2.50', '€30'], ['€2', '€30'], ['about 3', '€30']]) {
+      expect(planPrices(month, year).saving, `${month} and ${year}`).toBeNull();
+    }
+    expect(planPrices('€ 3.50', '€30').saving).toBe('€12');
+    expect(planPrices('3.50 €', '€30').saving).toBe('€12');
+  });
+
+  it('calculates nothing from a yearly price it can\'t read for certain, and shows it as written', () => {
+    for (const year of ['€1,200', '€1.200', '€30/year', '€30 yr', '30 yr', '30 pa', '30 TTC', '30 PER', 'chf 30', '30.-', '€30 EUR', '-€30', '€0', 'thirty']) {
+      expect(planPrices('€3.50', year), year).toEqual({
+        yearly: { price: year, per: '/ year', billed: 'Billed once a year', ifPaid: 'If paid once a year' },
+        monthly,
+        saving: null,
+        summary: `${year} a year, or €3.50 month by month`,
+      });
+    }
+  });
+
+  it('leaves out a yearly text that is too long to be a price', () => {
+    expect(planPrices('€3', '€30 per year, incl. VAT').yearly).toBeNull();
+  });
+
+  it('says that VAT is included wherever it names what is charged, and only when told so', () => {
+    expect(planPrices('€4', '€36', true)).toEqual({
+      yearly: { price: '€3', per: '/ month', billed: 'Billed €36 once a year, incl. VAT', ifPaid: '€36 if paid once a year, incl. VAT' },
+      monthly: { price: '€4', per: '/ month', billed: 'Billed €4 every month, incl. VAT', ifPaid: '€4 if paid every month, incl. VAT' },
+      saving: '€12',
+      summary: '€36 a year (€3 a month), or €4 month by month, incl. VAT',
+    });
+    expect(planPrices(undefined, '€1,200', true)).toMatchObject({ yearly: { billed: 'Billed once a year, incl. VAT', ifPaid: 'If paid once a year, incl. VAT' }, summary: '€1,200 a year, incl. VAT' });
+    expect(planPrices('€4', undefined, true).summary).toBe('€4 a month, incl. VAT');
+    expect(planPrices(undefined, undefined, true).summary).toBe('A paid plan');
+    expect(JSON.stringify(planPrices('€4', '€36'))).not.toContain('VAT');
+  });
+
+  it('works with one price or none', () => {
+    expect(planPrices('€3', undefined)).toEqual({ yearly: null, monthly: { price: '€3', per: '/ month', billed: 'Billed €3 every month', ifPaid: '€3 if paid every month' }, saving: null, summary: '€3 a month' });
+    expect(planPrices(' ', '€30')).toMatchObject({ yearly: { price: '€2.50' }, monthly: null, saving: null, summary: '€30 a year (€2.50 a month)' });
+    expect(planPrices(undefined, '')).toEqual({ yearly: null, monthly: null, saving: null, summary: 'A paid plan' });
   });
 });
 

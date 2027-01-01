@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Check, Clock, ExternalLink } from 'lucide-react';
 import { useAccountPlan } from '../hooks/useAccountPlan.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
-import { FREE_PROFILES, hasFreeMonth, planPrice, QUICK_ADD_EXAMPLE } from '../sync/planOffer.ts';
+import { FREE_PROFILES, hasFreeMonth, offeredPrices, QUICK_ADD_EXAMPLE } from '../sync/planOffer.ts';
 import type { PlanText } from '../sync/planText.ts';
 import { isPlanRequired } from '../sync/supabaseRemote.ts';
 import { REPO_URL } from '../utils/appInfo.ts';
@@ -18,6 +18,10 @@ interface PlanCardProps {
   price: string;
   /** "/ month", only behind a real price */
   per?: string;
+  /** What is really charged, right under the price. Without it a price per month would hide that a year is paid at once. */
+  billed?: string;
+  /** Changes the price below it */
+  priceSwitch?: ReactNode;
   current: boolean;
   /** The plan this copy of the app sells: the one card that stands out */
   highlighted?: boolean;
@@ -31,7 +35,7 @@ interface PlanCardProps {
 }
 
 /** On a wide screen the parts of all cards line up (subgrid): names, prices, buttons and lists each share a row */
-function PlanCard({ name, description, price, per, current, highlighted, action, note, listTitle, features, planned }: PlanCardProps) {
+function PlanCard({ name, description, price, per, billed, priceSwitch, current, highlighted, action, note, listTitle, features, planned }: PlanCardProps) {
   return (
     <article
       aria-label={name}
@@ -47,10 +51,16 @@ function PlanCard({ name, description, price, per, current, highlighted, action,
         </div>
         <p className="mt-1 text-sm text-muted">{description}</p>
       </div>
-      <p className="text-3xl font-semibold text-ink lg:self-end">
-        {price}
-        {per && <span className="ml-1.5 text-sm font-normal text-muted">{per}</span>}
-      </p>
+      <div className="lg:self-end">
+        {priceSwitch}
+        <div aria-live={priceSwitch ? 'polite' : undefined} aria-atomic={priceSwitch ? true : undefined}>
+          <p className="text-3xl font-semibold text-ink">
+            {price}
+            {per && <span className="ml-1.5 text-sm font-normal text-muted">{per}</span>}
+          </p>
+          {billed && <p className="mt-1 text-sm text-ink">{billed}</p>}
+        </div>
+      </div>
       <div className="space-y-3">
         {action}
         {note && <div className="rounded-lg border border-line px-3 py-2 text-xs text-muted">{note}</div>}
@@ -83,6 +93,37 @@ function PlanCard({ name, description, price, per, current, highlighted, action,
   );
 }
 
+type Billing = 'yearly' | 'monthly';
+
+/** Which of the two prices the Sync card shows. Real radio buttons, so the arrow keys work and a screen reader knows them. */
+function BillingSwitch({ value, onChange }: { value: Billing; onChange: (value: Billing) => void }) {
+  const name = useId();
+  const options: { value: Billing; label: string; saving?: string | null }[] = [
+    { value: 'yearly', label: 'Yearly', saving: offeredPrices.saving },
+    { value: 'monthly', label: 'Monthly' },
+  ];
+  return (
+    <fieldset className="mb-4 min-w-0 max-w-sm">
+      <legend className="sr-only">Pay yearly or monthly</legend>
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-hover p-1">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className={cn(
+              'relative flex min-h-9 [@media(pointer:coarse)]:min-h-11 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent',
+              option.value === value ? 'bg-canvas text-ink shadow-sm' : 'text-muted hover:text-ink'
+            )}
+          >
+            <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-only" />
+            {/* In a narrow card the saving goes to a second line as a whole */}
+            <span>{option.label}{option.saving && <> <span className="whitespace-nowrap">(save {option.saving})</span></>}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** What the account has now, in the Sync card */
 function YourPlanNote({ text, stopped }: { text: PlanText; stopped: boolean }) {
   return (
@@ -108,7 +149,7 @@ const SERVER_COMPARISON: { topic: string; plan: string; own: string }[] = [
   { topic: 'To get started', plan: 'Sign in', own: 'Create a Supabase project, set up its database, connect your copy of the app' },
   { topic: 'New versions', plan: 'There when you open the app', own: 'You update your copy, and the database when it changes' },
   { topic: 'Looking after the server', plan: 'Our job', own: 'Your job' },
-  { topic: 'Price', plan: planPrice ? `${planPrice} a month` : 'A monthly plan', own: 'Free, plus your time' },
+  { topic: 'Price', plan: offeredPrices.summary, own: 'Free, plus your time' },
 ];
 
 function ServerComparison() {
@@ -143,19 +184,23 @@ function ServerComparison() {
 /** The Plans page (`#/plans`): what is free, what syncing costs, and which of these you have */
 export function PlansView() {
   const signedIn = useSyncStore((s) => s.identity !== null);
+  // Kept here, because signing in swaps the component below and would put the switch back to Yearly
+  const [billing, setBilling] = useState<Billing>('yearly');
   if (!isPlanRequired) {
     return <p className="mx-auto w-full max-w-2xl px-4 py-6 text-sm text-muted">This copy of the app has no plans. Everything in it is free, syncing included.</p>;
   }
-  return signedIn ? <AccountPlans /> : <Plans plan={null} />;
+  return signedIn ? <AccountPlans billing={billing} onBilling={setBilling} /> : <Plans plan={null} billing={billing} onBilling={setBilling} />;
 }
 
+interface BillingChoice { billing: Billing; onBilling: (billing: Billing) => void }
+
 /** The plan is only looked up for someone signed in, so this is a component of its own */
-function AccountPlans() {
-  return <Plans plan={useAccountPlan().text} />;
+function AccountPlans(choice: BillingChoice) {
+  return <Plans plan={useAccountPlan().text} {...choice} />;
 }
 
 /** `plan`: what the account has, or null when nobody is signed in */
-function Plans({ plan }: { plan: PlanText | null }) {
+function Plans({ plan, billing, onBilling }: { plan: PlanText | null } & BillingChoice) {
   const signedIn = plan !== null;
   const stopped = useSyncStore((s) => s.phase === 'needs-plan');
   const unknownPerson = useSyncStore((s) => s.identity === null && (s.checking || s.phase === 'error'));
@@ -163,6 +208,10 @@ function Plans({ plan }: { plan: PlanText | null }) {
   const unknown = plan ? !plan.known && !stopped : unknownPerson;
   // The mark and the note under the button use the same answer, so they can't contradict each other
   const syncing = signedIn && !stopped && !unknown && !plan.over;
+  // "Billed" is only for someone who surely has no plan. Also while the app starts, or when a plan was renewed but syncing has not started again
+  const mayHavePlan = plan ? !plan.over : unknownPerson;
+  const { yearly, monthly } = offeredPrices;
+  const shownPrice = yearly && monthly ? { yearly, monthly }[billing] : yearly ?? monthly;
   return (
     <div className="mx-auto w-full max-w-5xl space-y-10 px-4 py-6 md:px-6 md:py-10">
       <div className="mx-auto max-w-xl text-center">
@@ -175,6 +224,7 @@ function Plans({ plan }: { plan: PlanText | null }) {
           name="Without a plan"
           description="The whole app, on one device."
           price="Free"
+          billed="No account needed"
           current={!syncing && !unknown}
           listTitle="Included:"
           features={[
@@ -188,11 +238,13 @@ function Plans({ plan }: { plan: PlanText | null }) {
         <PlanCard
           name="Sync"
           description="The same tasks on all your devices."
-          price={planPrice ?? 'Monthly plan'}
-          per={planPrice ? '/ month' : undefined}
+          price={shownPrice?.price ?? 'Paid plan'}
+          per={shownPrice?.per}
+          billed={(mayHavePlan ? shownPrice?.ifPaid : shownPrice?.billed) ?? 'No price listed'}
+          priceSwitch={yearly && monthly && <BillingSwitch value={billing} onChange={onBilling} />}
           current={syncing}
           highlighted
-          action={<Button className="w-full" variant={syncing ? 'secondary' : 'primary'} onClick={openAccount}>{signedIn ? 'Manage account' : unknownPerson ? 'Open account' : 'Sign in or create an account'}</Button>}
+          action={<Button className="h-auto min-h-10 w-full" variant={syncing ? 'secondary' : 'primary'} onClick={openAccount}>{signedIn ? 'Manage account' : unknownPerson ? 'Open account' : 'Sign in or create an account'}</Button>}
           note={plan
             ? <YourPlanNote text={plan} stopped={stopped} />
             : hasFreeMonth ? 'New accounts start with a free month. No payment details needed.' : "You can't buy a plan in the app yet."}
@@ -210,6 +262,7 @@ function Plans({ plan }: { plan: PlanText | null }) {
           name="Your own server"
           description="Syncing you run yourself."
           price="Free"
+          billed="Nothing to pay us"
           current={false}
           action={(
             <a
@@ -227,7 +280,7 @@ function Plans({ plan }: { plan: PlanText | null }) {
           listTitle="The whole app and syncing, plus:"
           features={[
             { gain: 'Your tasks in your own database', fact: 'They go to your Supabase project and nowhere else.' },
-            { gain: 'Sync without our plan', fact: 'No monthly price from us, and unlimited profiles.' },
+            { gain: 'Sync without our plan', fact: 'With unlimited profiles, as in the plan.' },
             { gain: 'See how it works, and change it', fact: 'The whole app is open source.' },
           ]}
         />
