@@ -71,16 +71,194 @@ describe('joinItems', () => {
 });
 
 describe('mergeAppData', () => {
-  const task = (id: string, title: string, updated: number, more: Partial<Task> = {}) => ({ id, title, updatedAt: at(updated), listId: 'all', categoryIds: [], order: 0, ...more }) as unknown as Task;
+  const task = (id: string, title: string, updated: number, more: Partial<Task> = {}) => ({ id, title, updatedAt: at(updated), listId: 'all', categoryIds: [], steps: [], order: 0, ...more }) as unknown as Task;
   const list = (id: string, more: Partial<Entry> = {}) => ({ id, name: id, order: 0, ...more }) as unknown as Data['lists'][number];
   const named = (id: string) => ({ id, name: id }) as never;
 
-  it('takes a task whole: the one changed last if both changed it', () => {
-    const base = { ...empty, tasks: [task('a', 'Old', 1)] };
-    const join = (mine: Task, theirs: Task) => mergeAppData(base, { ...empty, tasks: [mine] }, { ...empty, tasks: [theirs] }).tasks[0];
-    expect(join(task('a', 'mine', 3), task('a', 'Old', 2, { notes: 'theirs' }))).toEqual(task('a', 'mine', 3));
-    expect(join(task('a', 'mine', 3), task('a', 'theirs', 4))).toEqual(task('a', 'theirs', 4));
-    expect(join(base.tasks[0], task('a', 'theirs', 0)).title).toBe('theirs');
+  /** One task that both windows changed, joined */
+  const joinTask = (old: Task, mine: Task, theirs: Task) => mergeAppData({ ...empty, tasks: [old] }, { ...empty, tasks: [mine] }, { ...empty, tasks: [theirs] }).tasks[0];
+
+  it('keeps both changes when the windows changed different details of a task, whichever was later', () => {
+    const old = task('a', 'Old', 1);
+    for (const [mine, theirs] of [[3, 2], [2, 3], [2, 2]]) {
+      expect(joinTask(old, task('a', 'mine', mine), task('a', 'Old', theirs, { notes: 'theirs' }))).toEqual(task('a', 'mine', Math.max(mine, theirs), { notes: 'theirs' }));
+    }
+    expect(joinTask({ ...old, notes: 'x' }, { ...old, notes: undefined, updatedAt: at(2) }, task('a', 'theirs', 3, { notes: 'x' }))).toEqual(task('a', 'theirs', 3));
+  });
+
+  it('takes the later change when both changed the same detail of a task, and this window\'s when the times do not tell', () => {
+    const old = task('a', 'Old', 1);
+    expect(joinTask(old, task('a', 'mine', 3), task('a', 'theirs', 4))).toEqual(task('a', 'theirs', 4));
+    expect(joinTask(old, task('a', 'mine', 4), task('a', 'theirs', 3))).toEqual(task('a', 'mine', 4));
+    expect(joinTask(old, task('a', 'mine', 3), task('a', 'theirs', 3)).title).toBe('mine');
+    expect(joinTask(old, old, task('a', 'theirs', 0)).title).toBe('theirs'); // changed there only: the times do not matter
+  });
+
+  it('takes a task whole when it is not known what the windows started from', () => {
+    const joined = mergeAppData(empty, { ...empty, tasks: [task('a', 'mine', 3, { notes: 'mine' })] }, { ...empty, tasks: [task('a', 'theirs', 4)] });
+    expect(joined.tasks).toEqual([task('a', 'theirs', 4)]);
+  });
+
+  it('keeps details that depend on each other together', () => {
+    const [monday, friday] = [new Date(2026, 11, 7), new Date(2026, 11, 11)];
+    // The day is moved there, the day and its time are removed here (later): no time without a day
+    expect(joinTask(task('a', 'a', 1, { dueDate: monday, dueTime: 540 }), task('a', 'a', 3), task('a', 'a', 2, { dueDate: friday, dueTime: 540 }))).toEqual(task('a', 'a', 3));
+    // A fixed reminder here, a "remind before" there: never both
+    const reminder = joinTask(task('a', 'a', 1), task('a', 'a', 2, { reminder: monday }), task('a', 'a', 3, { remindBefore: 10 }));
+    expect([reminder.reminder, reminder.remindBefore]).toEqual([undefined, 10]);
+    const repeat = joinTask(task('a', 'a', 1), task('a', 'a', 3, { repeat: 'weekly', repeatInterval: 2 }), task('a', 'a', 2, { repeat: 'daily', repeatDays: [1] }));
+    expect([repeat.repeat, repeat.repeatInterval, repeat.repeatDays]).toEqual(['weekly', 2, undefined]);
+    const myDay = joinTask(task('a', 'a', 1, { myDay: true, myDayDate: '2026-11-29' }), task('a', 'a', 1, { myDay: false }), task('a', 'a', 2, { myDay: true, myDayDate: '2026-11-30' }));
+    expect([myDay.myDay, myDay.myDayDate]).toEqual([true, '2026-11-30']);
+  });
+
+  it('keeps a new time from one window on the day the other moved the task to', () => {
+    const [monday, friday] = [new Date(2026, 11, 7), new Date(2026, 11, 11)];
+    const old = task('a', 'a', 1, { dueDate: monday });
+    for (const [timed, moved] of [[2, 3], [3, 2]]) {
+      const [time, day] = [task('a', 'a', timed, { dueDate: monday, dueTime: 900 }), task('a', 'a', moved, { dueDate: friday })];
+      for (const joined of [joinTask(old, time, day), joinTask(old, day, time)]) expect(joined).toMatchObject({ dueDate: friday, dueTime: 900 });
+    }
+    // Two different first days: the later one as it was set, not its day with the other's time
+    const joined = joinTask(task('a', 'a', 1), task('a', 'a', 2, { dueDate: monday, dueTime: 900 }), task('a', 'a', 3, { dueDate: friday }));
+    expect([joined.dueDate, joined.dueTime]).toEqual([friday, undefined]);
+  });
+
+  it('keeps a move to another list when the other window only gave the task a new place in the old one', () => {
+    const old = task('a', 'a', 1, { listId: 'one', order: 1 });
+    const [moved, shifted] = [{ ...old, listId: 'two', order: 7, updatedAt: at(2) }, { ...old, order: 2, updatedAt: at(3) }];
+    expect(joinTask(old, moved, shifted)).toMatchObject({ listId: 'two', order: 7 });
+    expect(joinTask(old, shifted, moved)).toMatchObject({ listId: 'two', order: 7 });
+  });
+
+  it('drops a snooze when the other window completed the task or moved its reminder, and keeps it otherwise', () => {
+    const reminder = new Date(2026, 11, 7, 9);
+    const old = task('a', 'a', 1, { completed: false, reminder });
+    const snoozed = { ...old, snoozedUntil: new Date(2026, 11, 7, 10), updatedAt: at(3) };
+    for (const [change, kept] of [[{ title: 'New' }, true], [{ completed: true }, false], [{ reminder: new Date(2026, 11, 8, 9) }, false]] as const) {
+      const other = { ...old, ...change, updatedAt: at(2) };
+      expect(joinTask(old, snoozed, other)).toMatchObject(change);
+      expect([joinTask(old, snoozed, other), joinTask(old, other, snoozed)].map((joined) => joined.snoozedUntil !== undefined)).toEqual([kept, kept]);
+    }
+  });
+
+  it('joins the tags of a task: added in either window stays, removed in either window goes', () => {
+    const tagged = (updated: number, ...categoryIds: string[]) => task('a', 'a', updated, { categoryIds });
+    const data = (one: Task): Data => ({ ...empty, categories: ['t', 'u', 'mine', 'theirs'].map(named), tasks: [one] });
+    expect(mergeAppData(data(tagged(1, 't', 'u')), data(tagged(2, 'u', 'mine')), data(tagged(3, 't', 'u', 'theirs'))).tasks[0].categoryIds).toEqual(['u', 'mine', 'theirs']);
+  });
+
+  it('joins the steps of a task one by one', () => {
+    const step = (id: string, title = id, completed = false) => ({ id, title, completed }) as Task['steps'][number];
+    const stepped = (updated: number, ...steps: Task['steps']) => task('a', 'a', updated, { steps });
+    const old = stepped(1, step('one'), step('two'), step('gone'), step('kept'));
+    const mine = stepped(2, step('one', 'Renamed here'), step('two', 'mine'), step('new'));
+    const theirs = stepped(3, step('one', 'one', true), step('two', 'theirs'), step('gone'), step('kept', 'Changed there'), step('added'));
+    const joined = joinTask(old, mine, theirs).steps;
+    expect(joined.map((entry) => `${entry.id}:${entry.title}:${entry.completed}`).sort()).toEqual(
+      ['added:added:false', 'kept:Changed there:false', 'new:new:false', 'one:Renamed here:true', 'two:theirs:false'],
+    );
+    expect(ids(joinTask(old, stepped(2, ...[...old.steps].reverse()), { ...old, title: 'New', updatedAt: at(3) }).steps)).toBe('kept' + 'gone' + 'two' + 'one');
+  });
+
+  it('takes the later order of the steps when both windows moved one', () => {
+    const steps = (updated: number, ...order: string[]) => task('a', 'a', updated, { steps: order.map((id) => ({ id, title: id, completed: false })) as Task['steps'] });
+    const old = steps(1, 'x', 'y', 'z');
+    for (const [mine, theirs, order] of [[2, 3, 'zxy'], [3, 2, 'yxz'], [3, 3, 'yxz']] as const) {
+      expect(ids(joinTask(old, steps(mine, 'y', 'x', 'z'), steps(theirs, 'z', 'x', 'y')).steps)).toBe(order);
+    }
+  });
+
+  it('does not fail on tasks with missing parts', () => {
+    const bare = (more: object) => ({ id: 'a', updatedAt: at(2), ...more }) as unknown as Task;
+    expect(joinTask(bare({}), bare({ title: 'mine', steps: null }), bare({ notes: 'theirs', steps: 'x' }))).toEqual({ id: 'a', title: 'mine', notes: 'theirs', steps: [], categoryIds: [], updatedAt: at(2) });
+  });
+
+  describe('a repeating task completed in both windows', () => {
+    const next = (id: string, more: Partial<Task> = {}) => task(id, 'Water the plants', 2, { createdAt: at(2), ...more });
+    const done = (updated: number, repeatSpawnedId: string) => task('a', 'Water the plants', updated, { completed: true, repeatSpawnedId });
+    const old = { ...empty, tasks: [task('a', 'Water the plants', 1, { completed: false })] };
+    const join = (mine: Task[], theirs: Task[]) => {
+      const { tasks } = mergeAppData(old, { ...empty, tasks: mine }, { ...empty, tasks: theirs });
+      return { left: tasks.map((entry) => entry.id).sort().join(' '), points: tasks.find((entry) => entry.id === 'a')?.repeatSpawnedId };
+    };
+
+    it('leaves one next occurrence', () => {
+      expect(join([done(2, 'mine'), next('mine')], [done(3, 'theirs'), next('theirs')])).toEqual({ left: 'a theirs', points: 'theirs' });
+      expect(join([done(3, 'mine'), next('mine')], [done(2, 'theirs'), next('theirs')])).toEqual({ left: 'a mine', points: 'mine' });
+    });
+
+    it('leaves the one that was worked on, and both if both were', () => {
+      const edited = { title: 'Water the roses', updatedAt: at(5) };
+      expect(join([done(2, 'mine'), next('mine', edited)], [done(3, 'theirs'), next('theirs')])).toEqual({ left: 'a mine', points: 'mine' });
+      expect(join([done(2, 'mine'), next('mine', edited)], [done(3, 'theirs'), next('theirs', edited)])).toEqual({ left: 'a mine theirs', points: 'theirs' });
+    });
+
+    it('leaves the one that is still there when the other was deleted', () => {
+      expect(join([done(2, 'mine'), next('mine')], [done(3, 'theirs')])).toEqual({ left: 'a mine', points: 'mine' });
+      expect(join([done(2, 'mine')], [done(3, 'theirs'), next('theirs')])).toEqual({ left: 'a theirs', points: 'theirs' });
+    });
+
+    it('leaves the one that was worked on, also when the other window had just dropped it', () => {
+      const base = { ...empty, tasks: [done(2, 'mine'), next('mine')] };
+      const local = { ...empty, tasks: [done(2, 'mine'), next('mine', { title: 'Water the roses', updatedAt: at(5) })] };
+      const incoming = { ...empty, tasks: [done(3, 'theirs'), next('theirs')] };
+      for (const { tasks } of [mergeAppData(base, local, incoming), mergeAppData(base, incoming, local)]) {
+        expect(tasks.map((entry) => entry.id).sort()).toEqual(['a', 'mine']);
+        expect(tasks.find((entry) => entry.id === 'a')?.repeatSpawnedId).toBe('mine');
+      }
+    });
+
+    it('stays the same when the join is joined again', () => {
+      const [local, incoming] = [[done(2, 'mine'), next('mine')], [done(3, 'theirs'), next('theirs')]].map((tasks) => ({ ...empty, tasks }));
+      const joined = mergeAppData(old, local, incoming);
+      expect(mergeAppData(incoming, joined, incoming)).toEqual(joined);
+      expect(mergeAppData(incoming, incoming, joined)).toEqual(joined);
+    });
+
+    it('is kept twice rather than dropped when its times can not be read', () => {
+      const unreadable = { createdAt: new Date(NaN), updatedAt: new Date(NaN) };
+      expect(join([done(2, 'mine'), next('mine', unreadable)], [done(3, 'theirs'), next('theirs', unreadable)]).left).toBe('a mine theirs');
+    });
+
+    it('is not mixed up with one completed in one window only', () => {
+      expect(join([done(2, 'mine'), next('mine')], [{ ...old.tasks[0], notes: 'x', updatedAt: at(3) }])).toEqual({ left: 'a mine', points: 'mine' });
+    });
+  });
+
+  describe('two tags with the same name', () => {
+    const tag = (id: string, name: string, created: number) => ({ id, name, createdAt: at(created), updatedAt: at(created) }) as Data['categories'][number];
+    const tagged = (id: string, ...categoryIds: string[]) => task(id, id, 2, { categoryIds });
+
+    it('become one, the older one, and every task keeps it', () => {
+      const mine = { ...empty, categories: [tag('late', 'home ', 5)], tasks: [tagged('here', 'late')] };
+      const theirs = { ...empty, categories: [tag('early', 'Home', 4)], tasks: [tagged('there', 'early'), tagged('both', 'early', 'late')] };
+      for (const merged of [mergeAppData(empty, mine, theirs), mergeAppData(empty, theirs, mine)]) {
+        expect(merged.categories.map((entry) => entry.id)).toEqual(['early']);
+        expect(merged.tasks.map((entry) => entry.categoryIds)).toEqual([['early'], ['early'], ['early']]);
+      }
+    });
+
+    it('become one also when both windows gave different tags that name', () => {
+      const base = { ...empty, categories: [tag('a', 'One', 1), tag('b', 'Two', 2)], tasks: [tagged('x', 'a', 'b')] };
+      const renamed = (id: string) => ({ ...base, categories: base.categories.map((entry) => (entry.id === id ? { ...entry, name: 'Same', updatedAt: at(6) } : entry)) });
+      const merged = mergeAppData(base, renamed('a'), renamed('b'));
+      expect(merged.categories.map((entry) => entry.id)).toEqual(['a']);
+      expect(merged.tasks[0].categoryIds).toEqual(['a']);
+    });
+
+    it('leave no task without its tag when the other window already made them one', () => {
+      const [early, late] = [tag('early', 'Home', 4), tag('late', 'home', 5)];
+      const base = { ...empty, categories: [late] };
+      const merged = mergeAppData(base, { ...base, tasks: [tagged('new', 'late')] }, { ...empty, categories: [early] });
+      expect(merged.categories).toEqual([early]);
+      expect(merged.tasks[0].categoryIds).toEqual(['early']);
+    });
+
+    it('are told apart from tags with another name or none', () => {
+      const categories = [tag('a', 'Home', 1), tag('b', 'Homes', 1), { id: 'c' }, { id: 'd' }] as Data['categories'];
+      expect(ids(mergeAppData(empty, { ...empty, categories }, empty).categories)).toBe('abcd');
+    });
   });
 
   it('keeps a task that one window changed and the other deleted, with its list, and drops the untouched ones', () => {

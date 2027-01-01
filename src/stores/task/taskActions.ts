@@ -5,6 +5,7 @@ import { generateId } from '../../utils/storage.ts';
 import { describeAddedTask } from '../../utils/addedTask.ts';
 import { alertTime, effectiveReminder, normalizeDueTime, normalizeRemindBefore, settleSnooze } from '../../utils/reminderTime.ts';
 import { MAX_TASKS } from '../../utils/backup.ts';
+import { untouched } from '../../utils/windowSync.ts';
 import { useToastStore } from '../toastStore.ts';
 import { DUE_TODAY_NOTE, isDueToday } from '../../utils/myDay.ts';
 import { computeNextDueDate, normalizeInterval } from '../../utils/repeat.ts';
@@ -242,6 +243,8 @@ export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreCon
    * - Completing drops a snooze; Undo puts it back (unless the reminder moved meanwhile), like the bulk Undo does.
    * - Undo of a repeating task removes the occurrence that completing it created, but only while that
    *   one is still open, so a task you already finished is not thrown away.
+   * - Another window completed the task too, and its next occurrence is the one that was kept (utils/windowSync.ts):
+   *   Undo removes that one, but only as it was made, so nothing that was worked on there is thrown away.
    * - The next occurrence starts with all steps open, no My Day, and a reminder moved by the same
    *   number of days as the due date.
    * - Reopening a completed repeating task forgets which occurrence it created, so completing it
@@ -288,7 +291,7 @@ export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreCon
       if (!current || !current.completed) return;
       set((state) => ({
         tasks: state.tasks
-          .filter((t) => !(spawnedId && t.id === spawnedId && !t.completed))
+          .filter((t) => t.completed || !((spawnedId && t.id === spawnedId) || (t.id === current.repeatSpawnedId && untouched(t))))
           // A snooze it had comes back with it, as long as its reminder has not moved meanwhile (see settleSnooze)
           .map((t) => (t.id === id ? settleSnooze(task, { ...t, completed: false, repeatSpawnedId: undefined, snoozedUntil: task.snoozedUntil, updatedAt: new Date() }) : t)),
       }));
