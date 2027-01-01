@@ -337,3 +337,33 @@ test('clicks between two tasks select nothing, and text in the details can still
   await panel.getByRole('heading', { name: 'Task details' }).dblclick();
   expect((await selectedText()).trim()).not.toBe('');
 });
+
+test('tasks of a list are put in order with the mouse and with Alt and the arrow keys, and stay there', async ({ page }) => {
+  await openApp(page);
+  await createList(page, 'Errands');
+  await goTo(page, 'Errands');
+  const titles = ['one', 'two', 'three', 'four'];
+  for (const title of titles) await addTask(page, title);
+  const rows = page.getByRole('main').getByRole('listitem');
+  const shown = async () => {
+    const texts = await rows.allInnerTexts();
+    return texts.map((text) => titles.find((title) => text.includes(title)));
+  };
+  await expect.poll(shown).toEqual(titles);
+
+  const [from, to] = [(await row(page, 'four').boundingBox())!, (await row(page, 'two').boundingBox())!];
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(shown).toEqual(['one', 'four', 'two', 'three']);
+
+  await row(page, 'one').focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(shown).toEqual(['four', 'one', 'two', 'three']);
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(shown).toEqual(['four', 'two', 'one', 'three']);
+
+  await page.reload();
+  await expect.poll(shown).toEqual(['four', 'two', 'one', 'three']);
+});

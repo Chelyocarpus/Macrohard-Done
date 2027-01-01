@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppState, Task } from '../types/index.ts';
+import { moveBetween } from './listOrder.ts';
 import { containsAll, joinItems, mergeAppData } from './windowSync.ts';
 
 const at = (minute: number) => new Date(2026, 10, 30, 9, minute);
@@ -124,7 +125,7 @@ describe('mergeAppData', () => {
     expect([joined.dueDate, joined.dueTime]).toEqual([friday, undefined]);
   });
 
-  it('keeps a move to another list when the other window only gave the task a new place in the old one', () => {
+  it('keeps a move to another list when the other window moved the task within the old one', () => {
     const old = task('a', 'a', 1, { listId: 'one', order: 1 });
     const [moved, shifted] = [{ ...old, listId: 'two', order: 7, updatedAt: at(2) }, { ...old, order: 2, updatedAt: at(3) }];
     expect(joinTask(old, moved, shifted)).toMatchObject({ listId: 'two', order: 7 });
@@ -226,8 +227,43 @@ describe('mergeAppData', () => {
     });
   });
 
+  it('keeps a move of two tasks, and of two tags, made in two windows', () => {
+    const tag = (id: string, order: number, movedAt?: Date) => ({ id, name: id, order, movedAt, createdAt: at(0), updatedAt: at(0) }) as Data['categories'][number];
+    const data = (a: number, d: number, tags: Data['categories']) => ({ ...empty, categories: tags, tasks: [task('a', 'a', a ? 2 : 1, { order: a }), task('b', 'b', 1, { order: 1 }), task('c', 'c', 1, { order: 2 }), task('d', 'd', d === 3 ? 1 : 3, { order: d })] });
+    const base = data(0, 3, [tag('x', 0), tag('y', 1), tag('z', 2)]);
+    const mine = data(1.5, 3, [tag('y', 1), tag('x', 1.5, at(2)), tag('z', 2)]);
+    const theirs = data(0, 0.5, [tag('z', -1, at(1)), tag('x', 0), tag('y', 1)]);
+    for (const merged of [mergeAppData(base, mine, theirs), mergeAppData(base, theirs, mine)]) {
+      expect(ids([...merged.tasks].sort((one, other) => one.order - other.order))).toBe('dbac');
+      expect(ids(merged.categories)).toBe('zyx');
+    }
+  });
+
+  it('keeps a move made in one window when the other numbered all again at a later time', () => {
+    const tag = (id: string, order: number, movedAt?: Date) => ({ id, name: id, order, movedAt, createdAt: at(0), updatedAt: at(0) }) as Data['categories'][number];
+    const base = { ...empty, categories: [tag('a', 4), tag('b', 4), tag('c', 5), tag('d', 6)], tasks: [task('a', 'a', 1, { order: 4 }), task('b', 'b', 1, { order: 4 }), task('c', 'c', 1, { order: 5 }), task('d', 'd', 1, { order: 6 })] };
+    const numbered = { ...empty, categories: [tag('a', 0), tag('c', 1, at(9)), tag('b', 2), tag('d', 3)], tasks: [task('a', 'a', 1, { order: 0 }), task('c', 'c', 9, { order: 1 }), task('b', 'b', 1, { order: 2 }), task('d', 'd', 1, { order: 3 })] };
+    const moved = { ...base, categories: [tag('d', -1, at(5)), ...base.categories.slice(0, 3)], tasks: [...base.tasks.slice(0, 3), task('d', 'd', 5, { order: -1 })] };
+    for (const merged of [mergeAppData(base, numbered, moved), mergeAppData(base, moved, numbered)]) {
+      expect(ids(merged.categories)).toBe('dacb');
+      expect(ids([...merged.tasks].sort((one, other) => one.order - other.order))).toBe('dacb');
+    }
+  });
+
+  it('keeps both moves when one window had to make room among the same tasks', () => {
+    const base = { ...empty, tasks: [task('a', 'a', 1, { order: 1 }), task('b', 'b', 1, { order: 1 }), task('c', 'c', 1, { order: 2 })] };
+    const move = (minute: number, id: string, before?: string, after?: string) => {
+      const orders = moveBetween(base.tasks, id, before, after);
+      return { ...base, tasks: base.tasks.map((entry) => ({ ...entry, order: orders.get(entry.id) ?? entry.order, updatedAt: entry.id === id ? at(minute) : entry.updatedAt })) };
+    };
+    const [between, first] = [move(2, 'c', 'a', 'b'), move(3, 'b', undefined, 'a')];
+    for (const merged of [mergeAppData(base, between, first), mergeAppData(base, first, between)]) {
+      expect(ids([...merged.tasks].sort((one, other) => one.order - other.order))).toBe('bac');
+    }
+  });
+
   describe('two tags with the same name', () => {
-    const tag = (id: string, name: string, created: number) => ({ id, name, createdAt: at(created), updatedAt: at(created) }) as Data['categories'][number];
+    const tag = (id: string, name: string, created: number) => ({ id, name, order: created, createdAt: at(created), updatedAt: at(created) }) as Data['categories'][number];
     const tagged = (id: string, ...categoryIds: string[]) => task(id, id, 2, { categoryIds });
 
     it('become one, the older one, and every task keeps it', () => {
@@ -319,17 +355,25 @@ describe('containsAll', () => {
   });
 
   it('is false when the tags are in another order there, and true when only new ones were added here', () => {
-    const tag = (id: string, created = -30) => ({ id, name: id, updatedAt: at(-30), createdAt: at(created) }) as unknown as Data['categories'][number];
-    expect(contains({ ...empty, categories: [tag('a'), tag('b')] }, { ...empty, categories: [tag('b'), tag('a')] })).toBe(false);
-    expect(contains({ ...empty, categories: [tag('a'), tag('new', 30), tag('b')] }, { ...empty, categories: [tag('a'), tag('b')] })).toBe(true);
+    const tag = (id: string, order: number, created = -30) => ({ id, name: id, order, updatedAt: at(-30), createdAt: at(created) }) as unknown as Data['categories'][number];
+    expect(contains({ ...empty, categories: [tag('a', 0), tag('b', 1)] }, { ...empty, categories: [tag('b', -1), tag('a', 0)] })).toBe(false);
+    expect(contains({ ...empty, categories: [tag('a', 0), tag('new', 0.5, 30), tag('b', 1)] }, { ...empty, categories: [tag('a', 0), tag('b', 1)] })).toBe(true);
   });
 
   it('is true when the order differs only by tags moved here later, and false when the cloud holds the later move', () => {
-    const tag = (id: string, movedAt?: Date) => ({ id, name: id, updatedAt: at(-30), createdAt: at(-30), movedAt }) as unknown as Data['categories'][number];
+    const tag = (id: string, order: number, movedAt?: Date) => ({ id, name: id, order, updatedAt: at(-30), createdAt: at(-30), movedAt }) as unknown as Data['categories'][number];
     const order = (...categories: Data['categories']) => ({ ...empty, categories });
-    expect(contains(order(tag('c', at(5)), tag('a'), tag('b')), order(tag('a'), tag('b'), tag('c')))).toBe(true);
-    expect(contains(order(tag('c', at(5)), tag('a'), tag('b')), order(tag('a'), tag('b'), tag('c', at(6))))).toBe(false);
-    expect(contains(order(tag('c', at(5)), tag('a'), tag('b')), order(tag('b', at(1)), tag('a'), tag('c')))).toBe(false); // another tag was moved there
+    expect(contains(order(tag('c', -1, at(5)), tag('a', 0), tag('b', 1)), order(tag('a', 0), tag('b', 1), tag('c', 2)))).toBe(true);
+    expect(contains(order(tag('c', -1, at(5)), tag('a', 0), tag('b', 1)), order(tag('a', 0), tag('b', 1), tag('c', 2, at(6))))).toBe(false);
+    expect(contains(order(tag('c', -1, at(5)), tag('a', 0), tag('b', 1)), order(tag('b', -1, at(1)), tag('a', 0), tag('c', 2)))).toBe(false); // another tag was moved there
+    // "x" was moved there, "y" here later: the move of "x" is not known here
+    expect(contains(order(tag('y', -1, at(6)), tag('x', 0), tag('a', 1)), order(tag('x', -1, at(5)), tag('a', 1), tag('y', 2)))).toBe(false);
+  });
+
+  it('is true when the tags were only numbered again here to make room for the moved one', () => {
+    const tag = (id: string, order: number, movedAt?: Date) => ({ id, name: id, order, updatedAt: at(-30), createdAt: at(-30), movedAt }) as unknown as Data['categories'][number];
+    const [local, cloud] = [[tag('a', 0), tag('c', 1, at(5)), tag('b', 2)], [tag('a', 4), tag('b', 4), tag('c', 5)]];
+    expect(contains({ ...empty, categories: local }, { ...empty, categories: cloud })).toBe(true);
   });
 
   it('is false when a disabled preset of the cloud copy is not disabled here', () => {

@@ -1,4 +1,5 @@
 import type { AppState, Category, SubTask, Task } from '../types/index.ts';
+import { inOrder } from './listOrder.ts';
 import { settleSnooze } from './reminderTime.ts';
 import { normalizeCategoryName } from './tagName.ts';
 
@@ -21,8 +22,8 @@ import { normalizeCategoryName } from './tagName.ts';
  *   of them come from the later change. A due time needs a day, so the two are joined apart only while the task had a day
  *   all along (a new time here, another day there: both stay).
  * - The tags and steps of a task are joined one by one. A snooze goes when the join completes the task or moves its reminder.
- * - A task moved to another list in one window, while the other only shifted its place in the old list: the move is kept,
- *   whichever was later.
+ * - A task moved to another list in one window, while the other moved it within the old list: the move to the other list
+ *   is kept, whichever was later. A place in a list it has left means nothing.
  * - Deleted in one window: it stays deleted. Only a task or step that the other window changed (more than its place) is
  *   kept: it can be deleted again, a lost edit can't be recovered.
  * - A repeating task completed in both: each window made a next occurrence. One is kept, and one that was worked on is
@@ -235,14 +236,17 @@ export function containsAll(local: Data, cloud: Data, since: number): boolean {
       return !!found && JSON.stringify(found) === JSON.stringify(item);
     });
   };
-  // The order of tags is only their place in the array. A tag moved here after the cloud copy's last move of it may stand
-  // elsewhere; the others must be in the cloud's order, or the other window's order would be overwritten.
+  // Both copies hold their tags sorted. A tag moved here after the cloud copy's last move of it may stand elsewhere; the
+  // others must be in the cloud's order, or the other window's move would be overwritten. Their order is compared, not
+  // their numbers: those also change to make room for another tag (utils/listOrder.ts). A tag moved there
+  // later than here was not taken in yet.
   const sameOrder = <T extends Item>(mine: readonly T[], theirs: readonly T[]) => {
     const [here, there] = [byId(mine), byId(theirs)];
     const movedHere = (id: string) => time(here.get(id)?.movedAt) > time(there.get(id)?.movedAt);
     const rest = theirs.filter((item) => !movedHere(item.id));
     const shared = mine.filter((item) => there.has(item.id) && !movedHere(item.id));
-    return shared.length === rest.length && shared.every((item, place) => item.id === rest[place].id);
+    const movedThere = theirs.some((item) => time(item.movedAt) > time(here.get(item.id)?.movedAt));
+    return !movedThere && shared.length === rest.length && shared.every((item, place) => item.id === rest[place].id);
   };
   return asNew(local.tasks, cloud.tasks)
     && sameOrder(local.categories, cloud.categories)
@@ -319,7 +323,7 @@ export function mergeAppData(base: Data, local: Data, incoming: Data): Data {
   // By id first: a tag that was renamed counts with the name this window knows it by
   const gone = [...byId([...base.categories, ...incoming.categories, ...local.categories]).values()].filter((tag) => !hasTag.has(tag.id));
   const replacedBy = sameNamedTags(allTags, gone);
-  const categories = allTags.filter((tag) => !replacedBy.has(tag.id));
+  const categories = inOrder(allTags.filter((tag) => !replacedBy.has(tag.id)));
 
   // A list deleted in one window while the other added or changed a task in it: the list comes back for that task
   const known = new Set(lists.map((list) => list.id));

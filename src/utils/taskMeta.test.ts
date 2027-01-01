@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Category } from '../types/index.ts';
 import { repeatLabel, reminderLabel, dueLabel, stepSegments, splitTags, noteExcerpt } from './taskMeta.ts';
 
-const tag = (id: string): Category => ({ id, name: id, createdAt: new Date(0), updatedAt: new Date(0) });
+const tag = (id: string): Category => ({ id, name: id, order: 0, createdAt: new Date(0), updatedAt: new Date(0) });
 
 describe('repeatLabel', () => {
   it('is empty without a repeat', () => {

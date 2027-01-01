@@ -69,7 +69,8 @@ export interface TaskStore extends AppState {
   /** Moves a step one place up (-1) or down (1). Does nothing at either end. */
   moveSubTask: (taskId: string, subTaskId: string, direction: -1 | 1) => void;
   processRepeatingTasks: () => void;
-  reorderTasks: (taskIds: string[], listId: string) => void;
+  /** Moves a task to where it is in `shownIds`: the tasks of its list that are on screen, in their new order */
+  moveTask: (taskId: string, shownIds: readonly string[]) => void;
   
   // List actions
   addList: (name: string, color?: string, emoji?: string, groupId?: string | null) => void;

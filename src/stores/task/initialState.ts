@@ -1,4 +1,5 @@
 import type { Task, AppState, Category, ThemePreference, ViewType } from '../../types/index.ts';
+import { inOrder } from '../../utils/listOrder.ts';
 import { isPageView } from '../../utils/routes.ts';
 import { loadFromStorage } from '../../utils/storage.ts';
 import { isDarkFor, resolveThemePreference } from '../../utils/theme.ts';
@@ -31,7 +32,7 @@ export function loadInitialState(savedState: Partial<AppState> | null = loadFrom
   const loadedTasks = rollOverMyDay(migratedTasks);
   const myDayChangedOnLoad = loadedTasks !== migratedTasks;
 
-  // Migrate categories to remove near-duplicates
+  // Migrate categories to remove near-duplicates, and sort them by their place
   const migratedCategories = (() => {
     if (!savedState?.categories) return [];
     
@@ -51,7 +52,7 @@ export function loadInitialState(savedState: Partial<AppState> | null = loadFrom
       }
     }
     
-    return deduplicatedCategories;
+    return inOrder(deduplicatedCategories);
   })();
   
   // Theme: files saved before the "follow the device" choice existed only have the light/dark they showed, so that

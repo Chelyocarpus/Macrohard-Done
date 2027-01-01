@@ -2,6 +2,7 @@ import { startOfDay } from 'date-fns';
 import { formatShortDate } from '../../utils/dateUtils.ts';
 import type { Task } from '../../types/index.ts';
 import { generateId } from '../../utils/storage.ts';
+import { byPlace, moveBetween } from '../../utils/listOrder.ts';
 import { describeAddedTask } from '../../utils/addedTask.ts';
 import { alertTime, effectiveReminder, normalizeDueTime, normalizeRemindBefore, settleSnooze } from '../../utils/reminderTime.ts';
 import { MAX_TASKS } from '../../utils/backup.ts';
@@ -13,7 +14,7 @@ import { buildNextOccurrence, deduplicateCategoryIds, normalizeRepeat, toDayKey,
 import type { NewTaskOptions, StoreContext, TaskStore } from './types.ts';
 
 /** Task actions: adding, changing, completing, pinning and ordering tasks and their steps, and the daily My Day and repeat passes. */
-export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreContext): Pick<TaskStore, 'addTask' | 'updateTask' | 'deleteTask' | 'toggleTask' | 'toggleImportant' | 'toggleMyDay' | 'togglePin' | 'toggleGlobalPin' | 'addSubTask' | 'toggleSubTask' | 'deleteSubTask' | 'moveSubTask' | 'processRepeatingTasks' | 'rolloverMyDay' | 'reorderTasks' | 'snoozeTasks'> => ({
+export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreContext): Pick<TaskStore, 'addTask' | 'updateTask' | 'deleteTask' | 'toggleTask' | 'toggleImportant' | 'toggleMyDay' | 'togglePin' | 'toggleGlobalPin' | 'addSubTask' | 'toggleSubTask' | 'deleteSubTask' | 'moveSubTask' | 'processRepeatingTasks' | 'rolloverMyDay' | 'moveTask' | 'snoozeTasks'> => ({
   /**
    * Adds a task. Returns true when it was created.
    *
@@ -503,33 +504,40 @@ export const createTaskActions = ({ set, get, saveState, flushWrites }: StoreCon
   },
 
   /**
-   * Apply a new order for the tasks of a list.
+   * Moves one task to another place in its list. Only that task counts as changed, and normally only it is written (see
+   * `moveBetween`), so moving two different tasks in two windows or on two devices is no conflict.
    *
    * Robustness / pitfalls guarded against:
-   * - Partial id lists (e.g. only the tasks visible under a search filter): hidden tasks keep
-   *   their slots and the visible ones are re-ordered within the slots visible tasks occupied,
-   *   so orders never collide and hidden tasks are not shuffled.
-   * - Unknown or duplicate ids are ignored.
-   * - Orders are rewritten as a clean 0..n-1 sequence for the list.
+   * - Partial id lists (e.g. only the tasks visible under a search filter): hidden tasks are not touched and keep their
+   *   places among each other.
+   * - Stale ids: the list is read from the store at the moment of the move. A task that is gone is not moved, and ids that
+   *   are unknown or of another list are ignored.
+   * - Tasks pinned everywhere are always shown first, then those pinned in the list, then the others: the place is found
+   *   among the tasks pinned like this one, so a drop past such a line lands at its near side.
+   * - No room between the two neighbours: the next ones get new numbers too. Only the moved one gets a new change time,
+   *   so an edit or move of another one made elsewhere is not overruled by it.
+   * - Nothing moved: nothing is written or uploaded.
    */
-  reorderTasks: (taskIds: string[], listId: string) => {
-    const listTasks = get().tasks
-      .filter((task) => task.listId === listId)
-      .sort((a, b) => a.order - b.order);
-    const listTaskIds = new Set(listTasks.map((task) => task.id));
-    const queue = Array.from(new Set(taskIds)).filter((id) => listTaskIds.has(id));
-    const reorderedIds = new Set(queue);
+  moveTask: (taskId: string, shownIds: readonly string[]) => {
+    const { tasks } = get();
+    const moved = tasks.find((task) => task.id === taskId);
+    if (!moved) return;
+    const siblings = tasks.filter((task) => task.listId === moved.listId).sort(byPlace);
+    const pinnedAlike = new Set(siblings
+      .filter((task) => task.pinned === moved.pinned && task.pinnedGlobally === moved.pinnedGlobally)
+      .map((task) => task.id));
+    const shown = shownIds.filter((id) => pinnedAlike.has(id));
+    const place = shown.indexOf(taskId);
+    if (place < 0) return;
 
-    let next = 0;
-    const finalOrder = listTasks.map((task) => (reorderedIds.has(task.id) ? queue[next++] : task.id));
-    const newOrderById = new Map(finalOrder.map((id, index) => [id, index]));
-
+    const orders = moveBetween(siblings, taskId, shown[place - 1], shown[place + 1]);
+    if (orders.size === 0) return;
+    const now = new Date();
     set((state) => ({
       tasks: state.tasks.map((task) => {
-        const newOrder = newOrderById.get(task.id);
-        return task.listId === listId && newOrder !== undefined && newOrder !== task.order
-          ? { ...task, order: newOrder, updatedAt: new Date() }
-          : task;
+        const order = orders.get(task.id);
+        if (order === undefined) return task;
+        return task.id === taskId ? { ...task, order, updatedAt: now } : { ...task, order };
       }),
     }));
     saveState();

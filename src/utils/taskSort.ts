@@ -1,4 +1,5 @@
 import type { Task, ListSortMode } from '../types/index.ts';
+import { byPlace } from './listOrder.ts';
 
 export const SORT_OPTIONS: { value: ListSortMode; label: string }[] = [
   { value: 'manual', label: 'Manual (drag to reorder)' },
@@ -31,8 +32,6 @@ const time = (date: Date | string | undefined): number | null => {
 export function sortTasks(tasks: Task[], mode: ListSortMode = 'manual', reverse = false): Task[] {
   if (mode === 'manual' && !reverse) return tasks;
 
-  const byOrder = (a: Task, b: Task) => a.order - b.order;
-
   const compare = (a: Task, b: Task): number => {
     switch (mode) {
       case 'importance':
@@ -56,6 +55,6 @@ export function sortTasks(tasks: Task[], mode: ListSortMode = 'manual', reverse 
     }
   };
 
-  const sorted = [...tasks].sort((a, b) => compare(a, b) || byOrder(a, b));
+  const sorted = [...tasks].sort((a, b) => compare(a, b) || byPlace(a, b));
   return reverse ? sorted.reverse() : sorted;
 }

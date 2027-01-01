@@ -58,12 +58,11 @@ function neighbourOf(id: string): string | null {
  * - Not in a manually ordered list (smart lists, sorted lists, reversed order): nothing is written and
  *   a message explains why, instead of silently doing nothing or changing a hidden order.
  * - First task up / last task down, completed tasks, unknown ids: no write (`computeMovedOrder`).
- * - Pinned tasks stay above unpinned ones: swaps never cross that line, so the move can't be undone by
- *   the list's own pinned-first sorting.
- * - Search filter active: `reorderTasks` only reorders the visible ids inside their own slots, so hidden
- *   tasks keep their places.
+ * - Tasks pinned everywhere stay above those pinned in the list, and those above the others: swaps never cross
+ *   such a line, so the move can't be undone by the list's own pinned-first sorting.
+ * - Search filter active: `moveTask` writes only the moved task, so hidden tasks keep their places.
  * - Stale state: the order is computed from the store at the moment of the key press, not from an
- *   earlier render, and the write is one synchronous `reorderTasks` call (no partial update).
+ *   earlier render, and the write is one synchronous `moveTask` call (no partial update).
  * - Holding the key down repeats the move, one committed step at a time; each step re-reads the store.
  */
 function moveSelectedTask(taskId: string, delta: -1 | 1): void {
@@ -82,12 +81,10 @@ function moveSelectedTask(taskId: string, delta: -1 | 1): void {
 
   const ordered = sortTasks(state.getTasksForCurrentView(), 'manual', false);
   const active = ordered.filter((task) => !task.completed);
-  const completed = ordered.filter((task) => task.completed);
-  const isPinned = (task: { pinned: boolean; pinnedGlobally: boolean }) => task.pinned || task.pinnedGlobally;
-  const moved = computeMovedOrder(active, taskId, delta, (a, b) => isPinned(a) === isPinned(b));
+  const moved = computeMovedOrder(active, taskId, delta, (a, b) => a.pinned === b.pinned && a.pinnedGlobally === b.pinnedGlobally);
   if (!moved) return; // at an edge, a completed task, or across the pinned line
 
-  state.reorderTasks([...moved, ...completed.map((task) => task.id)], state.currentListId);
+  state.moveTask(taskId, moved);
   focusTaskRowSoon(taskId);
 }
 

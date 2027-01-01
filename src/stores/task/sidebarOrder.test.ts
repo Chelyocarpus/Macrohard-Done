@@ -68,6 +68,31 @@ describe('moveCategory', () => {
     expect(names(store)).toEqual(start);
   });
 
+  it('changes only the moved tag, and a new tag still goes last', async () => {
+    const store = await freshStore();
+    for (const name of ['aaa', 'bbb', 'ccc', 'ddd']) store.getState().addCategory(name);
+    const before = store.getState().categories;
+    store.getState().moveCategory(id(store, 'ddd'), id(store, 'bbb'));
+    expect(store.getState().categories.filter((tag) => !before.includes(tag)).map((tag) => tag.name)).toEqual(['ddd']);
+    store.getState().moveCategory(id(store, 'aaa'), id(store, 'ccc'));
+    store.getState().addCategory('eee');
+    expect(names(store).slice(-5)).toEqual(['ddd', 'bbb', 'ccc', 'aaa', 'eee']);
+    const orders = store.getState().categories.map((tag) => tag.order);
+    expect(orders).toEqual([...orders].sort((one, two) => one - two));
+    expect(new Set(orders).size).toBe(orders.length);
+  });
+
+  it('makes room between two tags with the same number', async () => {
+    const store = await freshStore();
+    for (const name of ['aaa', 'bbb', 'ccc']) store.getState().addCategory(name);
+    store.setState({ categories: store.getState().categories.slice(-3).map((tag, index) => ({ ...tag, order: index === 2 ? 1 : 0 })) });
+    const [first, second] = names(store);
+    store.getState().moveCategory(id(store, 'ccc'), id(store, second));
+    expect(names(store)).toEqual([first, 'ccc', second]);
+    expect(store.getState().categories.map((tag) => tag.order)).toEqual([0, 1, 2]);
+    expect(store.getState().categories.filter((tag) => tag.movedAt).map((tag) => tag.name)).toEqual(['ccc']);
+  });
+
   it('changes nothing for a tag that is gone or dropped on itself', async () => {
     const store = await freshStore();
     for (const name of ['aaa', 'bbb']) store.getState().addCategory(name);

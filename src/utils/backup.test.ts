@@ -37,7 +37,7 @@ const source = (over: Partial<BackupSource> = {}): BackupSource => ({
     { id: 'l1', name: 'Home', emoji: '🏠', color: '#16a34a', isSystem: false, taskCount: 5, groupId: 'g1', order: 4, createdAt: new Date('2026-10-01T00:00:00Z'), sortMode: 'dueDate' },
   ],
   listGroups: [{ id: 'g1', name: 'Life', collapsed: true, order: 0, createdAt: new Date('2026-10-01T00:00:00Z') }],
-  categories: [{ id: 'c1', name: 'Errands', color: '#d97706', createdAt: new Date('2026-10-02T00:00:00Z'), updatedAt: new Date('2026-10-03T00:00:00Z') }],
+  categories: [{ id: 'c1', name: 'Errands', color: '#d97706', order: 0, createdAt: new Date('2026-10-02T00:00:00Z'), updatedAt: new Date('2026-10-03T00:00:00Z') }],
   customTimePresets: [{ id: 'p1', label: 'Lunch', hour: 12, minute: 30, isCustom: true, createdAt: new Date('2026-10-04T00:00:00Z') }],
   disabledBuiltInPresets: ['evening'],
   themePreference: 'dark', rowDensity: 'comfortable', sidebarCollapsed: true,
@@ -104,6 +104,14 @@ describe('createBackup / parseBackup round trip', () => {
     expect(result.data.customTimePresets[0]).toMatchObject({ id: 'p1', hour: 12, minute: 30 });
     expect(result.data.disabledBuiltInPresets).toEqual(['evening']);
     expect(result.data.settings).toEqual({ themePreference: 'dark', rowDensity: 'comfortable', sidebarCollapsed: true });
+  });
+
+  it('keeps the places of the tags, and takes the order in the file when it has none', () => {
+    const tag = (id: string, order?: number) => ({ id, name: id, order });
+    const places = (...categories: object[]) => parseOk(file(okData({ categories }))).data.categories.map((entry) => `${entry.id}:${entry.order}`).join(' ');
+    expect(places(tag('a', 1.5), tag('b', -2), tag('c', 1))).toBe('b:-2 c:1 a:1.5');
+    expect(places(tag('b'), tag('a'))).toBe('b:0 a:1');
+    expect(places(tag('b', 7), { ...tag('a'), order: 'x' })).toBe('b:0 a:1');
   });
 
   it('exports an empty app as a valid, importable file', () => {

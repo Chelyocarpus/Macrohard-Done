@@ -1,5 +1,6 @@
 import { isToday, isTomorrow, startOfDay, addDays } from 'date-fns';
 import type { TaskFilter } from '../../types/index.ts';
+import { byPlace } from '../../utils/listOrder.ts';
 import { isPlanned } from '../../utils/planned.ts';
 import { isInMyDay } from '../../utils/myDay.ts';
 import type { StoreContext, TaskStore } from './types.ts';
@@ -55,7 +56,7 @@ export const createTaskQueries = ({ get }: StoreContext): Pick<TaskStore, 'getFi
       if (a.pinned && !b.pinned) return -1;
       if (!a.pinned && b.pinned) return 1;
       // Within same pin status, sort by order
-      return a.order - b.order;
+      return byPlace(a, b);
     });
   },
 
