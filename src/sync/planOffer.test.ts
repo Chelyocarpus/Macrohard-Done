@@ -106,12 +106,22 @@ describe('planPrices', () => {
 
 describe('planOffers', () => {
   it('calculates each currency by itself', () => {
-    expect(planOffers('EUR 4, USD 5, JPY 500', 'EUR 36, USD 45, JPY 5000', true)).toEqual([
+    expect(planOffers('EUR 4, USD 5, JPY 500', 'EUR 36, USD 45, JPY 5000', 'true')).toEqual([
       { currency: 'EUR', prices: planPrices('€4', '€36', true) },
       { currency: 'USD', prices: planPrices('$5', '$45', true) },
       { currency: 'JPY', prices: planPrices('¥500', '¥5000', true) },
     ]);
     expect(planOffers('EUR 4, USD 5', 'USD 45, EUR 36')[1]?.prices).toMatchObject({ yearly: { price: '$3.75' }, saving: '$15', summary: '$45 a year ($3.75 a month), or $5 month by month' });
+  });
+
+  it('says that VAT is included only for the currencies that are named', () => {
+    const withVat = (vat?: string) => planOffers('EUR 4, USD 5, GBP 4', 'EUR 36, USD 45, GBP 36', vat).filter(({ prices }) => JSON.stringify(prices).includes('VAT')).map(({ currency }) => currency);
+    expect(withVat('EUR')).toEqual(['EUR']);
+    expect(withVat(' eur, GBP ')).toEqual(['EUR', 'GBP']);
+    expect(withVat(' True ')).toEqual(['EUR', 'USD', 'GBP']);
+    for (const vat of [undefined, '', 'false', 'EURO', 'CHF', 'EUR, not USD', 'EUR, USD and GBP do not', 'EUR 19%']) expect(withVat(vat), vat).toEqual([]);
+    // The currency of a price that is not in a list is not known, so a code does not count for it
+    expect(JSON.stringify(planOffers('€4', '€36', 'EUR'))).not.toContain('VAT');
   });
 
   it('can calculate with every currency the browser knows', () => {
@@ -124,7 +134,7 @@ describe('planOffers', () => {
 
   it('is one offer, as written, when no list is set', () => {
     for (const [month, year] of [['€4', '€36'], ['EUR 4', 'EUR 36'], ['€4', undefined], [undefined, undefined], ['€4', 'EUR 36']]) {
-      expect(planOffers(month, year, true)).toEqual([{ currency: null, prices: planPrices(month, year, true) }]);
+      expect(planOffers(month, year, 'true')).toEqual([{ currency: null, prices: planPrices(month, year, true) }]);
     }
   });
 

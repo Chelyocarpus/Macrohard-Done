@@ -225,7 +225,7 @@ The **Plans** page (`#/plans`) sets the choices side by side: the app without a 
 
 - `VITE_SYNC_PLAN_PRICE`: the price for people who pay every month, for example `€4`. Write the amount only: the page adds "/ month".
 - `VITE_SYNC_PLAN_YEAR_PRICE`: the price of a whole year paid at once, for example `€36`. The page then shows "€3 / month" with "Billed €36 once a year" under it. It calculates the price per month (rounded up to a cent, or to a whole unit in a currency without cents, such as yen) and what people save compared with paying monthly. It shows the saving only if both prices have the same currency sign or code: `€4` and `€36`, not `€4` and `EUR 36`. Write an amount with one currency sign or code, such as `€36`, `36 €` or `CHF 36`, and no thousands separator. For yuan write `CN¥` or `CNY`: a plain `¥` counts as yen unless a price has decimals. The page calculates nothing from other text and shows it as you wrote it, per year.
-- `VITE_SYNC_PLAN_VAT_INCLUDED=true`: adds "incl. VAT" to both prices. Set it only when they include it.
+- `VITE_SYNC_PLAN_VAT_INCLUDED=true`: adds "incl. VAT" to both prices. Set it only when they include it. If you offer several currencies and only some prices include VAT, write only the codes of those currencies instead, such as `EUR` or `EUR, GBP`. For a single price like `€4`, use `true`: codes work only with a list of prices.
 - `VITE_SYNC_PLAN_FREE_MONTH=true`: says that new accounts start with a free month. This is only the text, so set it together with step 4.
 
 To offer several currencies, write both prices as a list, with the three-letter code before each amount:

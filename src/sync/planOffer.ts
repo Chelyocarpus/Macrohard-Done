@@ -114,14 +114,19 @@ export interface PlanOffer {
  * The same two settings, each with one price or with a list ("EUR 4, USD 4"). There is always at least one offer, and the first
  * one is for everybody whose currency is not in the list. A currency that only one of the lists has gets only that price. Next to
  * a list, a setting that can't be read as one is left out: nobody can tell which currency "36" belongs to.
+ * `vatIncluded`: "true" when every price includes VAT, or the codes of the currencies whose prices do ("EUR, GBP"). Codes say
+ * nothing about a price that is not in a list, because its currency is not known. Any other text ("EUR, not USD") counts for none.
  */
-export function planOffers(monthText: string | undefined, yearText: string | undefined, vatIncluded = false): [PlanOffer, ...PlanOffer[]] {
+export function planOffers(monthText: string | undefined, yearText: string | undefined, vatIncluded?: string): [PlanOffer, ...PlanOffer[]] {
+  const everyPrice = parseGitHubFlag(vatIncluded);
+  const codes = (vatIncluded ?? '').toUpperCase().split(',').map((code) => code.trim());
+  const withVat = new Set(codes.every((code) => /^[A-Z]{3}$/.test(code)) ? codes : []);
   if (!namesSeveralCurrencies(monthText) && !namesSeveralCurrencies(yearText)) {
-    return [{ currency: null, prices: planPrices(monthText, yearText, vatIncluded) }];
+    return [{ currency: null, prices: planPrices(monthText, yearText, everyPrice) }];
   }
   const month = readPriceList(monthText);
   const year = readPriceList(yearText);
-  const offer = (currency: string): PlanOffer => ({ currency, prices: planPrices(month.get(currency), year.get(currency), vatIncluded) });
+  const offer = (currency: string): PlanOffer => ({ currency, prices: planPrices(month.get(currency), year.get(currency), everyPrice || withVat.has(currency)) });
   const [first, ...others] = new Set([...month.keys(), ...year.keys()]);
   return first ? [offer(first), ...others.map(offer)] : [{ currency: null, prices: planPrices(undefined, undefined) }];
 }
@@ -153,7 +158,7 @@ export const QUICK_ADD_EXAMPLE = 'Pay rent friday 9:00 !';
 export const offeredPrices = planOffers(
   import.meta.env.VITE_SYNC_PLAN_PRICE as string | undefined,
   import.meta.env.VITE_SYNC_PLAN_YEAR_PRICE as string | undefined,
-  parseGitHubFlag(import.meta.env.VITE_SYNC_PLAN_VAT_INCLUDED as string | undefined),
+  import.meta.env.VITE_SYNC_PLAN_VAT_INCLUDED as string | undefined,
 );
 /** New accounts start with a free month. Only the text: the month itself is given by the server (free-first-month.sql). */
 export const hasFreeMonth = isPlanRequired && parseGitHubFlag(import.meta.env.VITE_SYNC_PLAN_FREE_MONTH as string | undefined);

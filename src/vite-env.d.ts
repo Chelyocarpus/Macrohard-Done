@@ -22,7 +22,7 @@ interface ImportMetaEnv {
   readonly VITE_SYNC_PLAN_PRICE?: string;
   /** Plans page: what a whole year costs when it is paid at once ("€36", or "EUR 36, USD 36"). The page calculates the price per month and the saving. */
   readonly VITE_SYNC_PLAN_YEAR_PRICE?: string;
-  /** Plans page: "true" adds "incl. VAT" to both prices. Set it only when they really include it. */
+  /** Plans page: "true" adds "incl. VAT" to both prices, and codes ("EUR") only to the prices in these currencies. Set it only when they really include it. */
   readonly VITE_SYNC_PLAN_VAT_INCLUDED?: string;
   /** Plans page: "true" says that new accounts start with a free month (run free-first-month.sql too, see README) */
   readonly VITE_SYNC_PLAN_FREE_MONTH?: string;

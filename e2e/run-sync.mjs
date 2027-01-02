@@ -105,7 +105,7 @@ function buildApp({ dist }, stack) {
     VITE_SYNC_PLAN_REQUIRED: dist === 'plan' ? 'true' : '',
     VITE_SYNC_PLAN_PRICE: dist === 'plan' ? 'EUR 4, USD 5, GBP 4' : '',
     VITE_SYNC_PLAN_YEAR_PRICE: dist === 'plan' ? 'EUR 36, USD 45, GBP 36' : '',
-    VITE_SYNC_PLAN_VAT_INCLUDED: dist === 'plan' ? 'true' : '',
+    VITE_SYNC_PLAN_VAT_INCLUDED: dist === 'plan' ? 'EUR' : '',
     VITE_SYNC_PLAN_FREE_MONTH: dist === 'plan' ? 'true' : '',
     VITE_BUG_REPORT_URL: '',
     VITE_TURNSTILE_SITE_KEY: '',

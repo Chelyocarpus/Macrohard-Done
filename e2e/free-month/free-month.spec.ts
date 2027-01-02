@@ -159,19 +159,22 @@ test('the Plans page starts in the currency of the place, and another one can be
   const sync = page.getByRole('article', { name: 'Sync' });
   const picker = sync.getByRole('combobox', { name: 'Prices in' });
   await expect(picker).toHaveValue('EUR');
+  await expect(sync.getByText('Billed €36 once a year, incl. VAT')).toBeVisible();
 
   await picker.selectOption('USD');
   await expect(sync).toContainText('$3.75/ month');
-  await expect(sync.getByText('Billed $45 once a year, incl. VAT')).toBeVisible();
+  await expect(sync.getByText('Billed $45 once a year', { exact: true })).toBeVisible();
   await expect(sync.getByRole('radio', { name: 'Yearly (save $15)' })).toBeChecked();
-  await expect(page.getByRole('row', { name: /^Price/ })).toContainText('$45 a year ($3.75 a month), or $5 month by month, incl. VAT');
-  await expect(page.getByRole('main')).not.toContainText('€');
+  await expect(page.getByRole('row', { name: /^Price/ })).toContainText('$45 a year ($3.75 a month), or $5 month by month');
+  // Only the euro prices include VAT (run-sync.mjs)
+  for (const text of ['€', 'VAT']) await expect(page.getByRole('main')).not.toContainText(text);
 
   // Signing in keeps the choice
   await signUp(page, email);
   await expectSynced(page, email);
   await expect(picker).toHaveValue('USD');
-  await expect(sync).toContainText('$45 if paid once a year, incl. VAT');
+  await expect(sync).toContainText('$45 if paid once a year');
+  await expect(sync).not.toContainText('VAT');
 });
 
 for (const { on, viewport } of [{ on: 'a computer', viewport: { width: 1280, height: 800 } }, { on: 'a phone', viewport: { width: 390, height: 844 } }]) {
