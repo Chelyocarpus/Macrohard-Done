@@ -11,6 +11,7 @@ import { useToday } from '../stores/todayStore.ts';
 import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { filterTasksByTag } from '../utils/tagFilter.ts';
 import { cn } from '../utils/cn.ts';
+import { moveTo } from '../utils/listOrder.ts';
 import { sortTasks } from '../utils/taskSort.ts';
 import { getPlannedDate, sortByPlannedDate } from '../utils/planned.ts';
 import { PLANNED_BUCKETS, getPlannedBucket } from '../utils/dateUtils.ts';
@@ -43,7 +44,7 @@ const SECTION_LABEL_PADDING = 'px-1';
 export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
   useToday(); // draws from today's date, so draw again on a new day
   // Selected: only what is used here. `tasks` is listed too because the getters below read it; without it a change would not re-render.
-  const { getTasksForCurrentView, reorderTasks, currentView, currentListId, lists, categories } = useTaskStore(useShallow((state) => ({ getTasksForCurrentView: state.getTasksForCurrentView, reorderTasks: state.reorderTasks, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, lists: state.lists, categories: state.categories, tasks: state.tasks })));
+  const { getTasksForCurrentView, moveTask, currentView, currentListId, lists, categories } = useTaskStore(useShallow((state) => ({ getTasksForCurrentView: state.getTasksForCurrentView, moveTask: state.moveTask, currentView: state.currentView, currentListId: state.currentListId, currentCategoryId: state.currentCategoryId, lists: state.lists, categories: state.categories, tasks: state.tasks })));
 
   // "Show only tasks with this tag" (set by clicking a tag in the task details)
   const tagFilter = useUiStore((state) => state.tagFilter);
@@ -152,28 +153,9 @@ export function TaskList({ emptyGlyph }: { emptyGlyph?: ReactNode } = {}) {
       return;
     }
 
-    // For list view, only allow reordering within active tasks section
-    const oldIndex = activeTasks.findIndex(task => task.id === active.id);
-    const newIndex = activeTasks.findIndex(task => task.id === over.id);
-    
-    if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) {
-      return;
-    }
-
-    // Create reordered array using the current tasks order
-    const reorderedTasks = [...activeTasks];
-    const [movedTask] = reorderedTasks.splice(oldIndex, 1);
-    reorderedTasks.splice(newIndex, 0, movedTask);
-    
-    // Get the IDs in the new order
-    const taskIds = reorderedTasks.map(task => task.id);
-    
-    // For completed tasks, maintain their original order after the active tasks
-    completedTasks.forEach(task => {
-      taskIds.push(task.id);
-    });
-    
-    reorderTasks(taskIds, currentListId!);
+    // Only within the active tasks: a finished one has no place of its own on screen
+    const shownIds = moveTo(activeTasks.map((task) => task.id), String(active.id), String(over.id));
+    if (shownIds) moveTask(String(active.id), shownIds);
   };
 
 

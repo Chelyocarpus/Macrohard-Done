@@ -96,10 +96,10 @@ describe('following another window of the app', () => {
   });
 
   describe('an order changed in the other window', () => {
-    const tag = (id: string) => ({ id, name: id, color: '#ff0000', createdAt: stamp, updatedAt: stamp });
+    const tag = (id: string, order: number, movedAt?: string) => ({ id, name: id, color: '#ff0000', order, createdAt: stamp, updatedAt: stamp, movedAt });
     const group = (id: string, order: number) => ({ id, name: id, order, collapsed: false, createdAt: stamp });
-    const before = { categories: [tag('a'), tag('b'), tag('c')], listGroups: [group('x', 0), group('y', 1)] };
-    const after = { categories: [tag('c'), tag('a'), tag('b')], listGroups: [group('x', 1), group('y', 0)] };
+    const before = { categories: [tag('a', 0), tag('b', 1), tag('c', 2)], listGroups: [group('x', 0), group('y', 1)] };
+    const after = { categories: [tag('c', -1, '2026-11-30T09:00:00.000Z'), tag('a', 0), tag('b', 1)], listGroups: [group('x', 1), group('y', 0)] };
     async function opened() {
       const window = await freshStore();
       window.data.set(window.STORAGE_KEY, otherWindowSave(before));
@@ -125,13 +125,13 @@ describe('following another window of the app', () => {
       expect(saved.tasks).toHaveLength(1);
     });
 
-    it('gives way to an order changed here that is still waiting to be saved', async () => {
+    it('is joined with a tag moved here that is still waiting to be saved', async () => {
       const { useTaskStore, STORAGE_KEY, data, orders } = await opened();
       useTaskStore.getState().moveCategory('b', 'a');
-      data.set(STORAGE_KEY, otherWindowSave({ ...after, categories: [...after.categories, tag('new')] }));
+      data.set(STORAGE_KEY, otherWindowSave({ ...after, categories: [...after.categories, tag('new', 2)] }));
 
       expect(useTaskStore.getState().adoptStoredData()).toBe('merged');
-      expect(orders()).toEqual({ tags: 'bacnew', groups: 'yx' }); // the groups were not touched here
+      expect(orders()).toEqual({ tags: 'bcanew', groups: 'yx' }); // both moved tags are in front; the groups were not touched here
     });
   });
 

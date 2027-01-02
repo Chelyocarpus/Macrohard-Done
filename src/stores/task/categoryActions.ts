@@ -1,6 +1,6 @@
 import type { Category } from '../../types/index.ts';
 import { generateId } from '../../utils/storage.ts';
-import { moveTo } from '../../utils/listOrder.ts';
+import { inOrder, moveBetween, moveTo } from '../../utils/listOrder.ts';
 import { useToastStore } from '../toastStore.ts';
 import { deduplicateCategoryIds, normalizeCategoryName } from './helpers.ts';
 import type { StoreContext, TaskStore } from './types.ts';
@@ -31,6 +31,7 @@ export const createCategoryActions = ({ set, get, saveState }: StoreContext): Pi
       color,
       emoji,
       description,
+      order: Math.max(-1, ...get().categories.map((category) => category.order)) + 1, // at the end
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -114,22 +115,32 @@ export const createCategoryActions = ({ set, get, saveState }: StoreContext): Pi
   },
 
   /**
-   * Puts a tag in the place of another one. The tags' order is the order they are stored in.
+   * Puts a tag in the place of another one. Only that tag counts as moved, and normally only it gets a new `order` (see
+   * `moveBetween`); the store's tags are sorted by it.
    *
    * Robustness / pitfalls guarded against:
    * - Stale order: the tags are read from the store at the moment of the drop, so a tag added or removed meanwhile
    *   (another tab, sync) is neither lost nor brought back; a tag that is gone changes nothing.
    * - Tags out of sight behind "Show more" keep their order among themselves.
    * - Dropped on itself: nothing is written or uploaded.
+   * - No room between its new neighbours: the next ones get new numbers too. Only the moved one counts as moved, so a move of
+   *   another one made elsewhere is not overruled by it.
    * - Two windows that both put the tags in order: `movedAt` says which order is the later one (utils/windowSync.ts).
    */
   moveCategory: (id: string, overId: string) => {
     const { categories } = get();
     const next = moveTo(categories.map((category) => category.id), id, overId);
     if (!next) return;
-    const byId = new Map(categories.map((category) => [category.id, category]));
-    byId.set(id, { ...byId.get(id)!, movedAt: new Date() });
-    set({ categories: next.map((categoryId) => byId.get(categoryId)!) });
+    const place = next.indexOf(id);
+    const orders = moveBetween(categories, id, next[place - 1], next[place + 1]);
+    const now = new Date();
+    set({
+      categories: inOrder(categories.map((category) => {
+        const order = orders.get(category.id);
+        if (order === undefined) return category;
+        return category.id === id ? { ...category, order, movedAt: now } : { ...category, order };
+      })),
+    });
     saveState();
   },
 

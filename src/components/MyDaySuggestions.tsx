@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Lightbulb, ChevronDown, ChevronRight, Plus, Star, TriangleAlert } from 'lucide-react';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { formatDate } from '../utils/dateUtils.ts';
+import { byPlace } from '../utils/listOrder.ts';
 import { isInMyDay } from '../utils/myDay.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { useToday } from '../stores/todayStore.ts';
@@ -38,8 +39,8 @@ export function MyDaySuggestions() {
         // Overdue first (oldest first), then the important ones
         const overdueDiff = Number(isOverdue(b)) - Number(isOverdue(a));
         if (overdueDiff !== 0) return overdueDiff;
-        if (isOverdue(a) && isOverdue(b)) return dueTime(a) - dueTime(b);
-        return a.order - b.order;
+        const dueDiff = isOverdue(a) && isOverdue(b) ? dueTime(a) - dueTime(b) : 0;
+        return dueDiff || byPlace(a, b);
       })
       .slice(0, MAX_SUGGESTIONS)
       .map((task) => ({ task, overdue: isOverdue(task) }));

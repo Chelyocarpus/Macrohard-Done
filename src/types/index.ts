@@ -18,7 +18,7 @@ export interface Task {
   repeatInterval?: number; // Every N days/weeks/months/years (1 when missing)
   repeatAnchor?: 'due' | 'completion'; // Count the next date from the due date (default) or from the day it was completed
   repeatSpawnedId?: string; // Set on a completed repeating task: the id of the next occurrence that completing it created
-  order: number; // For drag-and-drop ordering within lists
+  order: number; // Place in its list, smallest first. Not always whole: a moved task gets a number between its neighbours (utils/listOrder.ts)
   createdAt: Date;
   updatedAt: Date;
   listId: string;
@@ -72,6 +72,7 @@ export interface Category {
   color?: string;
   emoji?: string;
   description?: string;
+  order: number; // Place among the tags, smallest first, as for tasks. The store keeps its tags sorted by it.
   createdAt: Date;
   updatedAt: Date;
   movedAt?: Date; // Last time it was put in another place

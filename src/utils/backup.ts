@@ -1,4 +1,5 @@
 import type { Category, ListGroup, ListSortMode, RowDensity, Task, TaskList, ThemePreference, TimePreset } from '../types/index.ts';
+import { inOrder, isOrder } from './listOrder.ts';
 import { generateId, toDate } from './storage.ts';
 import { normalizeInterval } from './repeat.ts';
 import { normalizeDueTime, normalizeRemindBefore } from './reminderTime.ts';
@@ -217,7 +218,7 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
   }
 
   // ---- tags
-  const categories: Category[] = [];
+  const fileTags: (Omit<Category, 'order'> & { order?: number })[] = [];
   const categoryIds = new Set<string>();
   const categoryNames = new Set<string>();
   for (const item of Array.isArray(raw.categories) ? raw.categories : []) {
@@ -227,17 +228,20 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
     if (categoryIds.has(item.id) || categoryNames.has(normalizedName)) { counts.duplicates++; continue; }
     categoryIds.add(item.id);
     categoryNames.add(normalizedName);
-    categories.push({
+    fileTags.push({
       id: item.id,
       name,
       color: isHexColor(item.color) ? item.color : undefined,
       emoji: optionalText(item.emoji),
       description: optionalText(item.description),
+      order: typeof item.order === 'number' ? item.order : undefined, // without one: the place in the file (inOrder)
       createdAt: requiredDate(item.createdAt, now),
       updatedAt: requiredDate(item.updatedAt, now),
       movedAt: toDate(item.movedAt),
     });
   }
+
+  const categories: Category[] = inOrder(fileTags);
 
   // ---- tasks
   const tasks: Task[] = [];
@@ -290,7 +294,7 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       repeatInterval: repeat !== 'none' && item.repeatInterval !== undefined ? normalizeInterval(item.repeatInterval) : undefined,
       repeatAnchor: item.repeatAnchor === 'completion' ? 'completion' : item.repeatAnchor === 'due' ? 'due' : undefined,
       repeatSpawnedId: optionalText(item.repeatSpawnedId),
-      order: finiteNumber(item.order, index),
+      order: isOrder(item.order) ? item.order : index,
       createdAt: requiredDate(item.createdAt, now),
       updatedAt: requiredDate(item.updatedAt, now),
       listId,
