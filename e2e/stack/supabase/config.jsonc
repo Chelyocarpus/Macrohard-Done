@@ -12,7 +12,7 @@
     "migrations": { "enabled": false },
     "seed": { "enabled": false }
   },
-  "realtime": { "enabled": false },
+  "realtime": { "enabled": true },
   "studio": { "enabled": false },
   "local_smtp": { "enabled": false },
   "storage": { "enabled": false },

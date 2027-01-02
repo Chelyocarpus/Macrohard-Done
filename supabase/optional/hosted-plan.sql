@@ -50,6 +50,8 @@ $$;
 revoke all on function public.has_sync_plan() from public, anon;
 grant execute on function public.has_sync_plan() to authenticated;
 
+-- The tables with one row per item (sync_profiles and sync_items) need nothing here: schema.sql looks for a plan by itself as soon
+-- as `sync_plans` exists (`sync_allowed()`). The rest is about `user_snapshots`.
 -- The same own-rows rules as schema.sql, plus "and has a plan". The delete rule has no plan in it, but Postgres only deletes rows
 -- the read rule lets the caller see, so without a plan an ordinary delete removes nothing: `delete_own_snapshots()` does it.
 -- Do not loosen the read rule for delete requests: one that fails can show the data in its error text and leave the row in place.
@@ -67,22 +69,34 @@ create policy "update own snapshot" on public.user_snapshots
   for update using (auth.uid() = user_id and public.has_sync_plan())
   with check (auth.uid() = user_id and public.has_sync_plan());
 
--- Deletes everything the caller has saved here, with or without a plan, and answers only how many rows that were.
+-- Deletes everything the caller has saved here, with or without a plan, and answers only how many that were: the profiles saved
+-- whole plus the ones with one row per item (one that is saved both ways counts twice). Of the latter a note stays that they were
+-- deleted, or a device that still has one would bring it back unasked (see delete_sync_profile in schema.sql).
 --
 -- Robustness / pitfalls guarded against (it runs with the owner's rights, past the row rules):
 -- - Another account's rows: it takes no arguments and only ever uses the caller's own id. Signed-out callers may not run it, and
 --   without an id it matches nothing.
 -- - Reading without a plan: the answer is a number, and no value of a row is ever converted or returned.
 -- - A look-alike table or function: `search_path` is empty and every name is written out in full.
--- - Called twice, or the answer lost: the second call finds nothing and answers 0.
+-- - Called twice, also at once, or the answer lost: the second call finds nothing and answers 0. It locks the profiles in a fixed
+--   order before it counts them.
+-- - A profile made by another device at the same moment: it can stay, like one made right afterwards. Calling again deletes it.
 create or replace function public.delete_own_snapshots() returns integer
 language plpgsql volatile security definer set search_path = '' as $$
 declare
-  removed integer;
+  snapshots integer;
+  profiles  integer := 0;
+  profile   text;
 begin
   delete from public.user_snapshots where user_id = auth.uid();
-  get diagnostics removed = row_count;
-  return removed;
+  get diagnostics snapshots = row_count;
+  for profile in
+    select profile_id from public.sync_profiles where user_id = auth.uid() and deleted_at is null order by profile_id for update
+  loop
+    perform public.delete_sync_profile(profile);
+    profiles := profiles + 1;
+  end loop;
+  return snapshots + profiles;
 end $$;
 revoke all on function public.delete_own_snapshots() from public, anon;
 grant execute on function public.delete_own_snapshots() to authenticated;

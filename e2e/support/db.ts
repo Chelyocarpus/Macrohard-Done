@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process';
 
-/** Runs SQL in the test database with full rights, like the SQL Editor in the Supabase dashboard. Returns the plain rows. */
-export function sql(text: string): string {
-  return execFileSync('docker', ['exec', '-i', 'supabase_db_macrohard-done-e2e', 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt', '-1'], { input: text, encoding: 'utf8', timeout: 20_000 }).trim();
+/**
+ * Runs SQL in the test database with full rights, like the SQL Editor in the Supabase dashboard. Returns the plain rows.
+ * `supabase_admin` may also change what belongs to Supabase itself, such as Realtime.
+ */
+export function sql(text: string, role: 'postgres' | 'supabase_admin' = 'postgres'): string {
+  return execFileSync('docker', ['exec', '-i', 'supabase_db_macrohard-done-e2e', 'psql', '-U', role, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt', '-1'], { input: text, encoding: 'utf8', timeout: 20_000 }).trim();
 }
 
 const text = (value: string) => `'${value.replace(/'/g, "''")}'`;

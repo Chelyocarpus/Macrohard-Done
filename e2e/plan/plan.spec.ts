@@ -1,8 +1,9 @@
 import { readText } from '../support/files.ts';
 import { firstLook, keepFirstLook, test, expect } from '../support/test.ts';
 import { addTask, createProfile, openApp, openProfiles, row, switchProfile } from '../support/app.ts';
-import { PASSWORD, accountEntry, authorize, checkAgain, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
+import { PASSWORD, accountEntry, authorize, checkAgain, expectSynced, goToGitHub, makeAccount, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
 import { savedData, savedVersion, setPlan, sql } from '../support/db.ts';
+import { call, readSince, saveItems, saveProfile, task } from '../support/rows.ts';
 
 const NO_PLAN = 'Syncing needs a plan.';
 
@@ -120,6 +121,38 @@ test('running schema.sql again keeps the plan rules', async ({ page, request }) 
   sql(readText('supabase/schema.sql'));
   const api = await restAs(request, email);
   expect((await api.send('POST', 'user_snapshots', { user_id: api.userId, payload: '{}', version: 1 })).status).toBe(403);
+});
+
+test('the rows of single items ask for a plan too, but deleting them never does', async ({ request }) => {
+  const email = newEmail('rows-plan');
+  const api = await makeAccount(request, email);
+  const label = { p_profile_id: 'p', p_name: 'P', p_color: '#000000', p_label_updated_at: '2026-01-01' };
+  expect((await call(api, 'save_sync_profile', label)).body, 'never had a plan').toEqual({ status: 'no-plan' });
+  setPlan(email, '1 month');
+  const saved = await saveItems(api, 'p', await saveProfile(api, 'p'), [task('a')]);
+  await saveItems(api, 'q', await saveProfile(api, 'q'), [task('a')]);
+  expect(saved.status).toBe('saved');
+
+  setPlan(email, '-1 minute');
+  sql(readText('supabase/schema.sql')); // an upgrade keeps the gate
+  expect((await call(api, 'save_sync_profile', { ...label, p_restore: true })).body).toEqual({ status: 'no-plan' });
+  expect(await saveItems(api, 'p', saved, [task('b')])).toEqual({ status: 'no-plan' });
+  expect(await readSince(api, 'p', 0)).toEqual([]);
+  expect(await api.get('sync_profiles?select=*')).toEqual([]);
+  const left = () => sql(`select (select count(*) from public.sync_profiles where user_id = '${api.userId}'), (select count(*) from public.sync_items where user_id = '${api.userId}')`);
+  expect(left()).toBe('2|2');
+
+  expect((await call(api, 'delete_sync_profile', { p_profile_id: 'q' })).body).toBe('deleted');
+  expect(left()).toBe('2|1');
+  expect((await call(api, 'delete_own_snapshots', {})).body, 'the one that was not deleted yet').toBe(1);
+  expect((await call(api, 'delete_own_snapshots', {})).body, 'a second time there is nothing left').toBe(0);
+  expect(left(), 'only the notes that they were deleted').toBe('2|0');
+  setPlan(email, '1 month');
+  expect(await saveProfile(api, 'p'), 'a device that still has it').toEqual({ status: 'deleted' });
+
+  for (const profile of ['r', 's', 't']) await saveItems(api, profile, await saveProfile(api, profile), [task('a')]);
+  const counts = await Promise.all(Array.from({ length: 6 }, () => call(api, 'delete_own_snapshots', {})));
+  expect(counts.map(({ body }) => Number(body)).reduce((sum, count) => sum + count, 0), 'each is counted once, also by calls at once').toBe(3);
 });
 
 test('someone else\'s saved data cannot be deleted, with or without a plan', async ({ page, request }) => {
