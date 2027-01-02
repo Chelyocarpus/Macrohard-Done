@@ -154,6 +154,8 @@ export interface SyncEngine {
   resolve(choice: ConflictChoice): Promise<SyncOutcome>;
   /** True when this device has changes the cloud doesn't have yet */
   isDirty(): boolean;
+  /** The cloud version this device's data is exactly level with, or null when there are changes on this device (or no sync yet) */
+  syncedVersion(): number | null;
   /** The account signed out: from now on nothing is uploaded and nothing local is replaced */
   cancel(): void;
 }
@@ -375,6 +377,7 @@ export function createSyncEngine(userId: string, deps: SyncDeps): SyncEngine {
 
   return {
     isDirty,
+    syncedVersion: () => (isDirty() ? null : meta.baseVersion),
     sync() {
       if (!running) {
         running = guarded(() => run()).finally(() => { running = null; });

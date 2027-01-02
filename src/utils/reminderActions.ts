@@ -9,6 +9,7 @@ import { useToastStore } from '../stores/toastStore.ts';
 import { formatClock, formatTime } from './dateUtils.ts';
 import { toggleTaskWithHold } from './completeTask.ts';
 import { openTaskFromReminder } from './openTask.ts';
+import { isProfileId } from './profiles.ts';
 import type { ReminderMessage } from './reminderEngine.ts';
 import type { ToastButtonGroup } from '../types/index.ts';
 
@@ -84,13 +85,15 @@ export interface ReminderRequest {
   at?: number;
   /** The reminder time (ms) the notification was for, when the address says so */
   time?: number;
+  /** The profile the task is in, when the address says so (a pushed reminder can be from any profile) */
+  profileId?: string;
 }
 
 /**
  * The address parts a clicked notification uses (public/sw.js writes them): the task, the button, the click time and
- * the reminder time it was for
+ * the reminder time it was for, and the profile the task is in
  */
-export const REQUEST_PARAMS = ['task', 'do', 'at', 'for'] as const;
+export const REQUEST_PARAMS = ['task', 'do', 'at', 'for', 'profile'] as const;
 
 const digits = (value: string | null): number | undefined => (value !== null && /^\d{1,16}$/.test(value) ? Number(value) : undefined);
 
@@ -109,11 +112,13 @@ export function parseReminderRequest(params: URLSearchParams): ReminderRequest |
   const action = params.get('do');
   const at = digits(params.get('at'));
   const time = digits(params.get('for'));
+  const profileId = params.get('profile');
   return {
     taskId: taskId.slice(0, 200),
     action: isReminderAction(action) ? action : 'open',
     ...(at !== undefined ? { at } : {}),
     ...(time !== undefined ? { time } : {}),
+    ...(isProfileId(profileId) ? { profileId } : {}),
   };
 }
 

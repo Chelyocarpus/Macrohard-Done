@@ -55,7 +55,7 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 
 - **Steps**, **notes** (Markdown), due date, reminder and tags on every task. A due date can also have a time of day.
 - **Repeats** every N days, weeks, months or years, counted from the due date or from the completion date. Completing a repeating task creates the next one right away with its steps open again.
-- **Reminders** alert you with a message while the app is running. From the message you can snooze the reminder (**10 min**, **1 hour**, **Tomorrow 9:00**), mark the task **Done** or **Open** it; a reminder for a task with a due time shows that time. A system notification offers **10 min** and **Done** where the browser shows buttons. A reminder is a date and time, or a set time before the task's due time (choose **Before due time** in the reminder picker, or type `~30m`). A reminder before the due time follows the task: change the due date or time and the alert moves with it. If its time has already passed when you set it, no alert comes. In **Settings > Reminders** you can also turn on system notifications for this device. A reminder that came due while the app was closed alerts when you open it again, up to 24 hours later.
+- **Reminders** alert you with a message while the app is running. From the message you can snooze the reminder (**10 min**, **1 hour**, **Tomorrow 9:00**), mark the task **Done** or **Open** it; a reminder for a task with a due time shows that time. A system notification offers **10 min** and **Done** where the browser shows buttons. A reminder is a date and time, or a set time before the task's due time (choose **Before due time** in the reminder picker, or type `~30m`). A reminder before the due time follows the task: change the due date or time and the alert moves with it. If its time has already passed when you set it, no alert comes. In **Settings > Reminders** you can also turn on system notifications for this device. A reminder that came due while the app was closed alerts when you open it again, up to 24 hours later. With sync and a server set up for it, reminders also arrive [while the app is closed](#reminders-when-the-app-is-closed-optional).
 - **Undo** for completing and deleting tasks and for deleting lists.
 - **Select several tasks** and complete, star, add to My Day, set a due date, tag, move or delete them together, with one Undo.
 - **Backups**: Settings > Data exports everything to a JSON file and imports one (you see a preview first and can undo the import).
@@ -244,6 +244,66 @@ If a plan ends while someone is signed in, the server refuses the next save, and
 
 The [browser tests](#browser-tests) check all of this against Supabase's own software running in Docker. Nobody has tried it on a project hosted at supabase.com.
 
+### Reminders when the app is closed (optional)
+
+Your Supabase project can send reminders to phones and computers where the app is not running. You need the sync setup above, an app served over HTTPS, and the [Supabase CLI](https://supabase.com/docs/guides/cli). Run the commands in the folder of this repository.
+
+1. Run [`supabase/optional/push-reminders.sql`](supabase/optional/push-reminders.sql) in the SQL Editor, after `schema.sql`.
+2. Make a pair of push keys. Keep them: with a new pair, every device has to open the app once before it gets reminders again.
+
+   ```bash
+   npx web-push@4.0.0 generate-vapid-keys
+   ```
+
+3. Save the **public** key in the database (SQL Editor):
+
+   ```sql
+   insert into public.push_settings (vapid_public_key) values ('<public key>')
+   on conflict (only_row) do update set vapid_public_key = excluded.vapid_public_key;
+   ```
+
+4. Give the function its secrets and put it online. `VAPID_SUBJECT` is an address where a push service can reach you. `REMINDER_CRON_SECRET` is a long random text you make up.
+
+   ```bash
+   supabase link --project-ref <your-ref>
+   supabase secrets set VAPID_PUBLIC_KEY=<public key> VAPID_PRIVATE_KEY=<private key> VAPID_SUBJECT=mailto:you@example.com REMINDER_CRON_SECRET=<random text>
+   supabase functions deploy send-reminders
+   ```
+
+5. Call it every minute (SQL Editor). The second job keeps the schedule's own log to a week.
+
+   ```sql
+   create extension if not exists pg_cron;
+   create extension if not exists pg_net;
+   select vault.create_secret('https://<your-ref>.supabase.co/functions/v1/send-reminders', 'reminder_url');
+   select vault.create_secret('<the same random text>', 'reminder_secret');
+   select cron.schedule('send-reminders', '* * * * *', $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'reminder_url'),
+       headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret',
+         (select decrypted_secret from vault.decrypted_secrets where name = 'reminder_secret')),
+       body := '{}'::jsonb,
+       timeout_milliseconds := 150000
+     );
+   $$);
+   select cron.schedule('send-reminders-log', '0 3 * * *', $$ delete from cron.job_run_details where end_time < now() - interval '7 days' $$);
+   ```
+
+Success looks like this: sign in, turn on **Settings > Reminders**, and the text there says that reminders also reach this device while the app is closed. Set a reminder two minutes ahead, wait for "Up to date", and close the app. The notification arrives within about a minute of its time. If it does not, look at the function's logs in Supabase, and at `select status_code, content from net._http_response order by created desc limit 5;`.
+
+What to know:
+
+- The server knows a reminder only after it has synced. One you set offline, or just before the app is closed, may not make it, and a task you finish offline may still remind you.
+- The server sends reminders of every profile in the account, once that profile has been open and synced after this setup. Clicking one opens its profile.
+- If your system holds notifications back (Do Not Disturb, Focus), look in its list of notifications: the app counts those reminders as shown.
+- A reminder is tried at most three times and never sent more than an hour late. Later ones show when you open the app.
+- An account can have 10 devices and 5000 reminders, and each profile its 500 soonest. Signing out or turning notifications off stops them on that device. **Sign out everywhere** stops them on all of them, also where the app is not open.
+- One run sends at most 1,000 messages, and a new run starts every minute. If the function's logs often say "Stopped at a limit", more is due than it can send, and reminders that wait for over an hour are dropped.
+- On an iPhone or iPad, add the app to the Home Screen first.
+- With a [sync plan](#sync-plan-optional-for-a-hosted-copy), only accounts with a current plan get them. You can run the two SQL files in any order.
+
+What was checked: the database part, the schedule and the function in Supabase's own software in Docker, that a browser can read the encrypted message, and that Chromium shows it and opens the task. What was not: a delivery through a real push service (Google, Mozilla, Apple, Microsoft), a phone, and a project hosted at supabase.com. Try those once on your own project.
+
 ### Sign in with GitHub (optional)
 
 This adds **Continue with GitHub** to the sign-in dialog. It needs the Supabase project from the steps above and about ten minutes of setup. Nothing changes for people who sign in with email.
@@ -308,9 +368,9 @@ See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what th
 - Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in, plus GitHub when you set it up (see [Sign in with GitHub](#sign-in-with-github-optional)).
 - There are no shared lists and no other users. Sign-in exists only for sync.
 - Dates and labels are English only, and so are the day words you can type in the add bar. Typed times (`15:00`) and `~` reminders are not. The order, separators and 12/24-hour clock can be changed in Settings, but the browser's own date and time fields inside the date picker follow the device's language and clock.
-- Reminders alert only while the app is running (open, in a background tab, or an installed app that is still running). There is no server to wake a closed browser or phone, and only the current profile alerts.
+- Without [the optional setup](#reminders-when-the-app-is-closed-optional), reminders alert only while the app is running (open, in a background tab, or an installed app that is still running), and only for the current profile.
 
-Not built yet: reminders that reach a closed app (needs push notifications from a server), sync that merges and updates live, file attachments, saved filters, sharing and collaboration.
+Not built yet: sync that merges and updates live, file attachments, saved filters, sharing and collaboration.
 
 ## Development
 
@@ -364,7 +424,8 @@ src/
   utils/        Pure helpers: dates, quick-add parsing, repeats, search, routes, hotkeys, backups, storage
   types/        Shared TypeScript types
 public/         Icons, web app manifest and the service worker (sw.js)
-supabase/       schema.sql for optional sync (migrations/ holds the same SQL for `supabase db push`)
+supabase/       schema.sql for optional sync (migrations/ holds the same SQL for `supabase db push`), optional/ for plans and
+                push reminders, and functions/send-reminders, which sends them
 docker/         nginx settings for the Docker image (see the Dockerfile in the root)
 worker/         The optional bug report Worker (Cloudflare), with its own tests and setup guide
 e2e/            Browser tests (Playwright), and the local Supabase they use

@@ -6,6 +6,7 @@
  */
 import { openTaskFromReminder } from './openTask.ts';
 import type { ReminderMessage } from './reminderEngine.ts';
+import { ACTIVE_PROFILE_ID } from './storage.ts';
 
 /** `unsupported` = this browser has no notifications at all (or the page is not on a secure address) */
 export type Permission = 'unsupported' | NotificationPermission;
@@ -69,12 +70,13 @@ export async function showSystemNotification(message: ReminderMessage): Promise<
   if (currentPermission() !== 'granted') throw new Error('Notifications are not allowed.');
   const options: NotificationOptions = {
     body: message.body,
-    tag: message.tag,
+    tag: `${ACTIVE_PROFILE_ID}:${message.tag}`, // the same as in supabase/functions/send-reminders/deliver.ts
     icon: iconUrl(),
     badge: iconUrl(),
     lang: 'en',
-    // The reminder time travels with a button press, so a late press on a reminder changed meanwhile is not applied
-    data: { taskId: message.taskId ?? null, time: message.taskId ? (message.times?.[message.taskId] ?? null) : null },
+    // The reminder time travels with a button press, so a late press on a reminder changed meanwhile is not applied. The profile
+    // travels too: by the time of the click, another one may be open.
+    data: { taskId: message.taskId ?? null, time: message.taskId ? (message.times?.[message.taskId] ?? null) : null, ...(message.taskId ? { profileId: ACTIVE_PROFILE_ID } : {}) },
   };
 
   if ('serviceWorker' in navigator) {

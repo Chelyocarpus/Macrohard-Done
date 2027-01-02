@@ -33,7 +33,12 @@ vi.mock('../sync/supabaseRemote.ts', () => ({
   createSupabaseRemote: () => ({ fetch: async () => null, push: () => { fake.pushes += 1; return fake.push!(); } }),
   createCloudProfiles: () => ({ list: async () => ({ profiles: await fake.list!(), complete: fake.complete }), updateLabel: async () => {}, remove: () => fake.remove!() }),
   getSupabase: async () => ({
-    rpc: () => { fake.rpcCalls += 1; return fake.rpc!(); },
+    // Only the plan lookup is counted and answered; to anything else this server says that it has no such function
+    rpc: (name: string) => {
+      if (name !== 'has_sync_plan') return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
+      fake.rpcCalls += 1;
+      return fake.rpc!();
+    },
     from: () => { fake.fromCalls += 1; throw new Error('no table access expected'); },
     auth: {
       getSession: async () => {
