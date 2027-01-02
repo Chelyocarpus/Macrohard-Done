@@ -50,7 +50,7 @@ test('a profile that is deleted takes its reminders with it, and a late list doe
   const me = await restAs(request, email);
   await expect.poll(() => comingReminders(email)).toContain('Dentist');
   const point = savedPoint(email);
-  expect((await me.send('POST', 'rpc/delete_sync_profile', { p_profile_id: 'default' })).body).toBe('deleted');
+  expect((await me.send('POST', 'rpc/delete_sync_profile', { p_user_id: me.userId, p_profile_id: 'default' })).body).toBe('deleted');
   expect(comingReminders(email)).toBe('');
   for (const late of [point, savedPoint(email)]) {
     expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', ...late, p_reminders: [] })).body).toBe('stale');

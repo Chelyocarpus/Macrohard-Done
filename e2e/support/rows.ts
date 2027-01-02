@@ -10,7 +10,9 @@ export type Change = { kind: string; id: string; data: string } | { kind: string
 export const task = (id: string, title = id): Change => ({ kind: 'task', id, data: JSON.stringify({ id, title }) });
 export const gone = (id: string): Change => ({ kind: 'task', id, deleted: true });
 
-export const call = (api: Rest, name: string, args: object) => api.send('POST', `rpc/${name}`, args);
+/** The functions that save and delete are told whose data it is */
+const FOR_ACCOUNT = ['save_sync_profile', 'save_sync_items', 'delete_sync_profile'];
+export const call = (api: Rest, name: string, args: object) => api.send('POST', `rpc/${name}`, FOR_ACCOUNT.includes(name) ? { p_user_id: api.userId, ...args } : args);
 
 export async function saveProfile(api: Rest, profile: string, label: { name?: string; at?: string; restore?: boolean } = {}): Promise<Saved> {
   const { status, body } = await call(api, 'save_sync_profile', {

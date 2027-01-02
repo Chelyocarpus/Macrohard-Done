@@ -32,6 +32,33 @@ test('a file that is not a backup changes nothing', async ({ page }) => {
   await expect(row(page, 'Keep me')).toBeVisible();
 });
 
+test('"Remove all data" also removes what syncing kept, when the sync server was removed before', async ({ page }) => {
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Private');
+  // What a sync leaves on the device (src/sync/syncRecords.ts), with the note that says it is in use
+  const inDatabase = (add: boolean) => page.evaluate((write) => new Promise<number>((resolve, reject) => {
+    const opening = indexedDB.open('macrohard-done-sync', 1);
+    opening.onerror = () => reject(new Error('the database did not open'));
+    opening.onupgradeneeded = () => { opening.result.createObjectStore('records', { keyPath: 'profileId' }); };
+    opening.onsuccess = () => {
+      const transaction = opening.result.transaction('records', 'readwrite');
+      const store = transaction.objectStore('records');
+      if (write) { store.put({ profileId: 'default', rows: [['task:a', 'Private']] }); localStorage.setItem('todo-clone-sync-meta', '{}'); }
+      const amount = store.count();
+      transaction.oncomplete = () => { opening.result.close(); resolve(amount.result); };
+    };
+  }), add);
+  await inDatabase(true);
+  await page.reload();
+  await expect(row(page, 'Private')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await inDatabase(false), 'still in use').toBe(1);
+  await goTo(page, 'Settings');
+  await page.getByRole('button', { name: 'Remove all data…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove everything' }).click();
+  await expect.poll(() => inDatabase(false)).toBe(0);
+});
+
 test('two windows of the app show each other\'s changes', async ({ page, context }) => {
   await openApp(page, '#/tasks');
   const second = await context.newPage();

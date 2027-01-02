@@ -20,7 +20,7 @@ describe('deleting a profile in the account', () => {
     for (const data of ['deleted', 'missing']) {
       const { calls, client } = gives(data);
       await createCloudProfiles(client, 'u1').remove('work');
-      expect(calls).toEqual([['delete_sync_profile', { p_profile_id: 'work' }]]);
+      expect(calls).toEqual([['delete_sync_profile', { p_user_id: 'u1', p_profile_id: 'work' }]]);
     }
   });
 
@@ -37,7 +37,7 @@ describe('saving to the account', () => {
   it('says what this device has seen, and what was deleted', async () => {
     const { calls, remote } = gives({ status: 'saved', generation: 'g', seq: 6 });
     expect(await remote.save(seen, changes)).toEqual({ status: 'saved', generation: 'g', seq: 6 });
-    expect(calls).toEqual([['save_sync_items', { p_profile_id: 'work', p_generation: 'g', p_base: 4, p_items: [{ kind: 'task', id: 'a', data: '{}' }, { kind: 'list', id: 'b', deleted: true }] }]]);
+    expect(calls).toEqual([['save_sync_items', { p_user_id: 'u1', p_profile_id: 'work', p_generation: 'g', p_base: 4, p_items: [{ kind: 'task', id: 'a', data: '{}' }, { kind: 'list', id: 'b', deleted: true }] }]]);
   });
 
   it('passes a refusal on', async () => {
@@ -59,7 +59,7 @@ describe('saving to the account', () => {
   it('makes a profile with its name, and brings a deleted one back only when asked to', async () => {
     const { calls, remote } = gives({ status: 'saved', generation: 'g', seq: 0 });
     expect(await remote.create(true)).toEqual({ status: 'saved', generation: 'g', seq: 0 });
-    expect(calls).toEqual([['save_sync_profile', { p_profile_id: 'work', p_name: 'Work', p_color: '#ff0000', p_label_updated_at: '2027-01-01T00:00:00.000Z', p_restore: true }]]);
+    expect(calls).toEqual([['save_sync_profile', { p_user_id: 'u1', p_profile_id: 'work', p_name: 'Work', p_color: '#ff0000', p_label_updated_at: '2027-01-01T00:00:00.000Z', p_restore: true }]]);
     expect(await gives({ status: 'deleted' }).remote.create(false)).toEqual({ status: 'deleted' });
     await expect(gives({ status: 'behind' }).remote.create(false)).rejects.toThrow('does not understand');
   });

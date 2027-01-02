@@ -99,6 +99,39 @@ async function addTask(title: string) {
   return useTaskStore;
 }
 
+describe('another account takes the place of the one that was signed in', () => {
+  const other = { user: { ...user.user, id: 'u2', email: 'b@example.com' } };
+
+  it.each(['SIGNED_IN', 'TOKEN_REFRESHED'])('syncing starts over for it, also when this tab never heard of a sign-out (%s)', async (event) => {
+    const { store, signIn } = await boot();
+    await signIn();
+    expect([store.getState().email, fake.pushes]).toEqual(['a@example.com', 1]);
+    fake.listener!(event, other);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([store.getState().email, store.getState().phase, fake.pushes]).toEqual(['b@example.com', 'idle', 2]);
+  });
+
+  it('while the first one was still starting: only the new one starts', async () => {
+    const { store, signIn } = await boot();
+    let answerLate: (value: RpcAnswer) => void = () => {};
+    fake.rpc = () => new Promise<RpcAnswer>((resolve) => { answerLate = resolve; });
+    await signIn();
+    fake.rpc = answer({ data: true, error: null });
+    await signIn(other);
+    answerLate({ data: true, error: null });
+    await vi.advanceTimersByTimeAsync(0);
+    expect([store.getState().email, fake.pushes]).toEqual(['b@example.com', 1]);
+  });
+
+  it('the same account heard of again changes nothing', async () => {
+    const { store, signIn } = await boot();
+    await signIn();
+    for (const event of ['SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED']) fake.listener!(event, user);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([store.getState().phase, fake.pushes]).toEqual(['idle', 1]);
+  });
+});
+
 describe('questions only the person can answer', () => {
   const inAccount = (deleted: boolean) => ({ generation: 'g', seq: 1, size: 100, deleted });
   const cloudTask = { key: 'task:cloud', seq: 1, data: JSON.stringify({ id: 'cloud', title: 'From the account', listId: 'all', createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z' }) };

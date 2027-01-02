@@ -90,8 +90,8 @@ export interface ProfileLabel {
   updatedAt: string;
 }
 
-const saveLabel = (client: SupabaseClient, profileId: string, label: ProfileLabel, restore: boolean) =>
-  ask<unknown>(client.rpc('save_sync_profile', { p_profile_id: profileId, p_name: label.name, p_color: label.color, p_label_updated_at: label.updatedAt, p_restore: restore }));
+const saveLabel = (client: SupabaseClient, userId: string, profileId: string, label: ProfileLabel, restore: boolean) =>
+  ask<unknown>(client.rpc('save_sync_profile', { p_user_id: userId, p_profile_id: profileId, p_name: label.name, p_color: label.color, p_label_updated_at: label.updatedAt, p_restore: restore }));
 
 /** Items per request. A server can be set to answer fewer; the count it sends along says whether there are more. */
 const ITEMS_PER_PAGE = 500;
@@ -112,7 +112,8 @@ function pointOf(answer: { generation?: unknown; seq?: unknown }): SyncPoint {
  * - Several devices saving at once: the server compares, in the same transaction as the save, what this device has seen with
  *   what there is, and refuses a save that is behind (see `save_sync_items` in supabase/schema.sql).
  * - Another account's or profile's rows: reading is filtered by both ids, and the server lets everybody read only their own. The
- *   functions that save use the id of whoever is signed in.
+ *   functions that save refuse when somebody else is signed in by now: the client sends the sign-in of the moment, and that can have
+ *   changed in another tab.
  * - Lost answer or timeout: the call throws, so the engine treats the outcome as unknown and reads back at the next sync.
  * - Saved, but not what was sent: a save only counts when the server's number rose by exactly the number of changes.
  * - A page cut short by the server's own row limit: not taken for the last one, because the server counts the rows from there on in
@@ -145,7 +146,7 @@ export function createRemoteProfile(client: SupabaseClient, userId: string, prof
     },
 
     async create(restore) {
-      const { data } = await saveLabel(client, profileId, getLabel(), restore);
+      const { data } = await saveLabel(client, userId, profileId, getLabel(), restore);
       const answer = (data ?? {}) as { status?: unknown; generation?: unknown; seq?: unknown };
       if (answer.status === 'saved') return { status: 'saved', ...pointOf(answer) };
       if (answer.status === 'deleted' || answer.status === 'no-plan') return { status: answer.status };
@@ -154,6 +155,7 @@ export function createRemoteProfile(client: SupabaseClient, userId: string, prof
 
     async save(seen, changes) {
       const { data } = await ask<unknown>(client.rpc('save_sync_items', {
+        p_user_id: userId,
         p_profile_id: profileId,
         p_generation: seen.generation,
         p_base: seen.seq,
@@ -198,7 +200,8 @@ const LIST_TIME_LIMIT_MS = 20_000;
  * The account's list of profiles: who they are, not what is in them.
  *
  * Robustness / pitfalls guarded against:
- * - Another account's rows: the list is filtered by `user_id` (and by the server), and the functions use the signed-in account.
+ * - Another account's rows: the list is filtered by `user_id` (and by the server), and the functions refuse when somebody else is
+ *   signed in by now.
  * - Two devices renaming at once: the server compares the times while it holds the row, so the newest change wins no matter who
  *   arrives first.
  * - Deleting: "removed" is only reported when the server says that the profile is deleted, or that there is none. That works
@@ -229,12 +232,12 @@ export function createCloudProfiles(client: SupabaseClient, userId: string) {
 
     /** Sends a newer name or colour of a profile that is in the list. Does nothing when the account has a newer one, or the profile was deleted. */
     async updateLabel(profileId: string, label: ProfileLabel): Promise<void> {
-      await saveLabel(client, profileId, label, false);
+      await saveLabel(client, userId, profileId, label, false);
     },
 
     /** Deletes the profile in the account. Throws unless it is confirmed gone. */
     async remove(profileId: string): Promise<void> {
-      const { data } = await ask<unknown>(client.rpc('delete_sync_profile', { p_profile_id: profileId }));
+      const { data } = await ask<unknown>(client.rpc('delete_sync_profile', { p_user_id: userId, p_profile_id: profileId }));
       if (data !== 'deleted' && data !== 'missing') throw new Error('the server did not say whether its copy is gone');
     },
   };

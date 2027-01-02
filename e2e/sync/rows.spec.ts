@@ -119,15 +119,29 @@ test('an account cannot read or change rows of another one, and nobody writes pa
   const headers = { apikey: ANON_KEY };
   for (const table of ['sync_profiles', 'sync_items']) expect((await request.get(`${SERVER}/rest/v1/${table}`, { headers })).status()).toBe(401);
   for (const [name, data] of Object.entries({
-    save_sync_profile: { p_profile_id: 'p', p_name: 'x', p_color: '#000000', p_label_updated_at: '2026-01-01' },
-    save_sync_items: { p_profile_id: 'p', p_generation: null, p_base: 0, p_items: [task('a')] },
-    delete_sync_profile: { p_profile_id: 'p' },
+    save_sync_profile: { p_user_id: ada.userId, p_profile_id: 'p', p_name: 'x', p_color: '#000000', p_label_updated_at: '2026-01-01' },
+    save_sync_items: { p_user_id: ada.userId, p_profile_id: 'p', p_generation: null, p_base: 0, p_items: [task('a')] },
+    delete_sync_profile: { p_user_id: ada.userId, p_profile_id: 'p' },
     sync_allowed: {},
   })) expect((await request.post(`${SERVER}/rest/v1/rpc/${name}`, { headers, data })).status(), name).toBe(401);
   expect((await call(ada, 'signal_sync_change', {})).status, 'the trigger is no function to call').toBe(404);
 
   expect(await ada.get('sync_profiles?select=name,seq,deleted_at')).toEqual([{ name: 'Ada', seq: 1, deleted_at: null }]);
   expect(await readSince(ada, 'p', 0)).toMatchObject([{ data: JSON.stringify({ id: 'a', title: 'Ada only' }) }]);
+});
+
+test('what one account sends is refused when another one is signed in by then', async ({ request }) => {
+  const [ada, ben] = [await makeAccount(request, newEmail('rows-was')), await makeAccount(request, newEmail('rows-is'))];
+  const start = await saveProfile(ben, 'p', { name: 'Ben' });
+  await saveItems(ben, 'p', start, [task('b')]);
+  for (const p_user_id of [ada.userId, null]) {
+    for (const [name, args] of Object.entries({
+      save_sync_profile: { p_profile_id: 'new', p_name: 'Ada', p_color: '#000000', p_label_updated_at: '2026-01-01' },
+      save_sync_items: { p_profile_id: 'p', p_generation: start.generation, p_base: 1, p_items: [task('a')] },
+      delete_sync_profile: { p_profile_id: 'p' },
+    })) expect(await call(ben, name, { ...args, p_user_id }), name).toMatchObject({ status: 403, body: { code: '42501' } });
+  }
+  expect(await ben.get('sync_profiles?select=name,seq,deleted_at')).toEqual([{ name: 'Ben', seq: 1, deleted_at: null }]);
 });
 
 test('a list with a mistake in it is refused as a whole', async ({ request }) => {
@@ -253,7 +267,7 @@ test('deleting the user in Supabase deletes their rows too', async ({ request })
 test('a save goes through on a server without Realtime, and on one where it fails', async ({ request }) => {
   const api = await makeAccount(request, newEmail('rows-no-signal'));
   const start = await saveProfile(api, 'p');
-  const save = (seq: number) => `select public.save_sync_items('p', '${start.generation}', ${seq}, '[{"kind":"task","id":"a","data":"{}"}]')->>'status';`;
+  const save = (seq: number) => `select public.save_sync_items('${api.userId}', 'p', '${start.generation}', ${seq}, '[{"kind":"task","id":"a","data":"{}"}]')->>'status';`;
   // All in one transaction that is undone, so the other tests keep their signals
   const answers = sql(`set local client_min_messages = error;
     select set_config('request.jwt.claims', '{"sub":"${api.userId}"}', true) is null;

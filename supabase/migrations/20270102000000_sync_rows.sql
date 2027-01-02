@@ -72,7 +72,8 @@ create policy "read own items" on public.sync_items
 -- the server has now, where status is 'saved', or only {status} with 'deleted' or 'no-plan' (then nothing was changed).
 --
 -- Robustness / pitfalls guarded against (it runs with the owner's rights, past the row rules):
--- - Another account's profile: it only ever uses the caller's own id.
+-- - Another account's profile: it only ever uses the caller's own id. p_user_id says whose data is sent, because the app adds the sign-in
+--   of the moment to every request: after a change of account in another tab, a save still under way would reach the new account.
 -- - Two devices at once: one makes the row and the other finds it. The row is locked before its label is compared.
 -- - An older name arriving late: it is ignored, and the answer holds the newer one. Of two with the same time the first stays, or a
 --   repeated call would change the name back.
@@ -81,7 +82,7 @@ create policy "read own items" on public.sync_items
 --   asked, brings it back: empty and with a new generation, so every device compares everything again.
 -- - Called again after a lost answer: the same label changes nothing, and a restored profile is no longer deleted.
 -- - The account itself deleted at the same moment: nothing is saved, and the answer is 'deleted', 'no-plan' or an error.
-create or replace function public.save_sync_profile(p_profile_id text, p_name text, p_color text, p_label_updated_at timestamptz, p_restore boolean default false)
+create or replace function public.save_sync_profile(p_user_id uuid, p_profile_id text, p_name text, p_color text, p_label_updated_at timestamptz, p_restore boolean default false)
 returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -91,6 +92,9 @@ declare
 begin
   if caller is null then
     raise exception 'sign in first' using errcode = '42501';
+  end if;
+  if p_user_id is distinct from caller then
+    raise exception 'Another account is signed in now. Reload the page.' using errcode = '42501';
   end if;
   if not public.sync_allowed() then
     return jsonb_build_object('status', 'no-plan');
@@ -113,8 +117,8 @@ begin
   return jsonb_build_object('status', 'saved', 'generation', profile.generation, 'seq', profile.seq,
     'name', profile.name, 'color', profile.color, 'label_updated_at', profile.label_updated_at);
 end $$;
-revoke all on function public.save_sync_profile(text, text, text, timestamptz, boolean) from public, anon;
-grant execute on function public.save_sync_profile(text, text, text, timestamptz, boolean) to authenticated;
+revoke all on function public.save_sync_profile(uuid, text, text, text, timestamptz, boolean) from public, anon;
+grant execute on function public.save_sync_profile(uuid, text, text, text, timestamptz, boolean) to authenticated;
 
 -- Saves 1 to 1000 changed items of a profile, all or none. p_items is a list of {kind, id, data} with the item as JSON text, or
 -- {kind, id, deleted: true}. p_generation and p_base are what the device has seen. Answers {status}:
@@ -128,7 +132,7 @@ grant execute on function public.save_sync_profile(text, text, text, timestamptz
 -- Anything else that is wrong with the list is a mistake in the app, and an error.
 --
 -- Robustness / pitfalls guarded against (it runs with the owner's rights, past the row rules):
--- - Another account's rows: it only ever uses the caller's own id.
+-- - Another account's rows: it only ever uses the caller's own id, and p_user_id must be that id too (see save_sync_profile).
 -- - Two devices at once: the profile's row is locked before its number is compared, and stays locked until the save is complete.
 --   One is saved, the other answers 'behind'.
 -- - A reader that misses a row: for the same reason numbers become visible in their order. Whoever sees number 42 can see all
@@ -139,7 +143,7 @@ grant execute on function public.save_sync_profile(text, text, text, timestamptz
 -- - Stopped halfway, or one bad item among good ones: it is one transaction, so nothing of it is saved.
 -- - Endless data: an item, a list of items and a profile have a largest size. Deletion markers count too. A full profile still
 --   accepts what does not make it larger, so a person can always shorten and delete.
-create or replace function public.save_sync_items(p_profile_id text, p_generation uuid, p_base bigint, p_items jsonb) returns jsonb
+create or replace function public.save_sync_items(p_user_id uuid, p_profile_id text, p_generation uuid, p_base bigint, p_items jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   caller  uuid := auth.uid();
@@ -150,6 +154,9 @@ declare
 begin
   if caller is null then
     raise exception 'sign in first' using errcode = '42501';
+  end if;
+  if p_user_id is distinct from caller then
+    raise exception 'Another account is signed in now. Reload the page.' using errcode = '42501';
   end if;
   if jsonb_typeof(p_items) is distinct from 'array' then
     raise exception 'the items must be a list' using errcode = '22023';
@@ -206,21 +213,22 @@ begin
   where user_id = caller and profile_id = p_profile_id;
   return jsonb_build_object('status', 'saved', 'generation', profile.generation, 'seq', profile.seq + amount);
 end $$;
-revoke all on function public.save_sync_items(text, uuid, bigint, jsonb) from public, anon;
-grant execute on function public.save_sync_items(text, uuid, bigint, jsonb) to authenticated;
+revoke all on function public.save_sync_items(uuid, text, uuid, bigint, jsonb) from public, anon;
+grant execute on function public.save_sync_items(uuid, text, uuid, bigint, jsonb) to authenticated;
 
 -- Deletes a profile with everything in it, and keeps only a note that it was deleted. Answers 'deleted', or 'missing' when the
 -- account has neither such a profile nor a plan.
 --
 -- Robustness / pitfalls guarded against (it runs with the owner's rights, past the row rules):
--- - Another account's profile: it only ever uses the caller's own id.
+-- - Another account's profile: it only ever uses the caller's own id. p_user_id says whose data is sent, because the app adds the sign-in
+--   of the moment to every request: after a change of account in another tab, a save still under way would reach the new account.
 -- - A plan that ended: what is there can always be deleted, and the answer tells nothing about the content. Only a note about a
 --   profile that is not there needs a plan, or accounts without one could store rows.
 -- - Another device saving the profile for the first time at the same moment: the note is made also when there is no profile yet, so
 --   that device is answered with 'deleted', whichever comes first.
 -- - A save at the same moment: both lock the profile's row. A save that comes second answers 'deleted'.
 -- - Called twice, or the answer lost: the second call changes nothing and answers the same.
-create or replace function public.delete_sync_profile(p_profile_id text) returns text
+create or replace function public.delete_sync_profile(p_user_id uuid, p_profile_id text) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   caller  uuid := auth.uid();
@@ -228,6 +236,9 @@ declare
 begin
   if caller is null then
     raise exception 'sign in first' using errcode = '42501';
+  end if;
+  if p_user_id is distinct from caller then
+    raise exception 'Another account is signed in now. Reload the page.' using errcode = '42501';
   end if;
   if public.sync_allowed() then
     insert into public.sync_profiles (user_id, profile_id, name, color, label_updated_at, deleted_at)
@@ -246,8 +257,8 @@ begin
   end if;
   return 'deleted';
 end $$;
-revoke all on function public.delete_sync_profile(text) from public, anon;
-grant execute on function public.delete_sync_profile(text) to authenticated;
+revoke all on function public.delete_sync_profile(uuid, text) from public, anon;
+grant execute on function public.delete_sync_profile(uuid, text) to authenticated;
 
 -- Tells the account's other devices that a profile changed, through Supabase Realtime on the private channel "sync:<account id>".
 -- The message holds only the profile's id and number: a device that hears it reads what is new, under the rules above.

@@ -84,6 +84,8 @@ interface SyncStore {
 const isWaiting = (phase: SyncPhase) => phase === 'conflict' || phase === 'deleted';
 
 let engine: SyncEngine | null = null;
+/** The id of the account that syncing was started for; null while signed out */
+let account: string | null = null;
 /** The account's list of profiles; set while signed in */
 let cloudProfiles: CloudProfiles | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -246,6 +248,8 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
    *   taken BEFORE the first wait, so only one engine is made, and a second call returns at once.
    * - Signing out while this is still waiting for the Supabase client: `end()` invalidates the gate, and this stops
    *   after the wait instead of creating an engine (and uploading) for a signed-out account.
+   * - Another account taking the place of this one, without a sign-out that this tab heard: the listener in `init` compares it with
+   *   `account` and ends this one first.
    * - A failed wait (client could not load): the gate is released in `finally`, so the next sign-in can start.
    * - Someone with a plan taken for signed out during the wait: `checking` is on until the account is shown, the start failed
    *   or `end()` ran, so nothing is refused or claimed on a guess.
@@ -254,6 +258,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     if (engine) return;
     const ticket = startGate.tryStart();
     if (ticket === null) return;
+    account = session.user.id;
     if (!get().checking) set({ checking: true });
     let client: Awaited<ReturnType<typeof getSupabase>>;
     let plan: PlanStatus | null = null;
@@ -332,6 +337,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     startGate.invalidate();
     engine?.cancel(); // a run still waiting for the cloud must not import or upload anything now
     engine = null;
+    account = null;
     cloudProfiles = null;
     if (timer) clearTimeout(timer);
     timer = null;
@@ -403,6 +409,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     authBusy: false,
 
     init: () => {
+      void tidySyncRecords(); // also without a server: one that was removed can have left records behind
       // Another tab saved or removed the server: this tab still holds the old one, so start over with the new one
       window.addEventListener('storage', (event) => {
         if (event.key === SERVER_CONFIG_KEY || (event.key === null && event.storageArea === localStorage)) window.location.reload();
@@ -420,7 +427,6 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         labelChanged: () => { void reconcileProfiles(); },
       });
       watchLocalChanges();
-      void tidySyncRecords();
       // What the address said, read BEFORE the Supabase client touches it (it removes a used code), so a failed return can be explained
       const arrival = readAuthReturn(window.location.href);
       const settle = (getSession: () => Promise<{ hasSession: boolean; error?: { message?: string; code?: string } | null }>) => settleAuthReturn({
@@ -452,7 +458,11 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         client.auth.onAuthStateChange((event, session) => {
           // Don't call back into Supabase from inside this callback (it can deadlock): defer a tick
           setTimeout(() => {
-            if (session && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
+            // Somebody else is signed in now, and this tab never heard that the first one left (it was asleep, or a sign-in with GitHub
+            // came back in another tab): start over, or the first one's data would go on to the other account
+            const changed = session !== null && account !== null && session.user.id !== account;
+            if (changed) end();
+            if (session && (changed || event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
               if (!engine) {
                 begin(session).catch((error: unknown) => {
                   set({ phase: 'error', checking: false, message: error instanceof Error ? error.message : String(error) });

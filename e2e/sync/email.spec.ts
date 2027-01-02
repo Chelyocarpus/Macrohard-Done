@@ -1,8 +1,9 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect } from '../support/test.ts';
 import { addTask, createProfile, details, goTo, openApp, openDetails, openProfiles, row, switchProfile } from '../support/app.ts';
-import { accountEntry, expectSynced, newEmail, openAccount, openSignIn, restAs, signIn, signUp, syncNow } from '../support/account.ts';
+import { accountEntry, expectSynced, makeAccount, newEmail, openAccount, openSignIn, restAs, signIn, signUp, syncNow } from '../support/account.ts';
 import { accounts, savedChanges, savedData, savedProfiles, sessions, sql } from '../support/db.ts';
+import { saveItems, saveProfile, task } from '../support/rows.ts';
 
 test('a new account uploads this device\'s tasks, and a second device gets them and sends changes back', async ({ page, newDevice }) => {
   const email = newEmail('two-devices');
@@ -200,6 +201,32 @@ for (const { button, stays, goes } of [
     }
   });
 }
+
+test('a tab that missed a change of account asks first, and sends nothing of the one before to the other', async ({ page, request }) => {
+  const [ada, ben] = [newEmail('was-here'), newEmail('is-here')];
+  const other = await makeAccount(request, ben);
+  await saveItems(other, 'default', await saveProfile(other, 'default'), [task('b', 'Only for Ben')]);
+  await openApp(page, '#/tasks');
+  await addTask(page, 'Only for Ada');
+  await signUp(page, ada);
+  await expectSynced(page, ada);
+  // As after a sign-in in another tab while this one was asleep
+  const swapped = await page.evaluate((session) => {
+    const key = Object.keys(localStorage).find((name) => /^sb-.*-auth-token$/.test(name));
+    if (key) localStorage.setItem(key, JSON.stringify(session));
+    return key !== undefined;
+  }, other.session);
+  expect(swapped).toBe(true);
+  // A save before the tab notices
+  await addTask(page, 'Also only for Ada');
+  await expect(accountEntry(page, ada)).toContainText('Not synced', { timeout: 15_000 });
+  expect(savedData(ben)).not.toContain('Ada');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))); // the person comes back to it
+  await expect(accountEntry(page, ben)).toContainText('Choose which data to keep');
+  expect(savedData(ben)).toContain('Only for Ben');
+  expect(savedData(ben)).not.toContain('Ada');
+  expect(savedData(ada)).not.toContain('Ben');
+});
 
 test('signing out ends this device only and keeps its tasks; "all devices" ends every session', async ({ page, newDevice }) => {
   const email = newEmail('sign-out');
