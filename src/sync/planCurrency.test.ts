@@ -13,11 +13,16 @@ describe('readPriceList', () => {
   });
 
   it('writes large amounts without a separator, so the page can still calculate with them', () => {
-    expect(texts('JPY 5000, KRW 50000')).toEqual(['¥5000', '₩50000']);
+    expect(texts('JPY 5000.00, KRW 50000')).toEqual(['¥5000', '₩50000']);
+  });
+
+  it('writes the third decimal of a currency that has one, and a sign that is only letters as the code', () => {
+    expect(texts('KWD 1.234, BHD 3.5, EUR 4')).toEqual(['KWD 1.234', 'BHD 3.50', '€4']);
+    expect(texts('XAF 3000, XOF 2500, XPF 500')).toEqual(['XAF 3000', 'XOF 2500', 'XPF 500']);
   });
 
   it('uses nothing of a list with a mistake in it', () => {
-    for (const value of [undefined, '', 'EUR', 'EUR 4, USD', 'EUR 4, USD four', 'EUR 4, USD 4,', 'EUR 4,50, USD 4', 'EUR 4; USD 4', 'EUR 4, QQQ 4', 'EUR 4, EUR 5', 'EUR 4, JPY 3.50', 'EUR 4, USD 0', 'EUR 4, USD -4', 'EUR 4, USD 1234567']) {
+    for (const value of [undefined, '', 'EUR', 'EUR 4, USD', 'EUR 4, USD four', 'EUR 4, USD 4,', 'EUR 4,50, USD 4', 'EUR 4; USD 4', 'EUR 4, QQQ 4', 'EUR 4, EUR 5', 'EUR 4, JPY 3.50', 'EUR 4, USD 0', 'EUR 4, USD -4', 'EUR 4, USD 1234567', 'EUR 4.123, USD 4', 'EUR 4, KWD 1.2345']) {
       expect(texts(value), value).toEqual([]);
     }
   });
@@ -36,6 +41,7 @@ it('reads a list, and a single price, in a browser too old to know the codes', a
   expect(old.readPriceList('EUR 4, QQQ 4').size).toBe(2); // only without the codes, so this really is the old browser
   expect(old.namesSeveralCurrencies('EUR 4, USD 4')).toBe(true);
   expect([...old.readPriceList('EUR 4, USD 4').values()]).toEqual(['€4', '$4']);
+  expect(old.namesSeveralCurrencies('EUR 4, USD')).toBe(true);
   for (const value of ['€4 and all', 'EUR 30, TTC']) expect(old.namesSeveralCurrencies(value), value).toBe(false);
 });
 
@@ -45,6 +51,7 @@ describe('guessCurrency', () => {
     expect(guessCurrency('Europe/London', ['en-US'])).toBe('GBP');
     expect(guessCurrency('America/New_York', ['en-GB'])).toBe('USD');
     expect(guessCurrency('Europe/Mariehamn', ['en-US'])).toBe('EUR');
+    for (const zone of ['America/Boise', 'America/Indiana/Knox', 'America/Louisville', 'Pacific/Guam']) expect(guessCurrency(zone, ['en-GB']), zone).toBe('USD');
   });
 
   it('never takes an English (US) browser elsewhere in Europe for an American one', () => {
@@ -52,13 +59,13 @@ describe('guessCurrency', () => {
   });
 
   it('else goes by the first language with a country it knows', () => {
-    expect(guessCurrency('America/Boise', ['en-US'])).toBe('USD');
+    expect(guessCurrency('Asia/Shanghai', ['zh-CN', 'en-US'])).toBe('CNY');
     expect(guessCurrency('America/Toronto', ['en', 'fr-CA', 'en-US'])).toBe('CAD');
-    expect(guessCurrency(undefined, ['zh-Hant-TW', 'ja-JP'])).toBe('JPY');
+    expect(guessCurrency(undefined, ['zh-Hant-TW', 'ja-JP'])).toBe('TWD');
   });
 
   it('says so when it can not tell', () => {
-    expect(guessCurrency('Asia/Dubai', ['ar', 'es-419', 'zh-Hans'])).toBeUndefined();
+    expect(guessCurrency('Asia/Dubai', ['ar', 'es-419', 'zh-Hans', 'sr-Cyrl'])).toBeUndefined();
     expect(guessCurrency(undefined, [])).toBeUndefined();
   });
 });

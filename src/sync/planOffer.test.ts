@@ -114,6 +114,14 @@ describe('planOffers', () => {
     expect(planOffers('EUR 4, USD 5', 'USD 45, EUR 36')[1]?.prices).toMatchObject({ yearly: { price: '$3.75' }, saving: '$15', summary: '$45 a year ($3.75 a month), or $5 month by month' });
   });
 
+  it('can calculate with every currency the browser knows', () => {
+    for (const code of Intl.supportedValuesOf('currency').filter((code) => code !== 'EUR')) {
+      expect(planOffers(`EUR 4, ${code} 12`, `EUR 36, ${code} 120`)[1]?.prices, code).toMatchObject({ yearly: { per: '/ month' }, saving: expect.stringContaining('24') });
+    }
+    // Three decimals are shown as written, for the whole year
+    expect(planOffers('EUR 4, KWD 1.234', 'EUR 36, KWD 12.345')[1]?.prices).toMatchObject({ monthly: { price: 'KWD 1.234' }, yearly: { price: 'KWD 12.345', per: '/ year' } });
+  });
+
   it('is one offer, as written, when no list is set', () => {
     for (const [month, year] of [['€4', '€36'], ['EUR 4', 'EUR 36'], ['€4', undefined], [undefined, undefined], ['€4', 'EUR 36']]) {
       expect(planOffers(month, year, true)).toEqual([{ currency: null, prices: planPrices(month, year, true) }]);

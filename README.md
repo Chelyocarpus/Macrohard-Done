@@ -235,7 +235,7 @@ VITE_SYNC_PLAN_PRICE=EUR 4, USD 4, GBP 4
 VITE_SYNC_PLAN_YEAR_PRICE=EUR 36, USD 36, GBP 36
 ```
 
-Each person then sees one currency, and **Prices in** on the card switches to another. The page starts with the currency of their time zone, which it knows for Europe and most of the US. Elsewhere it goes by their browser's language. If it can't tell, or you don't offer their currency, it starts with the first one in your list. This is worked out in the browser; nothing is sent anywhere. The page converts nothing, so list what you really charge. Write decimals with a point (`USD 4.50`). If a list has a mistake in it, the page leaves that whole price out rather than show a wrong one. If you write one price as a list, write the other with codes too: next to a list, a price like `€36` is left out.
+Each person then sees one currency, and **Prices in** on the card switches to another. The page starts with the currency of their time zone, which it knows for Europe and the US. Elsewhere it goes by their browser's language. If it can't tell, or you don't offer their currency, it starts with the first one in your list. This is worked out in the browser; nothing is sent anywhere. The page converts nothing, so list what you really charge. Write decimals with a point (`USD 4.50`). If a list has a mistake in it, the page leaves that whole price out rather than show a wrong one. If you write one price as a list, write the other with codes too: next to a list, a price like `€36` is left out.
 
 With both prices, the card gets a **Yearly** / **Monthly** switch that starts on Yearly. With one, it shows just that price. With none, it says "Paid plan". A single price longer than 20 characters counts as none. Write the full price your customers pay, tax included.
 
