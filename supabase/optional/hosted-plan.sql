@@ -97,7 +97,7 @@ begin
   for profile in
     select profile_id from public.sync_profiles where user_id = auth.uid() and deleted_at is null order by profile_id for update
   loop
-    perform public.delete_sync_profile(profile);
+    perform public.delete_sync_profile(auth.uid(), profile);
     profiles := profiles + 1;
     exit when clock_timestamp() > started + interval '3 seconds';
   end loop;

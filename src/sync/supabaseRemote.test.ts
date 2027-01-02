@@ -1,72 +1,106 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createCloudProfiles } from './supabaseRemote.ts';
-import { NoPlanError } from './syncPlan.ts';
+import { createCloudProfiles, createRemoteProfile } from './supabaseRemote.ts';
+import { RefusedError } from './syncEngine.ts';
 
 type Client = Parameters<typeof createCloudProfiles>[0];
-type Answer = { data: unknown; error: { message: string; code?: string } | null };
-const none: Answer = { data: null, error: null };
+type Answer = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 
-/** Answers the three requests a delete can make, and notes their order and filters */
-function fakeServer(answers: { delete?: Answer; plan?: Answer; read?: Answer }) {
-  const asked: string[] = [];
-  const query = (name: string, answer: Answer) => {
-    const filters: string[] = [];
-    const builder = {
-      eq: (column: string, value: string) => { filters.push(`${column}=${value}`); return builder; },
-      select: () => builder,
-      maybeSingle: () => builder,
-      then: (done: (value: Answer) => unknown) => { asked.push(`${name} ${filters.join(' ')}`.trim()); return Promise.resolve(answer).then(done); },
-    };
-    return builder;
-  };
-  const client = {
-    from: () => ({
-      delete: () => query('delete', answers.delete ?? { data: [], error: null }),
-      select: () => query('read', answers.read ?? none),
-    }),
-    rpc: (name: string) => query(name, answers.plan ?? { data: true, error: null }),
-  } as unknown as Client;
-  return { asked, remove: () => createCloudProfiles(client, 'u1').remove('work') };
+/** A server whose functions all give `answer`, and the calls it got */
+function functions(answer: Answer) {
+  const calls: [string, unknown][] = [];
+  const client = { rpc: async (name: string, args: unknown) => { calls.push([name, args]); return answer; } } as unknown as Client;
+  const label = { name: 'Work', color: '#ff0000', updatedAt: '2027-01-01T00:00:00.000Z' };
+  return { calls, client, label, remote: createRemoteProfile(client, 'u1', 'work', () => label) };
 }
-const ROW = 'user_id=u1 profile_id=work';
+const gives = (data: unknown) => functions({ data, error: null });
+const fails = (code: string | undefined, message = 'boom') => functions({ data: null, error: { message, code } });
 
-describe('deleting a profile\'s cloud copy', () => {
-  it('is done when the delete itself returned the row', async () => {
-    const { asked, remove } = fakeServer({ delete: { data: [{ profile_id: 'work' }], error: null } });
-    await expect(remove()).resolves.toBeUndefined();
-    expect(asked).toEqual([`delete ${ROW}`]);
-  });
-
-  it('nothing removed and a current plan: there was no copy, so it is done', async () => {
-    const { asked, remove } = fakeServer({});
-    await expect(remove()).resolves.toBeUndefined();
-    expect(asked, 'the plan first, then the row').toEqual([`delete ${ROW}`, 'has_sync_plan', `read ${ROW}`]);
-  });
-
-  it('nothing removed on a server without plans: done as before', async () => {
-    const { remove } = fakeServer({ plan: { data: null, error: { message: 'Could not find the function', code: 'PGRST202' } } });
-    await expect(remove()).resolves.toBeUndefined();
-  });
-
-  it('nothing removed and no plan: the copy may only be hidden, so it is not called gone', async () => {
-    const { remove } = fakeServer({ plan: { data: false, error: null } });
-    await expect(remove()).rejects.toBeInstanceOf(NoPlanError);
-  });
-
-  it('nothing removed and the plan is unknown: not called gone either', async () => {
-    for (const plan of [{ data: null, error: { message: 'boom', code: '500' } }, { data: null, error: { message: 'Failed to fetch' } }, none, { data: 'true', error: null }]) {
-      await expect(fakeServer({ plan }).remove()).rejects.toThrow('did not say whether its copy is gone');
+describe('deleting a profile in the account', () => {
+  it('is done when the server says that it is gone, or that there was none', async () => {
+    for (const data of ['deleted', 'missing']) {
+      const { calls, client } = gives(data);
+      await createCloudProfiles(client, 'u1').remove('work');
+      expect(calls).toEqual([['delete_sync_profile', { p_user_id: 'u1', p_profile_id: 'work' }]]);
     }
   });
 
-  it('a plan renewed right after the delete: the copy is seen, so it is not called gone', async () => {
-    const { remove } = fakeServer({ read: { data: { profile_id: 'work' }, error: null } });
-    await expect(remove()).rejects.toThrow('still there');
+  it('is never called done after any other answer', async () => {
+    for (const data of [null, '', true]) await expect(createCloudProfiles(gives(data).client, 'u1').remove('work')).rejects.toThrow('did not say');
+    await expect(createCloudProfiles(fails('57014').client, 'u1').remove('work')).rejects.toThrow('boom');
+  });
+});
+
+describe('saving to the account', () => {
+  const seen = { generation: 'g', seq: 4 };
+  const changes = [{ kind: 'task', id: 'a', data: '{}' }, { kind: 'list', id: 'b', data: null }] as const;
+
+  it('says what this device has seen, and what was deleted', async () => {
+    const { calls, remote } = gives({ status: 'saved', generation: 'g', seq: 6 });
+    expect(await remote.save(seen, changes)).toEqual({ status: 'saved', generation: 'g', seq: 6 });
+    expect(calls).toEqual([['save_sync_items', { p_user_id: 'u1', p_profile_id: 'work', p_generation: 'g', p_base: 4, p_items: [{ kind: 'task', id: 'a', data: '{}' }, { kind: 'list', id: 'b', deleted: true }] }]]);
   });
 
-  it('a delete or a check that fails is passed on', async () => {
-    await expect(fakeServer({ delete: { data: null, error: { message: 'no delete' } } }).remove()).rejects.toThrow('no delete');
-    await expect(fakeServer({ read: { data: null, error: { message: 'no read' } } }).remove()).rejects.toThrow('no read');
+  it('passes a refusal on', async () => {
+    for (const status of ['behind', 'missing', 'deleted', 'no-plan', 'full', 'item-size']) expect(await gives({ status }).remote.save(seen, changes)).toEqual({ status });
+  });
+
+  it('does not count as saved with another number, or an answer nobody knows', async () => {
+    for (const data of [{ status: 'saved', generation: 'g', seq: 5 }, { status: 'saved', generation: 'h', seq: 6 }, { status: 'saved' }, { status: 'new' }, null]) {
+      await expect(gives(data).remote.save(seen, changes)).rejects.toThrow('The server');
+    }
+  });
+
+  it('is certain that nothing was saved only when the database itself says so', async () => {
+    for (const code of ['42501', '57014']) await expect(fails(code).remote.save(seen, changes)).rejects.toBeInstanceOf(RefusedError);
+    for (const code of ['08006', '504', undefined]) await expect(fails(code).remote.save(seen, changes)).rejects.not.toBeInstanceOf(RefusedError);
+    for (const code of ['PGRST202', '42P01']) await expect(fails(code).remote.save(seen, changes)).rejects.toThrow('supabase/schema.sql');
+  });
+
+  it('makes a profile with its name, and brings a deleted one back only when asked to', async () => {
+    const { calls, remote } = gives({ status: 'saved', generation: 'g', seq: 0 });
+    expect(await remote.create(true)).toEqual({ status: 'saved', generation: 'g', seq: 0 });
+    expect(calls).toEqual([['save_sync_profile', { p_user_id: 'u1', p_profile_id: 'work', p_name: 'Work', p_color: '#ff0000', p_label_updated_at: '2027-01-01T00:00:00.000Z', p_restore: true }]]);
+    expect(await gives({ status: 'deleted' }).remote.create(false)).toEqual({ status: 'deleted' });
+    await expect(gives({ status: 'behind' }).remote.create(false)).rejects.toThrow('does not understand');
+  });
+});
+
+describe('reading the items of a profile', () => {
+  /** Holds items numbered 1 to `amount` and answers at most `serverLimit` of them at once */
+  function items(amount: number, serverLimit = 1000, withCount = true) {
+    const pages: number[] = [];
+    const client = {
+      from: () => {
+        let after = 0;
+        const builder = {
+          select: () => builder, eq: () => builder, order: () => builder,
+          gt: (_column: string, seq: number) => { after = seq; return builder; },
+          limit: async (size: number) => {
+            pages.push(after);
+            const left = Array.from({ length: amount }, (_, n) => n + 1).filter((seq) => seq > after);
+            return { count: withCount ? left.length : null, error: null, data: left.slice(0, Math.min(size, serverLimit)).map((seq) => ({ kind: 'task', item_id: `t${seq}`, data: seq % 2 ? '{}' : null, seq })) };
+          },
+        };
+        return builder;
+      },
+    } as unknown as Client;
+    return { pages, read: (seq: number) => createRemoteProfile(client, 'u1', 'work', () => { throw new Error('not needed'); }).readItems(seq) };
+  }
+
+  it('reads all of them in pages, also from a server that answers fewer than asked for', async () => {
+    expect((await items(1100).read(0)).map((item) => item.seq)).toEqual(Array.from({ length: 1100 }, (_, n) => n + 1));
+    const { pages, read } = items(25, 10);
+    expect(await read(3)).toHaveLength(22);
+    expect(pages).toEqual([3, 13, 23]);
+  });
+
+  it('keeps deleted ones apart', async () => {
+    expect(await items(2).read(0)).toEqual([{ key: 'task:t1', data: '{}', seq: 1 }, { key: 'task:t2', data: null, seq: 2 }]);
+  });
+
+  it('never takes a part for all', async () => {
+    await expect(items(5, 0).read(0)).rejects.toThrow('not all of it');
+    await expect(items(5, 1000, false).read(0)).rejects.toThrow('not all of it');
   });
 });
 
@@ -81,12 +115,13 @@ describe('listing the profiles of an account', () => {
         const builder = {
           select: () => builder,
           eq: () => builder,
+          is: () => builder,
           gt: (_column: string, id: string) => { after = id; return builder; },
           order: () => builder,
           limit: async (size: number) => {
             pages.push(after);
             const left = ids.filter((id) => id > after);
-            return { count: left.length, data: left.slice(0, Math.min(size, serverLimit)).map((id) => ({ profile_id: id, profile_name: id, profile_color: '#ff0000', profile_updated_at: 'now' })), error: null };
+            return { count: left.length, data: left.slice(0, Math.min(size, serverLimit)).map((id) => ({ profile_id: id, name: id, color: '#ff0000', label_updated_at: 'now' })), error: null };
           },
         };
         return builder;

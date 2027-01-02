@@ -6,6 +6,7 @@ declare const Buffer: { from(text: string): Uint8Array & { readonly __buffer?: n
 
 declare module 'node:child_process' {
   export function execFileSync(file: string, args: string[], options: { input?: string; encoding: 'utf8'; timeout: number }): string;
+  export function execFile(file: string, args: string[], options: { timeout: number }, done: (error: Error | null) => void): { stdin: { end(text: string): void } | null };
 }
 
 declare module 'node:fs' {

@@ -1,7 +1,7 @@
 import type { TaskList, ListGroup, Task } from '../../types/index.ts';
 import { generateId } from '../../utils/storage.ts';
 import { useToastStore } from '../toastStore.ts';
-import { moveTo } from '../../utils/listOrder.ts';
+import { byPlace, moveBetween, moveTo } from '../../utils/listOrder.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
 /** The item with the changes, marked with the time. Nothing is marked when nothing differs, or an edit panel that saves unchanged fields would look like the later change. */
@@ -10,18 +10,26 @@ function edit<T extends { updatedAt?: Date }>(item: T, updates: Partial<T>): T {
   return differs ? { ...item, ...updates, updatedAt: new Date() } : item;
 }
 
-/** `after`, with the time on every list or group that stands in another place or group than in `before` */
-function markMoved<T extends { id: string; order: number; groupId?: string | null; movedAt?: Date }>(before: readonly T[], after: T[]): T[] {
-  const old = new Map(before.map((item) => [item.id, item]));
-  const movedAt = new Date();
-  return after.map((item) => {
-    const was = old.get(item.id);
-    return was && (was.order !== item.order || (was.groupId ?? null) !== (item.groupId ?? null)) ? { ...item, movedAt } : item;
-  });
+const groupOf = (list: TaskList) => list.groupId || null;
+/** The lists of a group (null: those outside any group), in order, without the built-in ones */
+const listsOf = (lists: readonly TaskList[], groupId: string | null) => lists.filter((list) => !list.isSystem && groupOf(list) === groupId).sort(byPlace);
+/** The `order` of something added at the end */
+const lastOrder = (items: readonly { order: number }[]) => items.reduce((last, item) => Math.max(last, item.order), -1) + 1;
+
+/**
+ * The new `order` numbers after `moved` went to a place among `others`, which may be another group than the one it was in.
+ * Normally only its own (see `moveBetween`).
+ */
+function ordersAt(others: readonly TaskList[], moved: TaskList, before: string | undefined, after: string | undefined): Map<string, number> {
+  if (others.some((list) => list.id === moved.id)) return moveBetween(others, moved.id, before, after);
+  const atEnd = new Map([[moved.id, lastOrder(others)]]);
+  // Put last, it is moved from there to its place. Already in its place then means: last
+  const orders = moveBetween([...others, moved], moved.id, before, after);
+  return orders.size > 0 ? orders : atEnd;
 }
 
 /** List and list-group actions: creating, editing, ordering and moving lists and groups, and reading them back. */
-export const createListActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addList' | 'updateList' | 'deleteList' | 'duplicateList' | 'reorderLists' | 'moveListToGroup' | 'insertListAtPosition' | 'moveListToPosition' | 'addGroup' | 'updateGroup' | 'deleteGroup' | 'reorderGroups' | 'moveGroup' | 'toggleGroupCollapsed' | 'getListsInGroup' | 'getGroupedLists' | 'getGroupForList'> => ({
+export const createListActions = ({ set, get, saveState }: StoreContext): Pick<TaskStore, 'addList' | 'updateList' | 'deleteList' | 'duplicateList' | 'moveListToGroup' | 'moveListToPosition' | 'addGroup' | 'updateGroup' | 'deleteGroup' | 'moveGroup' | 'toggleGroupCollapsed' | 'getListsInGroup' | 'getGroupedLists' | 'getGroupForList'> => ({
   addList: (name: string, color?: string, emoji?: string, groupId?: string | null) => {
     const newList: TaskList = {
       id: generateId(),
@@ -31,7 +39,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
       isSystem: false,
       taskCount: 0,
       groupId,
-      order: get().lists.filter(l => l.groupId === groupId).length,
+      order: lastOrder(listsOf(get().lists, groupId ?? null)),
       createdAt: new Date(),
     };
 
@@ -138,13 +146,13 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
         }));
       copiedTaskIds = copiedTasks.map((task) => task.id);
 
-      // Right after the original; the lists after it in the same group move down one place
-      const copy: TaskList = { ...original, id: newListId, name: copiedName, order: original.order + 1, createdAt: new Date() };
-      const shifted = state.lists.map((list) =>
-        !list.isSystem && list.groupId === original.groupId && list.order > original.order
-          ? { ...list, order: list.order + 1 }
-          : list
-      );
+      // Right after the original. The next ones only get new numbers when there is no room between them
+      const siblings = listsOf(state.lists, groupOf(original));
+      const next = siblings[siblings.findIndex((list) => list.id === id) + 1];
+      const draft: TaskList = { ...original, id: newListId, name: copiedName, createdAt: new Date(), movedAt: undefined };
+      const orders = ordersAt(siblings, draft, id, next?.id);
+      const copy = { ...draft, order: orders.get(newListId) ?? original.order };
+      const shifted = state.lists.map((list) => (orders.has(list.id) ? { ...list, order: orders.get(list.id)! } : list));
 
       return { lists: [...shifted, copy], tasks: [...state.tasks, ...copiedTasks] };
     });
@@ -170,128 +178,40 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
     return newListId;
   },
 
+  moveListToGroup: (listId: string, groupId: string | null) => get().moveListToPosition(listId, groupId),
+
   /**
+   * Moves one list before or after another one, or to the end of a group. Only that list counts as moved, and normally only it
+   * gets a new `order` (see `moveBetween`), so moving two different lists in two windows or on two devices is no conflict.
+   *
    * Robustness / pitfalls guarded against:
-   * - A list without a group has `groupId` undefined (not null), so "no group" is compared as `?? null`; before, the
-   *   lists outside any group were never renumbered.
-   * - Only lists of the given group and only ids in `listIds` change; system lists and other groups keep their order.
-   * - The new order is written in one `set`, from the state at that moment, so no earlier read can overwrite a newer change.
+   * - Stale ids: everything is read from the store at the moment of the move. A list that is gone or built in is not moved; next
+   *   to a list that is gone, or to a group that is gone, it does not go either.
+   * - A list without a group has `groupId` undefined or null: both are the same place.
+   * - No room between the two neighbours: the next ones get new numbers too. Only the moved one counts as moved, so a move of
+   *   another one made elsewhere is not overruled by it.
+   * - Already there: nothing is written or uploaded.
    */
-  reorderLists: (groupId: string | null, listIds: string[]) => {
-    set((state) => ({
-      lists: markMoved(state.lists, state.lists.map((list) => {
-        if (!list.isSystem && (list.groupId ?? null) === groupId) {
-          const newOrder = listIds.indexOf(list.id);
-          return newOrder >= 0 ? { ...list, order: newOrder } : list;
-        }
-        return list;
-      })),
-    }));
-    saveState();
-  },
-
-  moveListToGroup: (listId: string, groupId: string | null) => {
-    set((state) => {
-      const targetLists = state.lists.filter(l => l.groupId === groupId);
-      const newOrder = targetLists.length;
-      
-      return {
-        lists: markMoved(state.lists, state.lists.map((list) =>
-          list.id === listId ? { ...list, groupId, order: newOrder } : list
-        )),
-      };
-    });
-    saveState();
-  },
-
-  insertListAtPosition: (listId: string, targetGroupId: string | null, position: number) => {
-    set((state) => {
-      // First handle the basic move and position shifts
-      const updatedLists = state.lists.map((list) => {
-        // Handle the list being moved
-        if (list.id === listId) {
-          return { ...list, groupId: targetGroupId, order: position };
-        }
-        
-        // Handle other lists in the target group that need their positions adjusted
-        if (list.groupId === targetGroupId && !list.isSystem && list.id !== listId && list.order >= position) {
-          return { ...list, order: list.order + 1 };
-        }
-        
-        // Leave other lists unchanged
-        return list;
-      });
-
-      // Now normalize order values within each group to avoid gaps
-      const groupMap = new Map<string | null, TaskList[]>();
-      
-      // Group lists by their groupId
-      updatedLists.forEach(list => {
-        const groupKey = list.groupId || 'null';
-        if (!groupMap.has(groupKey)) {
-          groupMap.set(groupKey, []);
-        }
-        groupMap.get(groupKey)?.push(list);
-      });
-      
-      // Sort and normalize order values within each group
-      const normalizedLists: TaskList[] = [];
-      groupMap.forEach((groupLists) => {
-        const sortedLists = [...groupLists].sort((a, b) => a.order - b.order);
-        sortedLists.forEach((list, index) => {
-          normalizedLists.push({ ...list, order: index });
-        });
-      });
-
-      return { lists: markMoved(state.lists, normalizedLists) };
-    });
-    saveState();
-  },
-
   moveListToPosition: (listId: string, targetGroupId: string | null, beforeListId?: string, afterListId?: string) => {
-    set((state) => {
-      const targetLists = state.lists
-        .filter(l => !l.isSystem && l.groupId === targetGroupId)
-        .sort((a, b) => a.order - b.order);
-
-      let newPosition = 0;
-
-      if (beforeListId) {
-        const beforeList = targetLists.find(l => l.id === beforeListId);
-        newPosition = beforeList ? beforeList.order : 0;
-      } else if (afterListId) {
-        const afterList = targetLists.find(l => l.id === afterListId);
-        newPosition = afterList ? afterList.order + 1 : targetLists.length;
-      } else {
-        // Insert at the end
-        newPosition = targetLists.length;
-      }
-
-      // Remove the dragged list from its current position
-      const filteredLists = state.lists.filter(l => l.id !== listId);
-      
-      // Adjust orders for existing lists in the target group
-      const updatedLists = filteredLists.map((list) => {
-        if (list.groupId === targetGroupId && !list.isSystem) {
-          if (list.order >= newPosition) {
-            return { ...list, order: list.order + 1 };
-          }
-        }
-        return list;
-      });
-
-      // Find the original list and update it
-      const originalList = state.lists.find(l => l.id === listId);
-      if (originalList) {
-        updatedLists.push({
-          ...originalList,
-          groupId: targetGroupId,
-          order: newPosition
-        });
-      }
-
-      return { lists: markMoved(state.lists, updatedLists) };
-    });
+    const { lists, listGroups } = get();
+    const moved = lists.find((list) => list.id === listId);
+    if (!moved || moved.isSystem || (targetGroupId !== null && !listGroups.some((group) => group.id === targetGroupId))) return;
+    const others = listsOf(lists, targetGroupId);
+    const rest = others.filter((list) => list.id !== listId);
+    const neighbour = beforeListId ?? afterListId;
+    const found = rest.findIndex((list) => list.id === neighbour);
+    if (neighbour !== undefined && found < 0) return;
+    const place = neighbour === undefined ? rest.length : beforeListId !== undefined ? found : found + 1;
+    const orders = ordersAt(others, moved, rest[place - 1]?.id, rest[place]?.id);
+    if (orders.size === 0) return;
+    const now = new Date();
+    set((state) => ({
+      lists: state.lists.map((list) => {
+        const order = orders.get(list.id);
+        if (order === undefined) return list;
+        return list.id === listId ? { ...list, groupId: targetGroupId, order, movedAt: now } : { ...list, order };
+      }),
+    }));
     saveState();
   },
 
@@ -302,7 +222,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
       emoji,
       color,
       collapsed: false,
-      order: get().listGroups.length,
+      order: lastOrder(get().listGroups),
       overrideListIcons: overrideListIcons || false,
       createdAt: new Date(),
     };
@@ -328,13 +248,18 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
   deleteGroup: (id: string, moveListsToGroupId?: string | null) => {
     const group = get().listGroups.find(g => g.id === id);
     const groupName = group?.name || 'Group';
-    const listsInGroup = get().lists.filter(list => list.groupId === id);
+    const target = moveListsToGroupId || null;
+    // They keep their order among themselves, after the lists that are there already
+    const listsInGroup = get().lists.filter((list) => list.groupId === id).sort(byPlace);
+    const first = lastOrder(listsOf(get().lists, target));
+    const orders = new Map(listsInGroup.map((list, index) => [list.id, first + index]));
+    const movedAt = new Date();
     
     set((state) => ({
       listGroups: state.listGroups.filter((group) => group.id !== id),
-      lists: markMoved(state.lists, state.lists.map((list) =>
-        list.groupId === id ? { ...list, groupId: moveListsToGroupId || null } : list
-      )),
+      lists: state.lists.map((list) =>
+        list.groupId === id ? { ...list, groupId: target, order: orders.get(list.id) ?? list.order, movedAt } : list
+      ),
     }));
     saveState();
     
@@ -350,29 +275,31 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
     }
   },
 
-  reorderGroups: (groupIds: string[]) => {
-    set((state) => ({
-      listGroups: markMoved(state.listGroups, state.listGroups.map((group) => {
-        const newOrder = groupIds.indexOf(group.id);
-        return newOrder >= 0 ? { ...group, order: newOrder } : group;
-      })),
-    }));
-    saveState();
-  },
-
   /**
    * Puts a group in the place of another one (dragging its heading, or "Move up" / "Move down" in its menu).
    *
    * Robustness / pitfalls guarded against:
    * - Stale order: the order is read from the store at the moment of the drop, so a group added or removed meanwhile
    *   (another tab, sync) is kept, and a group that is gone changes nothing.
-   * - Clashing order numbers (left by a removed group): every group is numbered again in one write.
+   * - Clashing order numbers (left by a removed group): the next groups get new numbers too, but only the moved one counts as
+   *   moved, so a move of another one made elsewhere is not overruled by it.
    * - Dropped on itself: nothing is written or uploaded.
    */
   moveGroup: (id: string, overId: string) => {
-    const ids = [...get().listGroups].sort((a, b) => a.order - b.order).map((group) => group.id);
-    const next = moveTo(ids, id, overId);
-    if (next) get().reorderGroups(next);
+    const groups = [...get().listGroups].sort(byPlace);
+    const next = moveTo(groups.map((group) => group.id), id, overId);
+    if (!next) return;
+    const place = next.indexOf(id);
+    const orders = moveBetween(groups, id, next[place - 1], next[place + 1]);
+    const now = new Date();
+    set((state) => ({
+      listGroups: state.listGroups.map((group) => {
+        const order = orders.get(group.id);
+        if (order === undefined) return group;
+        return group.id === id ? { ...group, order, movedAt: now } : { ...group, order };
+      }),
+    }));
+    saveState();
   },
 
   toggleGroupCollapsed: (id: string) => {
@@ -385,19 +312,16 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
   },
 
   getListsInGroup: (groupId: string | null) => {
-    const { lists } = get();
-    return lists
-      .filter((list) => !list.isSystem && list.groupId === groupId)
-      .sort((a, b) => a.order - b.order);
+    return listsOf(get().lists, groupId);
   },
 
   getGroupedLists: () => {
     const { lists, listGroups } = get();
     const customLists = lists.filter(list => !list.isSystem);
-    const sortedGroups = [...listGroups].sort((a, b) => a.order - b.order);
+    const sortedGroups = [...listGroups].sort(byPlace);
     const ungroupedLists = customLists
       .filter((list) => !list.groupId)
-      .sort((a, b) => a.order - b.order);
+      .sort(byPlace);
 
     const result: { group: ListGroup | null; lists: TaskList[] }[] = [];
 
@@ -410,7 +334,7 @@ export const createListActions = ({ set, get, saveState }: StoreContext): Pick<T
     sortedGroups.forEach((group) => {
       const groupLists = customLists
         .filter((list) => list.groupId === group.id)
-        .sort((a, b) => a.order - b.order);
+        .sort(byPlace);
       result.push({ group, lists: groupLists });
     });
 

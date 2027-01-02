@@ -2,13 +2,15 @@ import { create } from 'zustand';
 import type { Session } from '@supabase/supabase-js';
 import { useTaskStore } from './taskStore.ts';
 import { useUiStore } from './uiStore.ts';
-import { SYNC_META_KEY } from '../utils/storage.ts';
-import { createSyncEngine, type ConflictChoice, type SyncEngine, type SyncMeta, type SyncOutcome } from '../sync/syncCore.ts';
+import { ACTIVE_PROFILE_ID, generateId, hasKeptCopy } from '../utils/storage.ts';
+import { alone } from '../sync/alone.ts';
+import { createSyncEngine, type Amount, type ConflictChoice, type SyncEngine, type SyncOutcome, type SyncPoint } from '../sync/syncEngine.ts';
+import { loadSyncRecord, saveSyncRecord, tidySyncRecords } from '../sync/syncRecords.ts';
+import { syncToken } from '../sync/syncToken.ts';
 import { withTimeout } from '../sync/withTimeout.ts';
-import { checkPlan, isPlanRefusal, NoPlanError, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
+import { checkPlan, type PlanDeps, type PlanStatus } from '../sync/syncPlan.ts';
 import { createStartGate } from '../sync/startGate.ts';
-import { isLocalEmpty } from '../sync/localState.ts';
-import { createCloudProfiles, createSupabaseRemote, getSupabase, isGitHubLoginEnabled, isPlanRequired, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
+import { createCloudProfiles, createRemoteProfile, getSupabase, isGitHubLoginEnabled, isPlanRequired, isSyncConfigured, syncServerUrl, type CloudProfiles } from '../sync/supabaseRemote.ts';
 import { describeAccount, isNewAccount, readAuthReturn, returnAddress, type AccountIdentity } from '../sync/authFlow.ts';
 import { createGitHubStarter, settleAuthReturn } from '../sync/githubSignIn.ts';
 import { createSignOutRunner, shouldExplainSignOut, type SignOutScope } from '../sync/signOut.ts';
@@ -19,7 +21,7 @@ import { getActiveProfile, setProfileHooks, useProfileStore } from './profileSto
 import { useToastStore } from './toastStore.ts';
 import { leavePush, pushAfterSync, retryPush, setPushClient } from './pushStore.ts';
 import { planLabelSync } from '../utils/profiles.ts';
-import { isAdopting } from '../utils/windowSync.ts';
+import { isAdopting, runAsAdopted } from '../utils/windowSync.ts';
 import { browserStorage } from '../utils/lastSeenVersion.ts';
 import { isModalOpen } from '../hooks/useModalOpen.ts';
 import { SERVER_CONFIG_KEY, checkServer, clearServerConfig, saveServerConfig, validateServerInput } from '../sync/serverConfig.ts';
@@ -37,8 +39,9 @@ const RETRY_DELAY_MS = 30_000;
 /** What signUp reports when the account exists but must be confirmed by email first (a notice, not an error) */
 export const CHECK_EMAIL_MESSAGE = 'Account created. Check your email for a link to confirm it, then sign in.';
 
-/** `needs-plan`: signed in, but the account has no current sync plan (only where a plan is required); nothing syncs */
-export type SyncPhase = 'off' | 'signed-out' | 'needs-plan' | 'idle' | 'syncing' | 'conflict' | 'error' | 'unknown';
+/** `conflict` and `deleted` wait for the person's answer: which data to keep, or what to do with a profile that was deleted on another device.
+ * `needs-plan`: signed in, but the account has no current sync plan (only where a plan is required); nothing syncs */
+export type SyncPhase = 'off' | 'signed-out' | 'needs-plan' | 'idle' | 'syncing' | 'conflict' | 'deleted' | 'error' | 'unknown';
 
 interface SyncStore {
   phase: SyncPhase;
@@ -52,7 +55,8 @@ interface SyncStore {
   /** A plain-language line for the Account section */
   message: string | null;
   lastSyncedAt: string | null;
-  cloudUpdatedAt: string | null;
+  /** In phase `conflict`: how much each side holds */
+  amounts: { account: Amount; device: Amount } | null;
   authBusy: boolean;
   init: () => void;
   signIn: (email: string, password: string) => Promise<string | null>;
@@ -64,6 +68,10 @@ interface SyncStore {
   signOut: (scope?: SignOutScope) => Promise<string | null>;
   syncNow: () => Promise<void>;
   resolveConflict: (choice: ConflictChoice) => Promise<void>;
+  /** In phase `deleted`: puts the profile back into the account with this device's data */
+  keepDeletedProfile: () => Promise<void>;
+  /** In phase `deleted`: deletes the profile on this device too, and opens another one */
+  deleteProfileHere: () => void;
   /** Looks for the sync plan again (after paying or being given one) and starts syncing if there is one now */
   recheckPlan: () => Promise<void>;
   /** Checks and saves the person's own Supabase server, then reloads. Resolves with a message only when it did not. */
@@ -72,24 +80,12 @@ interface SyncStore {
   forgetServer: () => Promise<string | null>;
 }
 
-function loadMeta(): SyncMeta | null {
-  try {
-    const raw = localStorage.getItem(SYNC_META_KEY);
-    return raw ? (JSON.parse(raw) as SyncMeta) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveMeta(meta: SyncMeta): void {
-  localStorage.setItem(SYNC_META_KEY, JSON.stringify(meta));
-}
-
-function localIsEmpty(): boolean {
-  return isLocalEmpty(useTaskStore.getState());
-}
+/** The phases in which nothing syncs until the person has answered */
+const isWaiting = (phase: SyncPhase) => phase === 'conflict' || phase === 'deleted';
 
 let engine: SyncEngine | null = null;
+/** The id of the account that syncing was started for; null while signed out */
+let account: string | null = null;
 /** The account's list of profiles; set while signed in */
 let cloudProfiles: CloudProfiles | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -120,42 +116,50 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
   /** Stops syncing for an account the server says has no plan: no engine, no retries, the data stays on this device */
   const stopForPlan = () => {
     engine?.cancel();
-    engine = null;
-    cloudProfiles = null;
+    engine = null; // `cloudProfiles` stays: deleting a profile in the account works without a plan too
     if (timer) clearTimeout(timer);
     timer = null;
     failures = 0;
     setPushClient(null, 'no-plan');
-    set({ phase: 'needs-plan', message: null, lastSyncedAt: null, cloudUpdatedAt: null });
+    set({ phase: 'needs-plan', message: null, lastSyncedAt: null, amounts: null });
   };
 
   const apply = (outcome: SyncOutcome) => {
     const now = new Date().toISOString();
-    /** The saved version this device is level with, or null while it has changes of its own */
-    let version: number | null = null;
+    /** Where the account stands when this device is level with it, or null while it has changes of its own */
+    let point: SyncPoint | null = null;
     switch (outcome.kind) {
       case 'up-to-date':
       case 'pushed':
       case 'pulled':
         failures = 0;
-        set({ phase: 'idle', message: null, lastSyncedAt: now, cloudUpdatedAt: null });
-        version = engine?.syncedVersion() ?? null;
-        void pushAfterSync(version, () => schedule(UPLOAD_DELAY_MS));
+        set({ phase: 'idle', message: null, lastSyncedAt: now, amounts: null });
+        point = engine?.syncedPoint() ?? null;
+        void pushAfterSync(point, () => schedule(UPLOAD_DELAY_MS));
         break;
       case 'conflict':
-        set({ phase: 'conflict', message: null, cloudUpdatedAt: outcome.cloudUpdatedAt || null });
+        set({ phase: 'conflict', message: null, amounts: { account: outcome.account, device: outcome.device } });
+        break;
+      case 'deleted':
+        set({ phase: 'deleted', message: null, amounts: null });
+        // Nothing here to decide about: a new device starts with an empty profile, which may be one the account deleted. Not when a
+        // copy of earlier data is kept next to it (damaged, or from before an import): the person may still want that.
+        if (outcome.empty && !hasKeptCopy()) useProfileStore.getState().removeActive();
+        break;
+      case 'no-plan':
+        // The lookup at the start was unknown, or the plan ended meanwhile. A server with plans that this copy of the app was not
+        // made for has no plan window to show.
+        if (isPlanRequired) stopForPlan();
+        else {
+          failures = MAX_AUTO_FAILURES;
+          set({ phase: 'error', message: 'This sync server asks for a plan, and your account has none.' });
+        }
         break;
       case 'unknown':
         failures += 1;
         set({ phase: 'unknown', message: outcome.message });
         break;
       case 'error':
-        // The server refused the write for lack of a plan (the lookup earlier was unknown, or the plan ended meanwhile): say
-        // that, plainly, and stop syncing until a plan is found, instead of showing database text and retrying
-        if (isPlanRefusal(outcome.message) && isPlanRequired && engine) {
-          stopForPlan();
-          break;
-        }
         failures += 1;
         set({ phase: 'error', message: outcome.message });
         break;
@@ -163,7 +167,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     // A local change made while syncing, or a failure worth retrying (bounded), schedules the next attempt
     if (outcome.kind === 'error' || outcome.kind === 'unknown') {
       if (failures < MAX_AUTO_FAILURES) schedule(RETRY_DELAY_MS);
-    } else if (outcome.kind !== 'conflict' && version === null && engine?.isDirty()) { // with a version nothing is waiting
+    } else if (get().phase === 'idle' && !point) { // with a point nothing is waiting
       schedule(UPLOAD_DELAY_MS);
     }
   };
@@ -182,7 +186,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
 
   /** Runs one sync now. Safe to call often: overlapping calls share one run (see createSyncEngine). */
   const runSync = async () => {
-    if (!engine || get().phase === 'conflict') return;
+    if (!engine || isWaiting(get().phase)) return;
     lastRunAt = Date.now();
     set({ phase: 'syncing', message: null });
     const running = engine;
@@ -232,7 +236,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
 
   /** Before switching profile: upload this one's unsynced changes if that takes a moment, never longer than the limit */
   const flushBeforeSwitch = async () => {
-    if (!engine || get().phase === 'conflict' || !engine.isDirty()) return;
+    if (!engine || isWaiting(get().phase) || !engine.isDirty()) return;
     await Promise.race([runSync(), new Promise<void>((resolve) => setTimeout(resolve, SWITCH_FLUSH_TIMEOUT_MS))]);
   };
 
@@ -244,6 +248,8 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
    *   taken BEFORE the first wait, so only one engine is made, and a second call returns at once.
    * - Signing out while this is still waiting for the Supabase client: `end()` invalidates the gate, and this stops
    *   after the wait instead of creating an engine (and uploading) for a signed-out account.
+   * - Another account taking the place of this one, without a sign-out that this tab heard: the listener in `init` compares it with
+   *   `account` and ends this one first.
    * - A failed wait (client could not load): the gate is released in `finally`, so the next sign-in can start.
    * - Someone with a plan taken for signed out during the wait: `checking` is on until the account is shown, the start failed
    *   or `end()` ran, so nothing is refused or claimed on a guess.
@@ -252,6 +258,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     if (engine) return;
     const ticket = startGate.tryStart();
     if (ticket === null) return;
+    account = session.user.id;
     if (!get().checking) set({ checking: true });
     let client: Awaited<ReturnType<typeof getSupabase>>;
     let plan: PlanStatus | null = null;
@@ -276,6 +283,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       // Signed in, but no plan: nothing is synced or uploaded, the data stays on this device. ('unknown' goes on: the server decides.)
       signOutRunner.forgetOwn();
       showFirstLook(session.user);
+      cloudProfiles = createCloudProfiles(client, session.user.id);
       setPushClient(null, 'no-plan');
       set({ phase: 'needs-plan', checking: false, email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
       return;
@@ -283,32 +291,34 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     const userId = session.user.id;
     cloudProfiles = createCloudProfiles(client, userId);
     engine = createSyncEngine(userId, {
-      remote: createSupabaseRemote(client, userId, getActiveProfile().id, () => {
+      remote: createRemoteProfile(client, userId, ACTIVE_PROFILE_ID, () => {
         const { name, color, updatedAt } = getActiveProfile();
         return { name, color, updatedAt };
       }),
-      loadMeta,
-      saveMeta,
-      exportLocal: () => useTaskStore.getState().exportBackup(),
-      applyRemote: (data, options) => {
-        // Keep the "undo" copy only when this replaces work that exists nowhere else (the person chose the cloud copy)
-        // Without `settings`, this device keeps its own theme, row height and sidebar: they are not synced data
-        // A routine pull (nothing of this device's is replaced) must not throw the person out of the list, search or task
-        // they are looking at just because another device saved: the view is kept while what it shows still exists.
-        // Choosing the cloud copy in a conflict is the person's own decision, so that one starts from a clean view.
-        const keepView = !options.replacesLocalWork;
-        const result = useTaskStore.getState().importBackup({ ...data, settings: undefined }, { saveUndoCopy: options.replacesLocalWork, keepView });
-        if (result.status !== 'failed') {
-          const ui = useUiStore.getState();
-          const state = useTaskStore.getState();
-          const taskExists = (id: string | null | undefined) => !!id && state.tasks.some((task) => task.id === id);
-          if (!keepView || !taskExists(ui.selectedTaskId)) ui.selectTask(null);
-          if (!keepView || !taskExists(ui.openTask?.id)) ui.clearOpenTask();
-          if (!keepView || !(ui.tagFilter && state.categories.some((category) => category.id === ui.tagFilter))) ui.setTagFilter(null);
-        }
-        return result;
+      records: { load: () => loadSyncRecord(ACTIVE_PROFILE_ID), save: (record) => saveSyncRecord(ACTIVE_PROFILE_ID, record) },
+      token: syncToken,
+      local: {
+        current: () => useTaskStore.getState(),
+        settle: () => useTaskStore.getState().settle(),
+        replace: (data, { saveUndoCopy }) => {
+          // A routine sync must not throw the person out of the list, search or task they are looking at just because another device
+          // saved: the view is kept while what it shows still exists. Only after their own choice which data to keep (then there is
+          // an undo copy) the app starts from a clean view. This device keeps its own theme, row height and sidebar: they are not synced.
+          const keepView = !saveUndoCopy;
+          const result = runAsAdopted(() => useTaskStore.getState().importBackup(data, { saveUndoCopy, keepView }));
+          if (result.status !== 'failed') {
+            const ui = useUiStore.getState();
+            const state = useTaskStore.getState();
+            const taskExists = (id: string | null | undefined) => !!id && state.tasks.some((task) => task.id === id);
+            if (!keepView || !taskExists(ui.selectedTaskId)) ui.selectTask(null);
+            if (!keepView || !taskExists(ui.openTask?.id)) ui.clearOpenTask();
+            if (!keepView || !(ui.tagFilter && state.categories.some((category) => category.id === ui.tagFilter))) ui.setTagFilter(null);
+          }
+          return result;
+        },
       },
-      localIsEmpty,
+      alone: (work) => alone(ACTIVE_PROFILE_ID, work),
+      newStamp: generateId,
     });
     failures = 0;
     setPushClient(client as unknown as Parameters<typeof setPushClient>[0]); // the small shape it needs, as for checkPlan above
@@ -327,12 +337,13 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     startGate.invalidate();
     engine?.cancel(); // a run still waiting for the cloud must not import or upload anything now
     engine = null;
+    account = null;
     cloudProfiles = null;
     if (timer) clearTimeout(timer);
     timer = null;
     setPushClient(null); // this device must not get the reminders of an account that left
     githubStarter.cancel(); // a GitHub sign-in that is still starting must not move the page for a signed-out person
-    set({ phase: 'signed-out', checking: false, email: null, identity: null, message: null, lastSyncedAt: null, cloudUpdatedAt: null });
+    set({ phase: 'signed-out', checking: false, email: null, identity: null, message: null, lastSyncedAt: null, amounts: null });
     // A first look still open belongs to the account that just left: whoever signs in next must not get it
     const ui = useUiStore.getState();
     if (ui.signInView === 'welcome') ui.setSignInOpen(ui.signInOpen);
@@ -354,7 +365,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         || state.disabledBuiltInPresets !== previous.disabledBuiltInPresets
       ) {
         failures = 0;
-        if (get().phase !== 'conflict') schedule(UPLOAD_DELAY_MS);
+        if (!isWaiting(get().phase)) schedule(UPLOAD_DELAY_MS);
       }
     });
     const recheck = () => {
@@ -394,10 +405,11 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     authNotice: null,
     message: null,
     lastSyncedAt: null,
-    cloudUpdatedAt: null,
+    amounts: null,
     authBusy: false,
 
     init: () => {
+      void tidySyncRecords(); // also without a server: one that was removed can have left records behind
       // Another tab saved or removed the server: this tab still holds the old one, so start over with the new one
       window.addEventListener('storage', (event) => {
         if (event.key === SERVER_CONFIG_KEY || (event.key === null && event.storageArea === localStorage)) window.location.reload();
@@ -409,20 +421,10 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         limit: () => profileLimit(isPlanRequired, get()),
         beforeSwitch: flushBeforeSwitch,
         removeCloud: async (profileId) => {
-          const directory = cloudProfiles;
-          if (!directory) return;
-          try {
-            await directory.remove(profileId);
-          } catch (error) {
-            // The plan ended since the last sync: say so now, so a second try is told that the account's copy stays.
-            // Not when the person signed out meanwhile: this answer belongs to a session that no longer exists
-            if (error instanceof NoPlanError && isPlanRequired && cloudProfiles === directory) stopForPlan();
-            throw error;
-          }
+          await cloudProfiles?.remove(profileId);
         },
-        labelChanged: (profile) => {
-          void cloudProfiles?.updateLabel(profile.id, { name: profile.name, color: profile.color, updatedAt: profile.updatedAt }).catch(() => { /* sent again at the next sync */ });
-        },
+        // Through the account's list, so a profile that was never synced is not made there without its data
+        labelChanged: () => { void reconcileProfiles(); },
       });
       watchLocalChanges();
       // What the address said, read BEFORE the Supabase client touches it (it removes a used code), so a failed return can be explained
@@ -456,7 +458,11 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         client.auth.onAuthStateChange((event, session) => {
           // Don't call back into Supabase from inside this callback (it can deadlock): defer a tick
           setTimeout(() => {
-            if (session && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
+            // Somebody else is signed in now, and this tab never heard that the first one left (it was asleep, or a sign-in with GitHub
+            // came back in another tab): start over, or the first one's data would go on to the other account
+            const changed = session !== null && account !== null && session.user.id !== account;
+            if (changed) end();
+            if (session && (changed || event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
               if (!engine) {
                 begin(session).catch((error: unknown) => {
                   set({ phase: 'error', checking: false, message: error instanceof Error ? error.message : String(error) });
@@ -587,7 +593,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     syncNow: async () => {
       failures = 0;
       if (get().phase === 'syncing') return;
-      if (get().phase === 'conflict' || !engine) return;
+      if (isWaiting(get().phase) || !engine) return;
       set({ phase: 'syncing', message: null }); // shown at once: reading the profile list can take a while. `runSync` ends it
       await reconcileProfiles();
       await runSync();
@@ -639,6 +645,21 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       const outcome = await running.resolve(choice);
       if (engine !== running) return;
       apply(outcome);
+    },
+
+    keepDeletedProfile: async () => {
+      if (!engine || get().phase !== 'deleted') return;
+      set({ phase: 'syncing', message: null });
+      const running = engine;
+      const outcome = await running.restore();
+      if (engine !== running) return;
+      apply(outcome);
+    },
+
+    deleteProfileHere: () => {
+      if (!engine || get().phase !== 'deleted') return;
+      const problem = useProfileStore.getState().removeActive();
+      if (problem) set({ message: problem });
     },
   };
 });

@@ -47,9 +47,10 @@ function AccountSummary() {
   const email = useSyncStore((s) => s.email);
   const identity = useSyncStore((s) => s.identity);
   const { text: plan } = useAccountPlan();
-  const needsChoice = phase === 'conflict';
-  const status = needsChoice
-    ? 'This device and your account have different data. Open your account to choose which copy to keep.'
+  const needsChoice = phase === 'conflict' || phase === 'deleted';
+  const status = phase === 'conflict'
+    ? 'This device and your account both have tasks or lists. Open your account to choose what to keep.'
+    : phase === 'deleted' ? 'This profile was deleted on another device. Open your account to choose whether to keep it.'
     : phase === 'needs-plan' ? 'Syncing needs a plan. Open your account for details.'
     : phase === 'syncing' ? 'Syncing…'
     : phase === 'error' ? 'Not synced. Your data is safe on this device.'
@@ -65,7 +66,7 @@ function AccountSummary() {
       <p className="text-sm text-muted"><span className="font-medium text-ink">{plan.title}.</span> {plan.line}</p>
       <div className="flex flex-wrap items-center gap-4">
         <Button size="sm" variant="secondary" onClick={() => useUiStore.getState().setSignInOpen(true)}>
-          {needsChoice ? 'Choose which copy to keep' : 'Manage account'}
+          {needsChoice ? 'Choose what to keep' : 'Manage account'}
         </Button>
         {isPlanRequired && <PlansLink />}
       </div>

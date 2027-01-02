@@ -87,6 +87,8 @@ const ANON_KEY = process.env.E2E_SUPABASE_ANON_KEY ?? '';
 export interface Rest {
   userId: string;
   token: string;
+  /** The sign-in as the server gave it, which is also how the app keeps it */
+  session: object;
   get: (path: string) => Promise<unknown>;
   send: (method: 'POST' | 'PATCH' | 'DELETE', path: string, data?: object) => Promise<{ status: number; body: unknown }>;
 }
@@ -102,11 +104,13 @@ export async function makeAccount(request: APIRequestContext, email: string): Pr
 export async function restAs(request: APIRequestContext, email: string): Promise<Rest> {
   const login = await request.post(`${SERVER}/auth/v1/token?grant_type=password`, { headers: { apikey: ANON_KEY }, data: { email, password: PASSWORD } });
   expect(login.ok(), 'signing in with plain requests').toBe(true);
-  const { access_token: token, user } = (await login.json()) as { access_token: string; user: { id: string } };
+  const session = (await login.json()) as { access_token: string; user: { id: string } };
+  const { access_token: token, user } = session;
   const headers = { apikey: ANON_KEY, Authorization: `Bearer ${token}`, Prefer: 'return=representation' };
   return {
     userId: user.id,
     token,
+    session,
     get: async (path) => (await request.get(`${SERVER}/rest/v1/${path}`, { headers })).json(),
     send: async (method, path, data) => {
       const response = await request.fetch(`${SERVER}/rest/v1/${path}`, { method, headers, data });

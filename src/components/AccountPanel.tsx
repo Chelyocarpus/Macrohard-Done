@@ -2,9 +2,11 @@ import { useRef, useState, type ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { useAccountPlan } from '../hooks/useAccountPlan.ts';
 import { useEscapeKey } from '../hooks/useEscapeKey.ts';
+import { useActiveProfile } from '../stores/profileStore.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
 import { formatDateTime, formatFullDate } from '../utils/dateUtils.ts';
 import { isPlanRequired } from '../sync/supabaseRemote.ts';
+import type { Amount } from '../sync/syncEngine.ts';
 import { openPlans } from '../utils/openPlans.ts';
 import { useDateTimePrefs } from '../stores/dateFormatStore.ts';
 import { Button } from './ui/Button.tsx';
@@ -14,6 +16,9 @@ function formatTime(iso: string | null): string {
   const date = new Date(iso);
   return formatDateTime(date); // '' for an invalid date
 }
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const amountText = ({ tasks, lists }: Amount) => `${count(tasks, 'task')}, ${count(lists, 'list')}`;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -59,7 +64,8 @@ export function AccountPanel({ onSwitch, onSignOut, firstLook }: { onSwitch: () 
   const message = useSyncStore((s) => s.message);
   const authBusy = useSyncStore((s) => s.authBusy);
   const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt);
-  const cloudUpdatedAt = useSyncStore((s) => s.cloudUpdatedAt);
+  const amounts = useSyncStore((s) => s.amounts);
+  const profile = useActiveProfile();
   const [confirmAll, setConfirmAll] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -118,17 +124,34 @@ export function AccountPanel({ onSwitch, onSignOut, firstLook }: { onSwitch: () 
           <div role="alert" className="rounded-lg border border-important/50 bg-canvas p-3 text-sm text-ink">
             <p className="flex items-start gap-2 font-medium">
               <TriangleAlert size={16} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
-              This device and your account have different data.
+              This device and your account both have tasks or lists.
             </p>
             <p className="mt-1 text-muted">
-              {cloudUpdatedAt ? `The account copy was saved ${formatTime(cloudUpdatedAt)}. ` : ''}
-              Nothing is merged. Choose which copy to keep; the other one is replaced. If you keep the account copy, this device&apos;s
-              earlier data is kept for undo under Settings &gt; Data.
+              {amounts && `This device: ${amountText(amounts.device)}. Your account: ${amountText(amounts.account)}. `}
+              Combining keeps everything from both. If you keep only one, the other is deleted. What this device has now can be
+              brought back under Settings &gt; Data.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => { void store.resolveConflict('cloud'); }}>Keep the account copy</Button>
-              <Button size="sm" variant="secondary" onClick={() => { void store.resolveConflict('device'); }}>Keep this device&apos;s data</Button>
+              <Button size="sm" onClick={() => { void store.resolveConflict('combine'); }}>Combine both</Button>
+              <Button size="sm" variant="secondary" onClick={() => { void store.resolveConflict('cloud'); }}>Keep only the account&apos;s</Button>
+              <Button size="sm" variant="secondary" onClick={() => { void store.resolveConflict('device'); }}>Keep only this device&apos;s</Button>
             </div>
+          </div>
+        ) : phase === 'deleted' ? (
+          <div role="alert" className="rounded-lg border border-important/50 bg-canvas p-3 text-sm text-ink">
+            <p className="flex items-start gap-2 font-medium">
+              <TriangleAlert size={16} className="mt-0.5 flex-shrink-0 text-important" aria-hidden="true" />
+              The profile “{profile.name}” was deleted on another device.
+            </p>
+            <p className="mt-1 text-muted">
+              Your account no longer has it, but this device does. Keep it to put it back into your account with everything this device
+              has. Or delete it here too, which cannot be undone.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => { void store.keepDeletedProfile(); }}>Keep it</Button>
+              <Button size="sm" variant="destructive" onClick={store.deleteProfileHere}>Delete here too</Button>
+            </div>
+            {message && <p className="mt-2 text-overdue">{message}</p>}
           </div>
         ) : phase === 'needs-plan' ? (
           <div role="status" className="rounded-lg border border-line bg-canvas p-3 text-sm text-ink">

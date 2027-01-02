@@ -243,6 +243,23 @@ describe('parseBackup: cleans damaged content', () => {
     expect(r.warnings.join(' ')).toMatch(/tags that are not in the file/);
   });
 
+  it('replaces ids the sync server would refuse, the same way every time, and everything that points at them follows', () => {
+    const long = 'x'.repeat(5000);
+    const text = file(okData({
+      tasks: [{ id: 'a b', title: 'x', listId: long, categoryIds: ['tag ü'], repeat: 'daily', dueDate: '2026-12-01T00:00:00Z', completed: true, repeatSpawnedId: long }, { id: long, title: 'next' }, { id: 'ok-1', title: 'y' }],
+      lists: [{ id: long, name: 'L', groupId: 'g\n' }],
+      listGroups: [{ id: 'g\n', name: 'G' }],
+      categories: [{ id: 'tag ü', name: 'T' }],
+    }));
+    const { data } = parseOk(text);
+    const [first, next, other] = data.tasks;
+    for (const { id } of [...data.tasks, ...data.lists, ...data.listGroups, ...data.categories]) expect(id).toMatch(/^[!-~]{1,100}$/);
+    expect([first.listId, first.categoryIds, data.lists[0].groupId]).toEqual([data.lists[0].id, [data.categories[0].id], data.listGroups[0].id]);
+    expect(first.repeatSpawnedId).toBe(next.id);
+    expect(other.id).toBe('ok-1');
+    expect(parseOk(text).data).toEqual(data); // a second device that imports the same file gets the same ids
+  });
+
   it('puts tasks of built-in lists in Tasks and never restores built-in lists from a file', () => {
     const r = parseOk(file(okData({
       tasks: [{ id: 'a', title: 'x', listId: 'my-day' }, { id: 'b', title: 'y', listId: 'all' }],

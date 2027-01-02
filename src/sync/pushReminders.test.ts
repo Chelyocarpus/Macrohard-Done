@@ -145,7 +145,7 @@ describe('savePushReminders', () => {
     [{ data: 'ok', error: null }, 'ok'], [{ data: 'stale', error: null }, 'stale'], [{ data: 'no-plan', error: null }, 'no-plan'],
     [{ data: null, error: { code: 'PGRST202' } }, 'unavailable'], [{ data: null, error: { code: '22023' } }, 'unknown'], [new Error('lost'), 'unknown'],
   ] as const)('answers %j with %s', async (answer, expected) => {
-    expect(await savePushReminders(server({ save_push_reminders: answer }), 'default', 1, [])).toBe(expected);
+    expect(await savePushReminders(server({ save_push_reminders: answer }), 'default', { generation: 'g', seq: 1 }, [])).toBe(expected);
   });
 });
 

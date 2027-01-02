@@ -1,7 +1,7 @@
 import { test, expect } from '../support/test.ts';
 import { addTask, openApp, row } from '../support/app.ts';
 import { accountEntry, expectSynced, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
-import { comingReminders, savedVersion, sessions, sql } from '../support/db.ts';
+import { comingReminders, savedPoint, sessions, sql, sqlMeanwhile } from '../support/db.ts';
 
 // What the app and the server agree on for reminders that arrive while the app is closed. The browser's push service is on the
 // internet, which these tests can't reach, so a device is registered with plain requests.
@@ -30,14 +30,31 @@ test('a list made from older data changes nothing, and nobody reaches another ac
   await expect.poll(() => comingReminders(email)).toContain('Dentist');
 
   const me = await restAs(request, email);
-  const old = { p_profile_id: 'default', p_version: Number(savedVersion(email)) - 1, p_reminders: [] };
-  expect((await me.send('POST', 'rpc/save_push_reminders', old)).body).toBe('stale');
+  const now = savedPoint(email);
+  for (const old of [{ ...now, p_seq: now.p_seq - 1 }, { ...now, p_generation: crypto.randomUUID() }]) {
+    expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', ...old, p_reminders: [] })).body).toBe('stale');
+  }
   expect(comingReminders(email)).toContain('Dentist');
   for (const table of ['push_reminders', 'push_devices', 'push_deliveries', 'push_settings']) {
     expect((await me.send('POST', table, {})).status, table).toBe(403);
     expect(JSON.stringify(await me.get(table)), table).toContain('permission denied');
   }
   expect((await me.send('POST', 'rpc/claim_push_deliveries', { p_limit: 10 })).status).toBe(403);
+});
+
+test('a profile that is deleted takes its reminders with it, and a late list does not bring them back', async ({ page, request }) => {
+  const email = newEmail('push-deleted');
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await addTask(page, 'Dentist tomorrow 15:00 ~30m');
+  const me = await restAs(request, email);
+  await expect.poll(() => comingReminders(email)).toContain('Dentist');
+  const point = savedPoint(email);
+  expect((await me.send('POST', 'rpc/delete_sync_profile', { p_user_id: me.userId, p_profile_id: 'default' })).body).toBe('deleted');
+  expect(comingReminders(email)).toBe('');
+  for (const late of [point, savedPoint(email)]) {
+    expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', ...late, p_reminders: [] })).body).toBe('stale');
+  }
 });
 
 test('a sign-in past its end can not register a device, and one it registered before is forgotten', async ({ page, request }) => {
@@ -65,9 +82,32 @@ test('an account keeps its soonest reminders, and none that are long past', asyn
     union all select '${me.userId}'::uuid, 'another', 'past ' || n, now() - interval '3 hours', 'past', '' from generate_series(1, 50) n`);
   const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
   const list = [{ task_id: 'soon', remind_at: at(1), title: 'soon', body: '' }, { task_id: 'gone', remind_at: at(-3), title: 'gone', body: '' }];
-  expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', p_version: Number(savedVersion(email)), p_reminders: list })).body).toBe('ok');
+  expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', ...savedPoint(email), p_reminders: list })).body).toBe('ok');
   expect(sql(`select title, count(*) from public.push_reminders where user_id = '${me.userId}' group by title order by title`)).toBe('later|4999\nsoon|1');
   expect(sql(`select count(*) from public.push_reminders where user_id = '${me.userId}' and task_id = 'later 5000'`)).toBe('0'); // the last one made room
+});
+
+test('saving a list does not wait for another profile that is being deleted, so the two can not block each other', async ({ page, request }) => {
+  const email = newEmail('push-locked');
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await expectSynced(page, email);
+  const me = await restAs(request, email);
+  const mine = `user_id = '${me.userId}' and profile_id = 'another'`;
+  sql(`insert into public.push_reminders (user_id, profile_id, task_id, remind_at, title, body)
+    select '${me.userId}'::uuid, 'another', 'past ' || n, now() - interval '3 hours', 'past', '' from generate_series(1, 5) n
+    union all select '${me.userId}'::uuid, 'another', 'later ' || n, now() + interval '2 days' + n * interval '1 second', 'later', '' from generate_series(1, 5000) n`);
+  const held = sqlMeanwhile(`select count(*) from (select 1 from public.push_reminders where ${mine} for update) held; select pg_sleep(6);`);
+  await expect.poll(() => sql(`select count(*) from pg_stat_activity where query like '%pg_sleep(6)%' and wait_event = 'PgSleep'`)).toBe('1');
+  const list = [{ task_id: 'soon', remind_at: new Date(Date.now() + 3_600_000).toISOString(), title: 'soon', body: '' }];
+  const save = () => me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', ...savedPoint(email), p_reminders: list });
+  const begun = Date.now();
+  expect((await save()).body).toBe('ok');
+  expect(Date.now() - begun).toBeLessThan(3_000);
+  expect(sql(`select count(*) from public.push_reminders where ${mine}`), 'left for the next time').toBe('5005');
+  await held;
+  expect((await save()).body).toBe('ok');
+  expect(sql(`select count(*) from public.push_reminders where ${mine}`)).toBe('4999');
 });
 
 test('a device moves to whoever signed in on it last', async ({ page, newDevice, request }) => {

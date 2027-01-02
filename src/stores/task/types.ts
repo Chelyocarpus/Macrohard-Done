@@ -78,16 +78,15 @@ export interface TaskStore extends AppState {
   deleteList: (id: string) => void;
   /** Makes a copy of a list with all its tasks, right after the original. Returns the new list's id, or null when there was nothing to copy. */
   duplicateList: (id: string) => string | null;
-  reorderLists: (groupId: string | null, listIds: string[]) => void;
+  /** Moves a list to the end of a group (null: out of any group) */
   moveListToGroup: (listId: string, groupId: string | null) => void;
-  insertListAtPosition: (listId: string, targetGroupId: string | null, position: number) => void;
+  /** Moves a list right before or right after another one of that group, or to its end without either */
   moveListToPosition: (listId: string, targetGroupId: string | null, beforeListId?: string, afterListId?: string) => void;
   
   // Group actions
   addGroup: (name: string, color?: string, emoji?: string, overrideListIcons?: boolean) => void;
   updateGroup: (id: string, updates: Partial<ListGroup>) => void;
   deleteGroup: (id: string, moveListsToGroupId?: string | null) => void;
-  reorderGroups: (groupIds: string[]) => void;
   /** Puts a group in the place of another one; the ones in between move by one */
   moveGroup: (id: string, overId: string) => void;
   toggleGroupCollapsed: (id: string) => void;
@@ -132,6 +131,8 @@ export interface TaskStore extends AppState {
    * Another window of the app saved: follow it. Returns what happened (see stores/task/windowSyncActions.ts).
    */
   adoptStoredData: () => AdoptResult;
+  /** Takes in what other windows saved and writes what waits here. True when storage then holds exactly what the app shows. */
+  settle: () => boolean;
   /** Another window removed all data: stop saving until the page reloads (the caller reloads it) */
   stopSaving: () => void;
   /** Removes all data from this browser. The page must be reloaded afterwards. */

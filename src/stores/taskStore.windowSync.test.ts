@@ -179,6 +179,20 @@ describe('following another window of the app', () => {
       expect(state().lists.find((entry) => entry.id === 'shop')).toBe(before);
     });
 
+    it('keeps both moves when each window moved another list, and another group', async () => {
+      const { state, saveElsewhere } = await opened();
+      const before = { lists: ['a', 'b', 'c', 'd'].map((id, order) => list(id, { order })), listGroups: ['p', 'q', 'r', 's'].map((id, order) => group(id, order)) };
+      saveElsewhere(before);
+      state().adoptStoredData();
+      state().moveListToPosition('d', null, 'a');
+      state().moveGroup('s', 'p');
+      const movedAt = '2001-01-01T00:00:00.000Z'; // what moveListToPosition and moveGroup make of it there
+      saveElsewhere({ lists: before.lists.map((item) => (item.id === 'a' ? { ...item, order: 2.5, movedAt } : item)), listGroups: before.listGroups.map((item) => (item.id === 'p' ? { ...item, order: 2.5, movedAt } : item)) });
+      expect(state().adoptStoredData()).toBe('merged');
+      expect(state().getListsInGroup(null).map((entry) => entry.id)).toEqual(['d', 'b', 'c', 'a']);
+      expect(state().getGroupedLists().flatMap(({ group: entry }) => (entry ? [entry.id] : []))).toEqual(['s', 'q', 'r', 'p']);
+    });
+
     it('leaves a tag or group deleted there deleted when it was only put in order here', async () => {
       const { state, saveElsewhere } = await opened();
       state().moveCategory('b', 'a');
@@ -285,7 +299,7 @@ describe('following another window of the app', () => {
       const { state, data, STORAGE_KEY } = await opened();
       const { parseBackup } = await import('../utils/backup.ts');
       state().updateList('shop', { name: 'Groceries' });
-      state().reorderLists(null, ['work', 'shop']);
+      state().moveListToPosition('shop', null, undefined, 'work');
       state().moveGroup('y', 'x');
       state().moveCategory('b', 'a');
       state().flushPendingSave();
@@ -295,7 +309,7 @@ describe('following another window of the app', () => {
       if (!parsed.ok) throw new Error(parsed.error);
       for (const saved of [state(), parsed.data]) {
         const shop = saved.lists.find((entry) => entry.id === 'shop')!;
-        expect([shop.updatedAt, shop.movedAt, saved.listGroups[0].movedAt, saved.categories[0].movedAt].every((time) => time instanceof Date)).toBe(true);
+        expect([shop.updatedAt, shop.movedAt, saved.listGroups.find((entry) => entry.id === 'y')?.movedAt, saved.categories[0].movedAt].every((time) => time instanceof Date)).toBe(true);
         expect(saved.categories[1].movedAt).toBeUndefined();
       }
     });
@@ -327,6 +341,30 @@ describe('following another window of the app', () => {
     expect(useTaskStore.getState().adoptStoredData()).toBe('ignored');
 
     expect(useTaskStore.getState().tasks.map((task) => task.title)).toEqual(['Keep me']);
+  });
+
+  describe('before syncing (settle)', () => {
+    it('saves what waits, and takes in what the other window saved without a word from the browser', async () => {
+      const { useTaskStore, STORAGE_KEY, data } = await freshStore();
+      useTaskStore.getState().addTask('Waiting here');
+      data.set(STORAGE_KEY, otherWindowSave({ tasks: [savedTask('b', 'Saved there')] }));
+      expect(useTaskStore.getState().settle()).toBe(true);
+      expect(useTaskStore.getState().tasks.map((task) => task.title).sort()).toEqual(['Saved there', 'Waiting here']);
+      expect((JSON.parse(data.get(STORAGE_KEY)!) as { tasks: unknown[] }).tasks).toHaveLength(2);
+    });
+
+    it('says no while the data can not be saved, and once saving has stopped', async () => {
+      const { useTaskStore, state } = await freshStore();
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      useTaskStore.getState().addTask('Not saved');
+      state.full = true;
+      expect(useTaskStore.getState().settle()).toBe(false);
+      state.full = false;
+      expect(useTaskStore.getState().settle()).toBe(true);
+      useTaskStore.getState().stopSaving();
+      expect(useTaskStore.getState().settle()).toBe(false);
+      quiet.mockRestore();
+    });
   });
 
   it('does nothing once saving is frozen (the page is about to reload)', async () => {

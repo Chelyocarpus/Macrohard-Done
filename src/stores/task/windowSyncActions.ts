@@ -1,11 +1,11 @@
-import { loadFromStorage } from '../../utils/storage.ts';
+import { loadFromStorage, savedElsewhere, storageIsCurrent } from '../../utils/storage.ts';
 import { mergeAppData, runAsAdopted } from '../../utils/windowSync.ts';
 import { normalizeCategoryName } from '../../utils/tagName.ts';
 import { loadInitialState } from './initialState.ts';
 import type { StoreContext, TaskStore } from './types.ts';
 
 /** Following the other windows of the app (a browser tab and the installed app, or two tabs) */
-export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, savedData, markDataSaved, isPersistenceFrozen, freezePersistence }: StoreContext): Pick<TaskStore, 'adoptStoredData' | 'stopSaving'> => ({
+export const createWindowSyncActions = ({ set, get, saveState, flushWrites, hasUnsavedData, savedData, markDataSaved, isPersistenceFrozen, freezePersistence }: StoreContext): Pick<TaskStore, 'adoptStoredData' | 'settle' | 'stopSaving'> => ({
   /**
    * The saved data was removed by another window ("remove all data"): stop saving for good, as the window that did the
    * removal does, so nothing from here can write the old data back before the page reloads.
@@ -14,6 +14,24 @@ export const createWindowSyncActions = ({ set, get, saveState, hasUnsavedData, s
    * and every later request is ignored), so the removal cannot be undone by a stale window.
    */
   stopSaving: () => freezePersistence(),
+
+  /**
+   * Syncing calls this before it compares or sends anything, so that the account never gets a change that is not saved on this
+   * device, and never counts as deleted what another window just added.
+   *
+   * Robustness / pitfalls guarded against:
+   * - Another window saved and the browser has not said so yet: taken in first. If that can't be read, this window's data is saved over
+   *   it (a copy is kept, see `loadFromStorage`).
+   * - Nothing saved yet, or only the settings of a new profile: the data is written once, so there is something the sync belongs to.
+   * - Storage full, emptied by another window, or saving stopped: false, and nothing is synced.
+   */
+  settle: () => {
+    if (isPersistenceFrozen()) return false;
+    const taken = !savedElsewhere() || get().adoptStoredData() !== 'ignored';
+    if (!taken || hasUnsavedData() || !storageIsCurrent()) saveState();
+    flushWrites();
+    return !hasUnsavedData() && storageIsCurrent();
+  },
 
   /**
    * Another window saved: this window takes over what it saved, so the next save from here cannot overwrite it with

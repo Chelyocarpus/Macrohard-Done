@@ -31,7 +31,7 @@ export const PLAN_UNKNOWN_MESSAGE = 'Could not check your sync plan. Syncing wil
  * Robustness / pitfalls guarded against:
  * - A lookup that fails, throws, hangs (`withTimeout`) or answers with anything but true/false is "unknown", never "no plan":
  *   a person who paid is not locked out by a flaky network. "Unknown" lets sync start, and the server (the real gate) decides;
- *   a write it refuses is then shown as the plan message (`isPlanRefusal`).
+ *   its answer 'no-plan' is then shown as the plan message.
  * - "No plan" is reported only for a successful answer of exactly `false`: the one case that is certain.
  * - Offline is "unknown" before any request (the same answer, without waiting for a timeout).
  * - Read-only: nothing is changed, so a retry is always safe. This device's clock is not used at all.
@@ -87,17 +87,4 @@ export async function readPlanDetails(deps: { client: PlanTableClient; online: (
   } catch {
     return { kind: 'unknown' };
   }
-}
-
-/** Something in the account was not changed because the account has no plan now: the server hides its rows, also from a delete */
-export class NoPlanError extends Error {
-  constructor() {
-    super('your account has no sync plan now');
-    this.name = 'NoPlanError';
-  }
-}
-
-/** True when a sync error is the server refusing the write for lack of a plan (row-level security), not a network problem */
-export function isPlanRefusal(message: string | null | undefined): boolean {
-  return typeof message === 'string' && /row-level security|permission denied for (table|relation)/i.test(message);
 }

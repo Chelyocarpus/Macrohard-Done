@@ -4,6 +4,7 @@ import { generateId, toDate } from './storage.ts';
 import { normalizeInterval } from './repeat.ts';
 import { normalizeDueTime, normalizeRemindBefore } from './reminderTime.ts';
 import { isHexColor } from './color.ts';
+import { safeId } from './id.ts';
 import { parseRowDensity } from './density.ts';
 
 /**
@@ -104,10 +105,8 @@ export function backupFileName(now: Date = new Date()): string {
 
 // ---- Import: check and clean -----------------------------------------------------------------
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 const isRaw = (value: unknown): value is Raw => !!value && typeof value === 'object' && !Array.isArray(value);
-const text = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value.slice(0, MAX_TEXT) : fallback);
-const optionalText = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value.slice(0, MAX_TEXT) : undefined);
 const finiteNumber = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
 const requiredDate = (value: unknown, now: Date): Date => toDate(value) ?? now;
 
@@ -124,6 +123,7 @@ const requiredDate = (value: unknown, now: Date): Date => toDate(value) ?? now;
  * - Wrong types (a number as a title, text as a date, "yes" as a boolean): each field is coerced to a safe
  *   value or the record is skipped, never passed on as it was.
  * - Duplicate ids: the first one is kept, the rest are dropped and counted in the warnings.
+ * - Ids that syncing can't use (very long, or with unusual characters): replaced, also where they are referred to (`safeId`).
  * - Dangling references (a task in a list or group that is not in the file, a tag that does not exist): repaired
  *   (to the default Tasks list, no group, tag removed) and counted, so the app never points at nothing.
  * - Invalid dates: optional ones are dropped, required ones become "now"; nothing becomes an Invalid Date.
@@ -162,163 +162,7 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
     ?? checkCount(raw.customTimePresets, MAX_PRESETS, 'time presets');
   if (tooMany) return { ok: false, error: tooMany };
 
-  const counts = { duplicates: 0, skipped: 0, listRepairs: 0, groupRepairs: 0, tagRepairs: 0 };
-
-  // ---- groups
-  const groups: ListGroup[] = [];
-  const groupIds = new Set<string>();
-  for (const [index, item] of (Array.isArray(raw.listGroups) ? raw.listGroups : []).entries()) {
-    if (!isRaw(item) || typeof item.id !== 'string' || item.id === '' || typeof item.name !== 'string' || item.name.trim() === '') { counts.skipped++; continue; }
-    if (groupIds.has(item.id)) { counts.duplicates++; continue; }
-    groupIds.add(item.id);
-    groups.push({
-      id: item.id,
-      name: text(item.name).trim(),
-      emoji: optionalText(item.emoji),
-      color: isHexColor(item.color) ? item.color : undefined,
-      collapsed: item.collapsed === true,
-      order: finiteNumber(item.order, index),
-      createdAt: requiredDate(item.createdAt, now),
-      overrideListIcons: item.overrideListIcons === true ? true : undefined,
-      updatedAt: toDate(item.updatedAt),
-      movedAt: toDate(item.movedAt),
-    });
-  }
-
-  // ---- lists (custom only; the built-in ones always exist)
-  const lists: TaskList[] = [];
-  const listIds = new Set<string>(SYSTEM_LIST_IDS);
-  for (const [index, item] of raw.lists.entries()) {
-    if (!isRaw(item) || typeof item.id !== 'string' || item.id === '' || typeof item.name !== 'string' || item.name.trim() === '') { counts.skipped++; continue; }
-    if (SYSTEM_LIST_IDS.has(item.id)) continue; // the built-in lists are not restored from a file
-    if (listIds.has(item.id)) { counts.duplicates++; continue; }
-    listIds.add(item.id);
-    let groupId: string | null = null;
-    if (typeof item.groupId === 'string' && item.groupId !== '') {
-      if (groupIds.has(item.groupId)) groupId = item.groupId;
-      else counts.groupRepairs++;
-    }
-    lists.push({
-      id: item.id,
-      name: text(item.name).trim(),
-      emoji: optionalText(item.emoji),
-      color: isHexColor(item.color) ? item.color : undefined,
-      isSystem: false,
-      taskCount: 0,
-      groupId,
-      order: finiteNumber(item.order, index),
-      createdAt: requiredDate(item.createdAt, now),
-      sortMode: SORT_MODES.find((mode) => mode === item.sortMode),
-      sortReverse: item.sortReverse === true ? true : undefined,
-      showCompleted: item.showCompleted === false ? false : undefined,
-      addToTop: item.addToTop === true ? true : undefined,
-      updatedAt: toDate(item.updatedAt),
-      movedAt: toDate(item.movedAt),
-    });
-  }
-
-  // ---- tags
-  const fileTags: (Omit<Category, 'order'> & { order?: number })[] = [];
-  const categoryIds = new Set<string>();
-  const categoryNames = new Set<string>();
-  for (const item of Array.isArray(raw.categories) ? raw.categories : []) {
-    if (!isRaw(item) || typeof item.id !== 'string' || item.id === '' || typeof item.name !== 'string' || item.name.trim() === '') { counts.skipped++; continue; }
-    const name = text(item.name).trim();
-    const normalizedName = name.toLowerCase().replace(/\s+/g, ' ');
-    if (categoryIds.has(item.id) || categoryNames.has(normalizedName)) { counts.duplicates++; continue; }
-    categoryIds.add(item.id);
-    categoryNames.add(normalizedName);
-    fileTags.push({
-      id: item.id,
-      name,
-      color: isHexColor(item.color) ? item.color : undefined,
-      emoji: optionalText(item.emoji),
-      description: optionalText(item.description),
-      order: typeof item.order === 'number' ? item.order : undefined, // without one: the place in the file (inOrder)
-      createdAt: requiredDate(item.createdAt, now),
-      updatedAt: requiredDate(item.updatedAt, now),
-      movedAt: toDate(item.movedAt),
-    });
-  }
-
-  const categories: Category[] = inOrder(fileTags);
-
-  // ---- tasks
-  const tasks: Task[] = [];
-  const taskIds = new Set<string>();
-  for (const [index, item] of raw.tasks.entries()) {
-    if (!isRaw(item) || typeof item.id !== 'string' || item.id === '' || typeof item.title !== 'string' || item.title.trim() === '') { counts.skipped++; continue; }
-    if (taskIds.has(item.id)) { counts.duplicates++; continue; }
-    taskIds.add(item.id);
-
-    let listId = typeof item.listId === 'string' && item.listId !== '' ? item.listId : 'all';
-    if (!listIds.has(listId)) { counts.listRepairs++; listId = 'all'; }
-
-    const rawTagIds = Array.isArray(item.categoryIds) ? item.categoryIds.filter((id): id is string => typeof id === 'string') : [];
-    const tagIds = Array.from(new Set(rawTagIds.filter((id) => categoryIds.has(id))));
-    if (tagIds.length !== new Set(rawTagIds).size) counts.tagRepairs++;
-
-    const steps: Task['steps'] = [];
-    const stepIds = new Set<string>();
-    for (const step of (Array.isArray(item.steps) ? item.steps : []).slice(0, MAX_STEPS_PER_TASK)) {
-      if (!isRaw(step) || typeof step.title !== 'string') continue;
-      let id = typeof step.id === 'string' && step.id !== '' ? step.id : generateId();
-      if (stepIds.has(id)) id = generateId();
-      stepIds.add(id);
-      steps.push({ id, title: text(step.title), completed: step.completed === true, createdAt: requiredDate(step.createdAt, now) });
-    }
-
-    const dueDate = toDate(item.dueDate);
-    const remindBefore = normalizeRemindBefore(item.remindBefore);
-    const repeat = REPEAT_VALUES.find((value) => value === item.repeat) ?? 'none';
-    const repeatDays = Array.isArray(item.repeatDays)
-      ? Array.from(new Set(item.repeatDays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)))
-      : undefined;
-    tasks.push({
-      id: item.id,
-      title: text(item.title).trim(),
-      notes: optionalText(item.notes),
-      completed: item.completed === true,
-      important: item.important === true,
-      myDay: item.myDay === true,
-      myDayDate: typeof item.myDayDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.myDayDate) ? item.myDayDate : undefined,
-      pinned: item.pinned === true,
-      pinnedGlobally: item.pinnedGlobally === true,
-      dueDate,
-      dueTime: dueDate ? normalizeDueTime(item.dueTime) : undefined, // a time needs a day
-      reminder: remindBefore === undefined ? toDate(item.reminder) : undefined, // a task has one kind of reminder
-      remindBefore,
-      snoozedUntil: item.completed === true ? undefined : toDate(item.snoozedUntil), // a finished task has nothing to snooze
-      repeat,
-      repeatDays: repeatDays && repeatDays.length > 0 ? repeatDays : undefined,
-      repeatInterval: repeat !== 'none' && item.repeatInterval !== undefined ? normalizeInterval(item.repeatInterval) : undefined,
-      repeatAnchor: item.repeatAnchor === 'completion' ? 'completion' : item.repeatAnchor === 'due' ? 'due' : undefined,
-      repeatSpawnedId: optionalText(item.repeatSpawnedId),
-      order: isOrder(item.order) ? item.order : index,
-      createdAt: requiredDate(item.createdAt, now),
-      updatedAt: requiredDate(item.updatedAt, now),
-      listId,
-      categoryIds: tagIds,
-      steps,
-    });
-  }
-
-  // ---- time presets
-  const presets: TimePreset[] = [];
-  const presetIds = new Set<string>();
-  for (const item of Array.isArray(raw.customTimePresets) ? raw.customTimePresets : []) {
-    if (!isRaw(item) || typeof item.id !== 'string' || item.id === '' || typeof item.label !== 'string') { counts.skipped++; continue; }
-    const hour = finiteNumber(item.hour, NaN);
-    const minute = finiteNumber(item.minute, NaN);
-    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) { counts.skipped++; continue; }
-    if (presetIds.has(item.id)) { counts.duplicates++; continue; }
-    presetIds.add(item.id);
-    presets.push({ id: item.id, label: text(item.label), hour, minute, isCustom: true, createdAt: requiredDate(item.createdAt, now) });
-  }
-
-  const disabled = Array.isArray(raw.disabledBuiltInPresets)
-    ? raw.disabledBuiltInPresets.filter((id): id is string => typeof id === 'string').slice(0, MAX_PRESETS)
-    : [];
+  const { data, counts } = cleanData(raw, now);
 
   // ---- settings
   let settings: BackupSettings | undefined;
@@ -341,11 +185,202 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
 
   return {
     ok: true,
-    data: { tasks, lists, listGroups: groups, categories, customTimePresets: presets, disabledBuiltInPresets: disabled, settings },
-    summary: { tasks: tasks.length, lists: lists.length, listGroups: groups.length, categories: categories.length },
+    data: { ...data, settings },
+    summary: { tasks: data.tasks.length, lists: data.lists.length, listGroups: data.listGroups.length, categories: data.categories.length },
     warnings,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : null,
   };
+}
+
+export type CleanData = Omit<BackupData, 'settings'>;
+
+/**
+ * Rebuilds the items field by field (see `parseBackup` for what is repaired). Cleaning the result again changes nothing.
+ *
+ * With `exact`, for syncing, nothing a person wrote is lost: long texts and long lists of steps stay whole, an item without a
+ * name is called "Untitled" instead of being left out (syncing would take a missing item for a deleted one), and tags with
+ * the same name all stay (`mergeAppData` makes one of them, on all tasks).
+ */
+export function cleanData(raw: Raw, now: Date, exact = false): { data: CleanData; counts: { duplicates: number; skipped: number; listRepairs: number; groupRepairs: number; tagRepairs: number; renamed: number } } {
+  const maxText = exact ? Infinity : MAX_TEXT;
+  const text = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value.slice(0, maxText) : fallback);
+  const optionalText = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value.slice(0, maxText) : undefined);
+  const nameOf = (value: unknown): string => (typeof value === 'string' ? text(value).trim() : '') || (exact ? 'Untitled' : '');
+  const counts = { duplicates: 0, skipped: 0, listRepairs: 0, groupRepairs: 0, tagRepairs: 0, renamed: 0 };
+  /** The id the item has from now on, or '' when it has none */
+  const idOf = (item: Raw): string => {
+    const id = typeof item.id === 'string' && item.id !== '' ? safeId(item.id) : '';
+    if (id !== '' && id !== item.id) counts.renamed++;
+    return id;
+  };
+
+  // ---- groups
+  const groups: ListGroup[] = [];
+  const groupIds = new Set<string>();
+  for (const [index, item] of (Array.isArray(raw.listGroups) ? raw.listGroups : []).entries()) {
+    if (!isRaw(item)) { counts.skipped++; continue; }
+    const [id, name] = [idOf(item), nameOf(item.name)];
+    if (!id || !name) { counts.skipped++; continue; }
+    if (groupIds.has(id)) { counts.duplicates++; continue; }
+    groupIds.add(id);
+    groups.push({
+      id,
+      name,
+      emoji: optionalText(item.emoji),
+      color: isHexColor(item.color) ? item.color : undefined,
+      collapsed: item.collapsed === true,
+      order: isOrder(item.order) ? item.order : index,
+      createdAt: requiredDate(item.createdAt, now),
+      overrideListIcons: item.overrideListIcons === true ? true : undefined,
+      updatedAt: toDate(item.updatedAt),
+      movedAt: toDate(item.movedAt),
+    });
+  }
+
+  // ---- lists (custom only; the built-in ones always exist)
+  const lists: TaskList[] = [];
+  const listIds = new Set<string>(SYSTEM_LIST_IDS);
+  for (const [index, item] of (Array.isArray(raw.lists) ? raw.lists : []).entries()) {
+    if (!isRaw(item)) { counts.skipped++; continue; }
+    const [id, name] = [idOf(item), nameOf(item.name)];
+    if (!id || !name) { counts.skipped++; continue; }
+    if (SYSTEM_LIST_IDS.has(id)) continue; // the built-in lists are not restored from a file
+    if (listIds.has(id)) { counts.duplicates++; continue; }
+    listIds.add(id);
+    let groupId: string | null = null;
+    if (typeof item.groupId === 'string' && item.groupId !== '') {
+      if (groupIds.has(safeId(item.groupId))) groupId = safeId(item.groupId);
+      else counts.groupRepairs++;
+    }
+    lists.push({
+      id,
+      name,
+      emoji: optionalText(item.emoji),
+      color: isHexColor(item.color) ? item.color : undefined,
+      isSystem: false,
+      taskCount: 0,
+      groupId,
+      order: isOrder(item.order) ? item.order : index,
+      createdAt: requiredDate(item.createdAt, now),
+      sortMode: SORT_MODES.find((mode) => mode === item.sortMode),
+      sortReverse: item.sortReverse === true ? true : undefined,
+      showCompleted: item.showCompleted === false ? false : undefined,
+      addToTop: item.addToTop === true ? true : undefined,
+      updatedAt: toDate(item.updatedAt),
+      movedAt: toDate(item.movedAt),
+    });
+  }
+
+  // ---- tags
+  const fileTags: (Omit<Category, 'order'> & { order?: number })[] = [];
+  const categoryIds = new Set<string>();
+  const categoryNames = new Set<string>();
+  for (const item of Array.isArray(raw.categories) ? raw.categories : []) {
+    if (!isRaw(item)) { counts.skipped++; continue; }
+    const [id, name] = [idOf(item), nameOf(item.name)];
+    if (!id || !name) { counts.skipped++; continue; }
+    const normalizedName = name.toLowerCase().replace(/\s+/g, ' ');
+    if (categoryIds.has(id) || (!exact && categoryNames.has(normalizedName))) { counts.duplicates++; continue; }
+    categoryIds.add(id);
+    categoryNames.add(normalizedName);
+    fileTags.push({
+      id,
+      name,
+      color: isHexColor(item.color) ? item.color : undefined,
+      emoji: optionalText(item.emoji),
+      description: optionalText(item.description),
+      order: typeof item.order === 'number' ? item.order : undefined, // without one: the place in the file (inOrder)
+      createdAt: requiredDate(item.createdAt, now),
+      updatedAt: requiredDate(item.updatedAt, now),
+      movedAt: toDate(item.movedAt),
+    });
+  }
+
+  const categories: Category[] = inOrder(fileTags);
+
+  // ---- tasks
+  const tasks: Task[] = [];
+  const taskIds = new Set<string>();
+  for (const [index, item] of (Array.isArray(raw.tasks) ? raw.tasks : []).entries()) {
+    if (!isRaw(item)) { counts.skipped++; continue; }
+    const [taskId, title] = [idOf(item), nameOf(item.title)];
+    if (!taskId || !title) { counts.skipped++; continue; }
+    if (taskIds.has(taskId)) { counts.duplicates++; continue; }
+    taskIds.add(taskId);
+
+    let listId = typeof item.listId === 'string' && item.listId !== '' ? safeId(item.listId) : 'all';
+    if (!listIds.has(listId)) { counts.listRepairs++; listId = 'all'; }
+
+    const rawTagIds = Array.isArray(item.categoryIds) ? item.categoryIds.filter((id): id is string => typeof id === 'string').map(safeId) : [];
+    const tagIds = Array.from(new Set(rawTagIds.filter((id) => categoryIds.has(id))));
+    if (tagIds.length !== new Set(rawTagIds).size) counts.tagRepairs++;
+
+    const steps: Task['steps'] = [];
+    const stepIds = new Set<string>();
+    for (const step of (Array.isArray(item.steps) ? item.steps : []).slice(0, exact ? Infinity : MAX_STEPS_PER_TASK)) {
+      if (!isRaw(step) || typeof step.title !== 'string') continue;
+      let id = typeof step.id === 'string' && step.id !== '' ? step.id : generateId();
+      if (stepIds.has(id)) id = generateId();
+      stepIds.add(id);
+      steps.push({ id, title: text(step.title), completed: step.completed === true, createdAt: requiredDate(step.createdAt, now) });
+    }
+
+    const dueDate = toDate(item.dueDate);
+    const remindBefore = normalizeRemindBefore(item.remindBefore);
+    const repeat = REPEAT_VALUES.find((value) => value === item.repeat) ?? 'none';
+    const repeatDays = Array.isArray(item.repeatDays)
+      ? Array.from(new Set(item.repeatDays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)))
+      : undefined;
+    tasks.push({
+      id: taskId,
+      title,
+      notes: optionalText(item.notes),
+      completed: item.completed === true,
+      important: item.important === true,
+      myDay: item.myDay === true,
+      myDayDate: typeof item.myDayDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.myDayDate) ? item.myDayDate : undefined,
+      pinned: item.pinned === true,
+      pinnedGlobally: item.pinnedGlobally === true,
+      dueDate,
+      dueTime: dueDate ? normalizeDueTime(item.dueTime) : undefined, // a time needs a day
+      reminder: remindBefore === undefined ? toDate(item.reminder) : undefined, // a task has one kind of reminder
+      remindBefore,
+      snoozedUntil: item.completed === true ? undefined : toDate(item.snoozedUntil), // a finished task has nothing to snooze
+      repeat,
+      repeatDays: repeatDays && repeatDays.length > 0 ? repeatDays : undefined,
+      repeatInterval: repeat !== 'none' && item.repeatInterval !== undefined ? normalizeInterval(item.repeatInterval) : undefined,
+      repeatAnchor: item.repeatAnchor === 'completion' ? 'completion' : item.repeatAnchor === 'due' ? 'due' : undefined,
+      repeatSpawnedId: typeof item.repeatSpawnedId === 'string' && item.repeatSpawnedId !== '' ? safeId(item.repeatSpawnedId) : undefined,
+      order: isOrder(item.order) ? item.order : index,
+      createdAt: requiredDate(item.createdAt, now),
+      updatedAt: requiredDate(item.updatedAt, now),
+      listId,
+      categoryIds: tagIds,
+      steps,
+    });
+  }
+
+  // ---- time presets
+  const presets: TimePreset[] = [];
+  const presetIds = new Set<string>();
+  for (const item of Array.isArray(raw.customTimePresets) ? raw.customTimePresets : []) {
+    if (!isRaw(item) || typeof item.label !== 'string') { counts.skipped++; continue; }
+    const id = idOf(item);
+    if (!id) { counts.skipped++; continue; }
+    const hour = finiteNumber(item.hour, NaN);
+    const minute = finiteNumber(item.minute, NaN);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) { counts.skipped++; continue; }
+    if (presetIds.has(id)) { counts.duplicates++; continue; }
+    presetIds.add(id);
+    presets.push({ id, label: text(item.label), hour, minute, isCustom: true, createdAt: requiredDate(item.createdAt, now) });
+  }
+
+  // These are ids of the built-in presets, so one that is not usable belongs to none
+  const disabled = Array.isArray(raw.disabledBuiltInPresets)
+    ? Array.from(new Set(raw.disabledBuiltInPresets.filter((id): id is string => typeof id === 'string' && id !== '' && safeId(id) === id))).slice(0, exact ? Infinity : MAX_PRESETS)
+    : [];
+
+  return { data: { tasks, lists, listGroups: groups, categories, customTimePresets: presets, disabledBuiltInPresets: disabled }, counts };
 }
 
 // ---- Replacing the saved data ----------------------------------------------------------------

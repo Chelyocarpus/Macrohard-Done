@@ -14,6 +14,7 @@ import { Button } from './ui/Button.tsx';
 import { cn } from '../utils/cn.ts';
 import { MAX_BACKUP_CHARS, backupFileName, parseBackup, type ParseResult } from '../utils/backup.ts';
 import { downloadTextFile } from '../utils/download.ts';
+import { byPlace } from '../utils/listOrder.ts';
 import { DATE_FORMATS, TIME_FORMATS } from '../utils/dateFormat.ts';
 import { formatDateTime, formatFullDate, formatTime } from '../utils/dateUtils.ts';
 import { useDateFormatStore, useDateTimePrefs } from '../stores/dateFormatStore.ts';
@@ -230,7 +231,7 @@ export function SettingsView() {
   const profileCount = useProfileStore((state) => state.profiles.length);
   const runningAsApp = useInstallStore((state) => state.standalone); // already the installed app: nothing to install
 
-  const customLists = lists.filter((list) => !list.isSystem).sort((a, b) => a.order - b.order);
+  const customLists = lists.filter((list) => !list.isSystem).sort(byPlace);
   const counts = { tasks: tasks.length, lists: customLists.length, tags: categories.length };
 
   // ---- Data

@@ -4,20 +4,22 @@ import { settleSnooze } from './reminderTime.ts';
 import { normalizeCategoryName } from './tagName.ts';
 
 /**
- * Joins the data of two windows of the app (a browser tab and the installed app, or two tabs) that each changed their
- * own copy. Used when another window saved while this one still had a change waiting to be saved: neither copy may
- * simply replace the other, or the other window's new tasks (or this one's last edit) would be lost.
+ * Joins two copies of the data that were each changed on their own: in two windows of the app (a browser tab and the installed app,
+ * or two tabs), or on this device and in the account (sync/syncEngine.ts). Neither copy may simply replace the other, or the other
+ * side's new tasks (or this one's last edit) would be lost. Below, "window" stands for either side.
  *
- * Both copies are compared with `base`, the saved data that both windows started from. So it is known what each window
- * changed, added and deleted, not only that the copies differ.
+ * Both copies are compared with `base`, the data that both started from. So it is known what each side changed, added and
+ * deleted, not only that the copies differ.
  *
- * Pure (no storage, no stores), so it can be unit-tested. The store applies it in `stores/task/windowSyncActions.ts`.
+ * Pure (no storage, no stores), so it can be unit-tested. For windows the store applies it in `stores/task/windowSyncActions.ts`.
  *
  * Robustness / pitfalls guarded against:
  * - Created in one window: kept.
  * - Changed in one window only: that change is kept, whatever the times say.
  * - Changed in both: each detail is taken from the window that changed it, and one changed in both from the later change
  *   (`updatedAt`, or `movedAt` for its place). Equal or unreadable times: this window's version.
+ *   A task has one time for all its details, on purpose (#158): a time per detail would make every task larger and every change
+ *   more work, for the rare case that the same detail is changed on two sides and one of them changes another one later.
  * - Details of a task that only make sense together (how it repeats, see `TOGETHER`) are one detail: changed in both, all
  *   of them come from the later change. A due time needs a day, so the two are joined apart only while the task had a day
  *   all along (a new time here, another day there: both stay).
@@ -40,9 +42,8 @@ import { normalizeCategoryName } from './tagName.ts';
 let adopting = false;
 
 /**
- * Runs `work` (a change that merely copies what another window saved) and marks it as such while it runs, so the cloud
- * sync does not schedule an upload for it: the window that made the change uploads it, and two windows uploading the
- * same data at once would make one of them see a false conflict. The mark is cleared even if `work` throws.
+ * Runs `work` (a change that merely copies what another window saved, or what was just synced) and marks it as such while it runs, so the cloud
+ * sync does not schedule an upload for it: the window that made the change uploads it. The mark is cleared even if `work` throws.
  */
 export function runAsAdopted<T>(work: () => T): T {
   adopting = true;
@@ -194,73 +195,6 @@ export function joinItems<T extends Item>(
     if (!old || (keepEdited && edited(only, old))) joined.push(only); // otherwise the window that lacks it deleted it
   }
   return joined;
-}
-
-/**
- * True when `local` already holds everything `cloud` holds, so replacing the cloud copy with `local` loses none of it:
- * every task and tag is there and at least as new, the tags are in the same order (apart from those moved here since),
- * every list, group and time preset is there exactly as in the cloud,
- * every disabled built-in preset is disabled here too. Used by the sync engine to tell "this window already took in the
- * other window's upload" from "this window has not seen it".
- *
- * Robustness / pitfalls guarded against:
- * - Anything that differs in any way (a list renamed in the cloud, an older edit here, an item missing here) answers
- *   false, so the caller falls back to asking the person. A wrong "false" costs a question; a wrong "true" would cost data.
- * - Deletions: an item here that the cloud copy lacks is either new here or was deleted by the window that uploaded. It
- *   counts as new only when it was created after `since` (when this window last synced); an older one means a deletion
- *   would be undone, so the answer is false. The disabled presets must match exactly (they carry no dates).
- * - A creation time that can't be read counts as old (false), never as new.
- * - Known limit: two edits of one task with the same change time are not told apart.
- */
-export function containsAll(local: Data, cloud: Data, since: number): boolean {
-  const createdAfter = (item: Item) => {
-    const created = (item as { createdAt?: Date }).createdAt;
-    const t = created instanceof Date ? created.getTime() : Number.NaN;
-    return !Number.isNaN(t) && t > since;
-  };
-  const extrasAreNew = <T extends Item>(mine: readonly T[], theirs: readonly T[]) => {
-    const ids = new Set(theirs.map((item) => item.id));
-    return mine.every((item) => ids.has(item.id) || createdAfter(item));
-  };
-  const asNew = <T extends Item>(mine: readonly T[], theirs: readonly T[]) => {
-    const known = byId(mine);
-    return theirs.every((item) => {
-      const found = known.get(item.id);
-      return !!found && time(found.updatedAt) >= time(item.updatedAt);
-    });
-  };
-  const identical = <T extends Item>(mine: readonly T[], theirs: readonly T[]) => {
-    const known = byId(mine);
-    return theirs.every((item) => {
-      const found = known.get(item.id);
-      return !!found && JSON.stringify(found) === JSON.stringify(item);
-    });
-  };
-  // Both copies hold their tags sorted. A tag moved here after the cloud copy's last move of it may stand elsewhere; the
-  // others must be in the cloud's order, or the other window's move would be overwritten. Their order is compared, not
-  // their numbers: those also change to make room for another tag (utils/listOrder.ts). A tag moved there
-  // later than here was not taken in yet.
-  const sameOrder = <T extends Item>(mine: readonly T[], theirs: readonly T[]) => {
-    const [here, there] = [byId(mine), byId(theirs)];
-    const movedHere = (id: string) => time(here.get(id)?.movedAt) > time(there.get(id)?.movedAt);
-    const rest = theirs.filter((item) => !movedHere(item.id));
-    const shared = mine.filter((item) => there.has(item.id) && !movedHere(item.id));
-    const movedThere = theirs.some((item) => time(item.movedAt) > time(here.get(item.id)?.movedAt));
-    return !movedThere && shared.length === rest.length && shared.every((item, place) => item.id === rest[place].id);
-  };
-  return asNew(local.tasks, cloud.tasks)
-    && sameOrder(local.categories, cloud.categories)
-    && asNew(local.categories, cloud.categories)
-    && identical(local.lists, cloud.lists)
-    && identical(local.listGroups, cloud.listGroups)
-    && identical(local.customTimePresets, cloud.customTimePresets)
-    && extrasAreNew(local.tasks, cloud.tasks)
-    && extrasAreNew(local.categories, cloud.categories)
-    && extrasAreNew(local.lists, cloud.lists)
-    && extrasAreNew(local.listGroups, cloud.listGroups)
-    && extrasAreNew(local.customTimePresets, cloud.customTimePresets)
-    && local.disabledBuiltInPresets.length === cloud.disabledBuiltInPresets.length
-    && cloud.disabledBuiltInPresets.every((id) => local.disabledBuiltInPresets.includes(id));
 }
 
 /** Still as it was made (completing a repeating task gives the next one the same two times). Unreadable times do not tell: no. */

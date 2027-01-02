@@ -16,7 +16,7 @@ export const STORAGE_KEY = PROFILE_KEYS.data;
 export const CORRUPT_BACKUP_KEY = PROFILE_KEYS.corrupt;
 /** The copy of the data kept just before an import replaced it (so the import can be undone) */
 export const PREVIOUS_DATA_KEY = PROFILE_KEYS.backup;
-/** What this device remembers about its last cloud sync (version and data fingerprint, never the data itself) */
+/** A note that belongs to the saved data: which account it was last synced with, and when (see sync/syncToken.ts) */
 export const SYNC_META_KEY = PROFILE_KEYS.syncMeta;
 /** Which reminders this device has already alerted for the active profile (never synced: every device alerts for itself) */
 export const REMINDERS_DELIVERED_KEY = PROFILE_KEYS.reminders;
@@ -30,6 +30,27 @@ let lastSaveErrorToastAt = 0;
 
 /** The saved text as this window last read or wrote it */
 let knownText: string | null = null;
+/** True when that text held every part of the data */
+let knownWhole = false;
+
+/** The saved data is there, whole, and as this window last read or wrote it */
+export function storageIsCurrent(): boolean {
+  return knownWhole && knownText !== null && !savedElsewhere() && !removedElsewhere();
+}
+
+/** Something else than `saveToStorage` wrote the whole data (an import) */
+export function rememberSaved(text: string): void {
+  knownText = text;
+  knownWhole = true;
+}
+
+/**
+ * Forgets that the saved data was synced. Needed when it is gone, damaged or put back to an older state: compared with what was synced
+ * last, everything it lacks would look deleted, and would then be deleted in the account too. Without the note nothing is.
+ */
+export function forgetSync(): void {
+  try { localStorage.removeItem(SYNC_META_KEY); } catch { /* storage that can't be written can't hold the data either */ }
+}
 
 /**
  * True when storage holds something this window has neither read nor written: another window saved, and the browser has
@@ -72,7 +93,7 @@ export function saveToStorage(data: AppState): boolean {
   try {
     const text = JSON.stringify(data);
     localStorage.setItem(STORAGE_KEY, text);
-    knownText = text;
+    rememberSaved(text);
     return true;
   } catch (error) {
     console.error('Failed to save to localStorage:', error);
@@ -122,8 +143,11 @@ function mapArray<T>(value: unknown, map: (item: Raw) => T): T[] | undefined {
 function reviveAppState(raw: Raw): Partial<AppState> {
   const state = { ...raw } as Raw;
   // A list of things that is not a list counts as missing, so the caller's default applies
+  knownWhole = true;
   for (const key of ['tasks', 'lists', 'listGroups', 'categories', 'customTimePresets', 'disabledBuiltInPresets']) {
-    if (!Array.isArray(state[key])) delete state[key];
+    if (Array.isArray(state[key])) continue;
+    delete state[key];
+    knownWhole = false;
   }
 
   const tasks = mapArray(raw.tasks, (task) => ({
@@ -163,23 +187,43 @@ function reviveAppState(raw: Raw): Partial<AppState> {
  * - Dates stored as strings are revived explicitly; invalid dates become undefined (optional
  *   fields) or "now" (required fields) instead of Invalid Date objects.
  * - Missing array fields stay missing so the caller's defaults apply.
+ * - Data that is gone, damaged or not whole no longer counts as synced (`forgetSync`), or syncing would delete in the
+ *   account what was lost here.
  */
 export function loadFromStorage(): Partial<AppState> | null {
   let serializedData: string | null = null;
   try {
     serializedData = localStorage.getItem(STORAGE_KEY);
     knownText = serializedData;
-    if (!serializedData) return null;
+    knownWhole = false;
+    if (!serializedData) {
+      forgetSync();
+      return null;
+    }
 
     const parsed: unknown = JSON.parse(serializedData);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('Stored data is not an object');
     }
-    return reviveAppState(parsed as Raw);
+    const state = reviveAppState(parsed as Raw);
+    if (!knownWhole) forgetSync();
+    return state;
   } catch (error) {
     console.error('Failed to load from localStorage:', error);
-    if (serializedData) keepCorruptCopy();
+    if (serializedData) {
+      keepCorruptCopy();
+      forgetSync();
+    }
     return null;
+  }
+}
+
+/** True when a copy of earlier data is kept next to the saved data: damaged data, or the data from before an import */
+export function hasKeptCopy(): boolean {
+  try {
+    return [CORRUPT_BACKUP_KEY, PREVIOUS_DATA_KEY].some((key) => localStorage.getItem(key) !== null);
+  } catch {
+    return true; // can't tell
   }
 }
 

@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Rest } from './account.ts';
 
-// Calls to the tables with one row per item (supabase/schema.sql), which the app does not use yet
+// Plain calls to the tables the app syncs with (supabase/schema.sql), as another device or a person's own program could make them
 
 export interface Saved { status: string; generation: string; seq: number; name?: string; kind?: string; id?: string }
 export interface Row { kind: string; item_id: string; data: string | null; seq: number }
@@ -10,7 +10,9 @@ export type Change = { kind: string; id: string; data: string } | { kind: string
 export const task = (id: string, title = id): Change => ({ kind: 'task', id, data: JSON.stringify({ id, title }) });
 export const gone = (id: string): Change => ({ kind: 'task', id, deleted: true });
 
-export const call = (api: Rest, name: string, args: object) => api.send('POST', `rpc/${name}`, args);
+/** The functions that save and delete are told whose data it is */
+const FOR_ACCOUNT = ['save_sync_profile', 'save_sync_items', 'delete_sync_profile'];
+export const call = (api: Rest, name: string, args: object) => api.send('POST', `rpc/${name}`, FOR_ACCOUNT.includes(name) ? { p_user_id: api.userId, ...args } : args);
 
 export async function saveProfile(api: Rest, profile: string, label: { name?: string; at?: string; restore?: boolean } = {}): Promise<Saved> {
   const { status, body } = await call(api, 'save_sync_profile', {

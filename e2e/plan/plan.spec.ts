@@ -2,7 +2,7 @@ import { readText } from '../support/files.ts';
 import { firstLook, keepFirstLook, test, expect } from '../support/test.ts';
 import { addTask, createProfile, openApp, openProfiles, row, switchProfile } from '../support/app.ts';
 import { PASSWORD, accountEntry, authorize, checkAgain, expectSynced, goToGitHub, makeAccount, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
-import { savedData, savedVersion, setPlan, sql } from '../support/db.ts';
+import { savedChanges, savedData, savedProfiles, setPlan, sql } from '../support/db.ts';
 import { call, readSince, saveItems, saveProfile, task } from '../support/rows.ts';
 
 const NO_PLAN = 'Syncing needs a plan.';
@@ -51,7 +51,7 @@ test('reminders for a closed app are part of the plan', async ({ page, request }
   setPlan(email, '1 month');
   expect((await me.send('POST', 'rpc/register_push_device', device)).body).toBe('ok');
   setPlan(email, '-1 minute');
-  expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', p_version: 1, p_reminders: [] })).body).toBe('no-plan');
+  expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', p_generation: crypto.randomUUID(), p_seq: 1, p_reminders: [] })).body).toBe('no-plan');
 });
 
 test('the plan is asked for after a GitHub sign-in too', async ({ page }) => {
@@ -71,20 +71,20 @@ test('when the plan ends while you are signed in, nothing more is saved until it
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
   await checkAgain(page, email);
-  await expect.poll(() => savedVersion(email)).toBe('1');
+  await expect.poll(() => savedChanges(email)).toBe('0');
   await expectSynced(page, email);
 
   setPlan(email, '-1 minute');
   await addTask(page, 'After the plan ended');
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   await expect(row(page, 'After the plan ended')).toBeVisible();
-  expect(savedVersion(email)).toBe('1');
+  expect(savedChanges(email)).toBe('0');
   expect(savedData(email)).not.toContain('After the plan ended');
 
   setPlan(email, '1 month');
   await checkAgain(page, email);
   await expect.poll(() => savedData(email)).toContain('After the plan ended');
-  expect(savedVersion(email)).toBe('2');
+  expect(savedChanges(email)).toBe('1');
 });
 
 test('the server refuses people without a plan, whatever their app does', async ({ page, request }) => {
@@ -94,7 +94,8 @@ test('the server refuses people without a plan, whatever their app does', async 
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   const api = await restAs(request, email);
 
-  expect((await api.send('POST', 'user_snapshots', { user_id: api.userId, payload: '{}', version: 1 })).status).toBe(403);
+  expect((await call(api, 'save_sync_items', { p_profile_id: 'default', p_generation: crypto.randomUUID(), p_base: 0, p_items: [task('a')] })).body).toEqual({ status: 'no-plan' });
+  expect((await api.send('POST', 'sync_items', { user_id: api.userId })).status).toBe(403);
   expect((await api.send('POST', 'sync_plans', { user_id: api.userId, current_period_end: '2099-01-01' })).status).toBe(403);
   setPlan(email, '-1 minute');
   expect((await api.send('PATCH', `sync_plans?user_id=eq.${api.userId}`, { current_period_end: '2099-01-01' })).status).toBe(403);
@@ -108,22 +109,25 @@ test('an account whose plan ended can delete its own saved data, but not read or
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
   await checkAgain(page, email);
-  await expect.poll(() => savedVersion(email)).toBe('1');
+  await expect.poll(() => savedProfiles(email)).toBe('Personal');
 
-  setPlan(email, '-1 minute');
   const api = await restAs(request, email);
+  // An account may also hold a copy from a version of the app that saved whole profiles in `user_snapshots`
+  const oldCopy = () => sql(`select version from public.user_snapshots where user_id = '${api.userId}'`);
+  sql(`insert into public.user_snapshots (user_id, payload) values ('${api.userId}', '{}')`);
+  setPlan(email, '-1 minute');
   sql(readText('supabase/schema.sql')); // an upgrade must not take this away
+  expect(await api.get('sync_profiles?select=*')).toEqual([]);
   expect(await api.get('user_snapshots?select=payload')).toEqual([]);
   expect((await api.send('PATCH', `user_snapshots?user_id=eq.${api.userId}`, { profile_name: 'Changed' })).body).toEqual([]);
-  expect(savedVersion(email)).toBe('1');
   // A delete that fails on purpose must not show the data in its error either: the ordinary delete does not see the row at all
   for (const columns of ['*', 'payload', 'payload::int', 'profile_name::date']) {
     expect(await api.send('DELETE', `user_snapshots?user_id=eq.${api.userId}&select=${columns}`)).toEqual({ status: 200, body: [] });
   }
-  expect(savedVersion(email)).toBe('1');
+  expect(oldCopy()).toBe('1');
 
-  expect((await api.send('POST', 'rpc/delete_own_snapshots')).body).toBe(1);
-  expect(savedVersion(email)).toBe('');
+  expect((await api.send('POST', 'rpc/delete_own_snapshots')).body, 'the profile in both kinds of tables').toBe(2);
+  expect([oldCopy(), savedProfiles(email)]).toEqual(['', '']);
   expect((await api.send('POST', 'rpc/delete_own_snapshots')).body, 'a second time there is nothing left').toBe(0);
 });
 
@@ -155,12 +159,14 @@ test('the rows of single items ask for a plan too, but deleting them never does'
   expect(await api.get('sync_profiles?select=*')).toEqual([]);
   const left = () => sql(`select (select count(*) from public.sync_profiles where user_id = '${api.userId}'), (select count(*) from public.sync_items where user_id = '${api.userId}')`);
   expect(left()).toBe('2|2');
+  const reminders = () => sql(`select string_agg(profile_id, ',' order by profile_id) from public.push_reminders where user_id = '${api.userId}'`);
+  sql(`insert into public.push_reminders (user_id, profile_id, task_id, remind_at, title, body) select '${api.userId}', id, 'a', now() + interval '1 day', 'a', '' from unnest(array['p', 'q']) id`);
 
   expect((await call(api, 'delete_sync_profile', { p_profile_id: 'q' })).body).toBe('deleted');
-  expect(left()).toBe('2|1');
+  expect([left(), reminders()], 'its reminders go with it').toEqual(['2|1', 'p']);
   expect((await call(api, 'delete_own_snapshots', {})).body, 'the one that was not deleted yet').toBe(1);
   expect((await call(api, 'delete_own_snapshots', {})).body, 'a second time there is nothing left').toBe(0);
-  expect(left(), 'only the notes that they were deleted').toBe('2|0');
+  expect([left(), reminders()], 'only the notes that they were deleted').toEqual(['2|0', '']);
   setPlan(email, '1 month');
   expect(await saveProfile(api, 'p'), 'a device that still has it').toEqual({ status: 'deleted' });
 
@@ -196,19 +202,19 @@ test('someone else\'s saved data cannot be deleted, with or without a plan', asy
   await expect(accountEntry(page, ada)).toContainText('Sync plan needed');
   setPlan(ada, '1 month');
   await checkAgain(page, ada);
-  await expect.poll(() => savedVersion(ada)).toBe('1');
+  await expect.poll(() => savedProfiles(ada)).toBe('Personal');
   const made = await request.post(`${process.env.E2E_SUPABASE_URL}/auth/v1/signup`, { headers: { apikey: process.env.E2E_SUPABASE_ANON_KEY ?? '' }, data: { email: ben, password: PASSWORD } });
   expect(made.ok()).toBe(true);
   const asBen = await restAs(request, ben);
   const adaId = sql(`select id from auth.users where email = '${ada}'`);
   for (const plan of ['-1 minute', '1 month']) {
     setPlan(ben, plan);
-    expect((await asBen.send('DELETE', `user_snapshots?user_id=eq.${adaId}`)).body).toEqual([]);
+    expect((await asBen.send('DELETE', `sync_profiles?user_id=eq.${adaId}`)).status).toBe(403);
     expect((await asBen.send('POST', 'rpc/delete_own_snapshots')).body).toBe(0);
   }
   const signedOut = await request.post(`${process.env.E2E_SUPABASE_URL}/rest/v1/rpc/delete_own_snapshots`, { headers: { apikey: process.env.E2E_SUPABASE_ANON_KEY ?? '' } });
   expect(signedOut.status()).toBe(401);
-  expect(savedVersion(ada)).toBe('1');
+  expect(savedProfiles(ada)).toBe('Personal');
 });
 
 test('a save refused because the plan ended shows the plan message', async ({ page }) => {
@@ -218,7 +224,6 @@ test('a save refused because the plan ended shows the plan message', async ({ pa
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
   await checkAgain(page, email);
-  await expect.poll(() => savedVersion(email)).toBe('1');
   await expectSynced(page, email);
 
   setPlan(email, '-1 minute');
@@ -227,39 +232,27 @@ test('a save refused because the plan ended shows the plan message', async ({ pa
   await expect(await openAccount(page, email)).toContainText(NO_PLAN);
 });
 
-test('a profile deleted right after the plan ended is not called deleted while its copy is still on the server', async ({ page }) => {
+test('a profile can be deleted in the account also after the plan ended', async ({ page }) => {
   const email = newEmail('delete-profile');
-  const copies = () => sql(`select string_agg(profile_name, ',' order by profile_name) from public.user_snapshots where user_id = (select id from auth.users where email = '${email}')`);
   await openApp(page, '#/tasks');
   await signUp(page, email);
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   setPlan(email, '1 month');
   await checkAgain(page, email);
-  await expect.poll(copies).toBe('Personal');
-  for (const name of ['Garden', 'Work']) {
-    await createProfile(page, name);
-    await switchProfile(page, name);
-    await expect.poll(copies).toContain(name);
-    await expectSynced(page, email);
-    await switchProfile(page, 'Personal');
-    await expectSynced(page, email);
-  }
-
-  const dialog = await openProfiles(page);
-  const work = dialog.getByRole('listitem').filter({ hasText: 'Work' });
-  const garden = dialog.getByRole('listitem').filter({ hasText: 'Garden' });
-  await garden.getByRole('button', { name: 'Delete Garden' }).click();
-  await garden.getByRole('button', { name: 'Delete profile' }).click();
-  await expect(garden).toBeHidden();
-  expect(copies(), 'with a plan the copy goes too').toBe('Personal,Work');
+  await createProfile(page, 'Work');
+  await switchProfile(page, 'Work');
+  await addTask(page, 'In the other profile');
+  await expect.poll(() => savedData(email)).toContain('In the other profile');
+  await switchProfile(page, 'Personal');
+  await expectSynced(page, email);
+  expect(savedProfiles(email)).toBe('Personal,Work');
 
   setPlan(email, '-1 minute');
+  const work = (await openProfiles(page)).getByRole('listitem').filter({ hasText: 'Work' });
   await work.getByRole('button', { name: 'Delete Work' }).click();
   await expect(work.getByRole('alertdialog')).toContainText('and from your account');
   await work.getByRole('button', { name: 'Delete profile' }).click();
-  await expect(work.getByRole('alert')).toContainText('your account has no sync plan now');
-  expect(copies()).toBe('Personal,Work');
-
-  await work.getByRole('button', { name: 'Delete Work' }).click();
-  await expect(work.getByRole('alertdialog')).toContainText('a copy kept in your account is not removed');
+  await expect(work).toBeHidden();
+  expect(savedProfiles(email)).toBe('Personal');
+  expect(savedData(email)).toBe('');
 });

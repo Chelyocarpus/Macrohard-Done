@@ -197,18 +197,18 @@ Any web page, message or QR code that knows the address of your app can open an 
 
 ## Cloud sync (optional)
 
-Sync is a proof of concept: one snapshot of each profile's data per account, stored in [Supabase](https://supabase.com) (the free tier is enough). Without it the app is fully local and nothing is sent anywhere.
+Sync is a proof of concept. It keeps your profiles the same on all your devices, and stores every task, list and tag as its own row in [Supabase](https://supabase.com) (the free tier is enough). Without it the app is fully local and nothing is sent anywhere.
 
-1. Create a Supabase project. Set up its database with either of these (both are safe to run again, and both upgrade older versions of the table in place):
+1. Create a Supabase project. Set up its database with either of these (both are safe to run again, and both upgrade a server you set up for an earlier version):
    - In **SQL Editor**, run [`supabase/schema.sql`](supabase/schema.sql).
    - Or, with the [Supabase CLI](https://supabase.com/docs/guides/cli), run `supabase link --project-ref <your-ref>` and then `supabase db push`. This applies [`supabase/migrations`](supabase/migrations), which holds the same SQL (a test keeps the two identical).
 
-   Both also make the tables `sync_profiles` and `sync_items`, for a coming version that syncs single tasks. The app does not use them yet, so they stay empty.
+   **If you set up the server for an earlier version**, do this step again before you use this version of the app, and run [`push-reminders.sql`](#reminders-when-the-app-is-closed-optional) and [`hosted-plan.sql`](supabase/optional/hosted-plan.sql) again too if you use them. Until then the app says what to run instead of syncing. The app now keeps its data in the tables `sync_profiles` and `sync_items`, which start empty: each device uploads what it has the next time it syncs. A profile that is only in your account and on no device stays behind in the old table, `user_snapshots`, so open it on a device with the earlier version first.
 2. For a quick test, turn off **Authentication > Providers > Email > Confirm email**. Otherwise new accounts must click a link first. Turn it back on before other people use the project, and always when you use [Sign in with GitHub](#sign-in-with-github-optional): the warning there says why.
 3. Tell the app which project to use. Either:
    - **Enter it in the app.** Open **Settings > Account**, type the project address and the public anon key (**Project Settings > API**) and press **Connect**. The app checks them first, saves them on this device only and reloads. This works in any build that has no server built in, which includes the release zip, the Docker image and the default build.
    - **Or build it in.** Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. A server built in always wins, it can't be changed in the app, and the page's network policy then allows only that server. When deploying, set both in your host's build environment.
-4. Open **Settings > Account** (or the **Sign in** entry in the sidebar) and press **Sign in**. In the dialog, create an account with an email and a password (at least 8 characters). Success looks like "Up to date. Last synced ...", and a row for you in the `user_snapshots` table. Sign in on a second browser to see your data arrive.
+4. Open **Settings > Account** (or the **Sign in** entry in the sidebar) and press **Sign in**. In the dialog, create an account with an email and a password (at least 8 characters). Success looks like "Up to date. Last synced ...", and a row for you in the `sync_profiles` table. Sign in on a second browser to see your data arrive.
 
 To switch to another server, sign out and press **Use a different server** under the sign-in form. It only appears for a server entered in the app.
 
@@ -216,7 +216,7 @@ To switch to another server, sign out and press **Use a different server** under
 
 A hosted copy can ask for a paid plan before it syncs. This is off unless you turn it on, and it never applies to a server a person enters in Settings (their own Supabase stays free).
 
-1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync table refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Such an account can still delete everything it saved: a signed-in `POST` to `/rest/v1/rpc/delete_own_snapshots` does that and answers with the number of deleted profiles (one that is saved in both kinds of tables counts twice). Repeat it until the answer is 0: with a lot of data one call does not get through everything. The app has no button for it yet. A device that still holds the tasks uploads them again once the plan is renewed. If you ran an earlier copy of this file, run `schema.sql` and then this file again to add this.
+1. Run [`supabase/optional/hosted-plan.sql`](supabase/optional/hosted-plan.sql) in the SQL Editor, after `schema.sql`. Do not run it on a server you use for yourself. It makes the sync tables refuse to read, save or change data for accounts with no current plan; nothing is deleted, and the data returns when a plan is added. Such an account can still delete everything it saved: a signed-in `POST` to `/rest/v1/rpc/delete_own_snapshots` does that and answers with the number of deleted profiles (one that is saved in both kinds of tables counts twice). Repeat it until the answer is 0: with a lot of data one call does not get through everything. The app has no button for it yet. A device that still has one of those profiles asks what to do with it once the plan is renewed. If you ran an earlier copy of this file, run `schema.sql` and then this file again to add this.
 2. Build the app with `VITE_SYNC_PLAN_REQUIRED=true` (and a built-in server, see step 3 above).
 3. Give an account a plan by adding a row to `sync_plans`; the SQL file has the statement, for a month or a year. There is no payment provider yet, so you add or extend rows yourself.
 4. Optional: give every new account a free month. Run [`supabase/optional/free-first-month.sql`](supabase/optional/free-first-month.sql) after step 1. The month starts when someone signs up, also if they confirm their email address later. Accounts that exist already and never had a plan get a month from the moment you run it; other plans stay as they are. The file also has the statement for a plan that never ends, for example for yourself. To end someone's plan, set its date to `now()`; if you delete the row, they get a new month the next time you run the file. The month is per account, so someone who signs up with another email address gets another one.
@@ -257,7 +257,7 @@ The [browser tests](#browser-tests) check all of this against Supabase's own sof
 
 Your Supabase project can send reminders to phones and computers where the app is not running. You need the sync setup above, an app served over HTTPS, and the [Supabase CLI](https://supabase.com/docs/guides/cli). Run the commands in the folder of this repository.
 
-1. Run [`supabase/optional/push-reminders.sql`](supabase/optional/push-reminders.sql) in the SQL Editor, after `schema.sql`.
+1. Run [`supabase/optional/push-reminders.sql`](supabase/optional/push-reminders.sql) in the SQL Editor, after `schema.sql`. If you ran an earlier copy of this file, run both again: reminders are refused until you do.
 2. Make a pair of push keys. Keep them: with a new pair, every device has to open the app once before it gets reminders again.
 
    ```bash
@@ -348,16 +348,18 @@ What was checked: the [browser tests](#browser-tests) run the whole round trip (
 
 How it behaves:
 
-- Edits upload about 3 seconds after you stop typing. Returning to the tab or getting the connection back checks the cloud (at most every 15 seconds), so changes made offline upload by themselves. **Sync now** forces a check.
-- Changes are never merged. If this device and the cloud both changed, you choose **Keep the account copy** or **Keep this device's data**. Signing in on a device that already has tasks, to an account that already has data, also asks. When both hold the same data, nothing is asked.
-- **Sign out** ends the session on this device only; your other devices stay signed in. **Sign out of all devices** (under your account, with a confirmation) ends it everywhere, and needs a connection: offline it changes nothing and says so. Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile; signing in again brings the cloud copy back.
+- Edits upload about 3 seconds after you stop typing, and only the tasks, lists and tags that changed are sent. Returning to the tab or getting the connection back checks the cloud (at most every 15 seconds), so changes made offline upload by themselves. **Sync now** forces a check.
+- Changes from two devices are joined without a question. Edit different tasks, or different details of one task, and both edits are kept. If both devices changed the same detail, the task that was edited last wins. Editing a task on one device and deleting it on another keeps the task.
+- The first time a device with tasks meets an account with other tasks, the app asks: **Combine both**, **Keep only the account's** or **Keep only this device's**. If the answer changes what the device has, **Settings > Data** can bring back what it had before. When both hold the same data, nothing is asked.
+- **Sign out** ends the session on this device only; your other devices stay signed in. **Sign out of all devices** (under your account, with a confirmation) ends it everywhere, and needs a connection: offline it changes nothing and says so. Signing out keeps the data on the device. "Remove all data" empties only this device's copy of the current profile: while you are signed in, the cloud copy comes back right away. Sign out first to keep the device empty.
 - Only the profile you are in syncs. Switching profile first uploads your last changes (waiting at most about 4 seconds). A profile made on another device appears in the profile menu after you sign in or press **Sync now**, and its data downloads when you open it. For renames and colours, the newer change wins.
-- Deleting a profile while signed out leaves the cloud copy, and it comes back the next time you sign in. A profile deleted on one device but still present on another is uploaded again from the other.
+- Deleting a profile while signed out leaves the cloud copy, and it comes back the next time you sign in.
+- If you delete a profile on one device while another still has it, the other asks when you open the profile there: **Keep it** puts it back into your account, **Delete here too** removes it from that device. An empty profile is removed without asking.
 
 > [!CAUTION]
-> Deleting a profile while signed in also deletes its cloud copy. If the app can't confirm that the copy is gone, it says so and keeps the profile on this device. While you are signed out, or once the app knows that your account has no sync plan, only the profile on this device is deleted; the app tells you that before you confirm.
+> Deleting a profile while signed in also deletes its cloud copy, also when your account has no sync plan any more. If the app can't confirm that the copy is gone, it says so and keeps the profile on this device. While you are signed out, only the profile on this device is deleted; the app tells you that before you confirm.
 
-The app cannot delete your account or all its cloud data by itself: that needs a server-side key, which a browser app must never hold. To remove an account, delete the user under **Authentication > Users** in your Supabase project. Its rows in `user_snapshots` are removed with it (the table is set to delete them together).
+The app cannot delete your account or all its cloud data by itself: that needs a server-side key, which a browser app must never hold. To remove an account, delete the user under **Authentication > Users** in your Supabase project. Its rows in `sync_profiles` and `sync_items` are removed with it (the tables are set to delete them together).
 
 ## Bug reports (optional)
 
@@ -369,17 +371,17 @@ Without a report service, the sheet still works: it offers **Copy report** and a
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what the app does and does not protect. In short: data stays on your device unless you turn on sync, and synced snapshots are not encrypted on the server. The production page sets a Content-Security-Policy that limits scripts to the app and Cloudflare Turnstile, and limits network calls to the app, your Supabase project and your report Worker. A build with no server built in (the release zip, the Docker image) allows https addresses and localhost for network calls instead, so you can enter any server; scripts stay locked.
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what the app does and does not protect. In short: data stays on your device unless you turn on sync, and synced data is not encrypted on the server. The production page sets a Content-Security-Policy that limits scripts to the app and Cloudflare Turnstile, and limits network calls to the app, your Supabase project and your report Worker. A build with no server built in (the release zip, the Docker image) allows https addresses and localhost for network calls instead, so you can enter any server; scripts stay locked.
 
 ## Limitations
 
 - Data lives in each browser or installed copy. It moves between devices only through the optional sync.
-- Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in, plus GitHub when you set it up (see [Sign in with GitHub](#sign-in-with-github-optional)).
+- Sync has no live updates (changes arrive when you return to the tab), takes at most 1 MB per task and 20 MB per profile, and supports email and password sign-in, plus GitHub when you set it up (see [Sign in with GitHub](#sign-in-with-github-optional)).
 - There are no shared lists and no other users. Sign-in exists only for sync.
 - Dates and labels are English only, and so are the day words you can type in the add bar. Typed times (`15:00`) and `~` reminders are not. The order, separators and 12/24-hour clock can be changed in Settings, but the browser's own date and time fields inside the date picker follow the device's language and clock.
 - Without [the optional setup](#reminders-when-the-app-is-closed-optional), reminders alert only while the app is running (open, in a background tab, or an installed app that is still running), and only for the current profile.
 
-Not built yet: sync that merges and updates live, file attachments, saved filters, sharing and collaboration.
+Not built yet: sync that updates live, file attachments, saved filters, sharing and collaboration.
 
 ## Development
 
