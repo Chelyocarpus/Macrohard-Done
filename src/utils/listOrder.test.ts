@@ -101,5 +101,7 @@ describe('inOrder', () => {
     const items = [{ id: 'x' }, { id: 'a', order: 0 }, { id: 'b', order: Number.NaN }];
     expect(inOrder(items)).toEqual([{ id: 'x', order: 0 }, { id: 'a', order: 1 }, { id: 'b', order: 2 }]);
     expect(items[0]).toEqual({ id: 'x' });
+    // A number so large that nothing fits after it is not usable either: a new one could not go last
+    expect(inOrder([{ id: 'b', order: 0 }, { id: 'a', order: 1e300 }])).toEqual([{ id: 'b', order: 0 }, { id: 'a', order: 1 }]);
   });
 });

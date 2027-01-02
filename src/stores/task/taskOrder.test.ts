@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The store reads localStorage when it loads, so every test builds a fresh store on top of a fake one.
-async function freshStore() {
+async function openStore(data: Map<string, string>) {
   vi.resetModules();
-  const data = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => { data.set(key, value); },
@@ -14,6 +13,13 @@ async function freshStore() {
   });
   const { useTaskStore } = await import('../taskStore.ts');
   await vi.advanceTimersByTimeAsync(1000);
+  return useTaskStore;
+}
+
+/** A store with a list of four tasks and one task elsewhere, and short ways to move them and look at them */
+async function freshStore() {
+  const data = new Map<string, string>();
+  const useTaskStore = await openStore(data);
   const { addTask } = useTaskStore.getState();
   useTaskStore.getState().addList('Shop');
   const listId = useTaskStore.getState().lists.find((list) => list.name === 'Shop')!.id;
@@ -64,6 +70,15 @@ describe('moveTask', () => {
     useTaskStore.getState().moveTask(idOf('b'), ['gone', idOf('b'), idOf('elsewhere')]);
     useTaskStore.getState().moveTask(idOf('b'), [idOf('a'), idOf('c')]);
     useTaskStore.getState().moveTask(idOf('b'), []);
+    expect(tasks()).toBe(before);
+  });
+
+  it('leaves a task alone that another window put in another list during the drag', async () => {
+    const { useTaskStore, move, set, tasks } = await freshStore();
+    useTaskStore.getState().addTask('elsewhere too');
+    set('d', { listId: 'all', order: 0.5 }); // between the two elsewhere
+    const before = tasks();
+    expect(move('d', 'adbc')).toBe('');
     expect(tasks()).toBe(before);
   });
 
@@ -124,8 +139,7 @@ describe('moveTask', () => {
     const { move, data, listId } = await freshStore();
     move('d', 'adbc');
     await vi.advanceTimersByTimeAsync(1000);
-    const [saved] = [...data.values()].filter((text) => text.includes('"elsewhere"'));
-    const tasks = (JSON.parse(saved).tasks as { title: string; order: number; listId: string }[]).filter((task) => task.listId === listId);
-    expect(tasks.sort((one, two) => one.order - two.order).map((task) => task.title).join('')).toBe('adbc');
+    const reopened = await openStore(data);
+    expect(reopened.getState().getFilteredTasks({ listId }).map((task) => task.title).join('')).toBe('adbc');
   });
 });

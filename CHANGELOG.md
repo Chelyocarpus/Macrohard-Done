@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moving a task or a tag no longer counts as a change to the others. Put different ones in order in two open windows at the same time, and both moves are kept.
 - Moving a task while a tag filter hides others no longer shifts the other tasks you see past the hidden ones.
 
+### Fixed
+- While a tag filter is on, Alt+Up and Alt+Down move a task past the next one you see. Before, a hidden task in between made the keys seem to do nothing.
+
 ## [0.2.15] - 2026-12-28
 
 ### Added

@@ -1,4 +1,5 @@
 import { differenceInCalendarDays } from 'date-fns';
+import { byPlace } from './listOrder.ts';
 
 /**
  * Search and filters for the Search view. Everything here is pure (no stores, no DOM) so it can be
@@ -218,7 +219,7 @@ export function matchesDateFilter(
  * pass the filters. With no words and no filters nothing is returned (the screen shows a hint).
  *
  * Order: open tasks before finished ones, then tasks whose title matched, then the usual order
- * (pinned first, then their position). The sort is stable, so equal tasks never swap between searches.
+ * (pinned first, then their position; the same position by id, so equal tasks never swap between searches or devices).
  */
 export function searchTasks<T extends SearchableTask>(
   tasks: readonly T[],
@@ -259,15 +260,12 @@ export function searchTasks<T extends SearchableTask>(
   }
 
   const pinRank = (task: SearchableTask) => (task.pinnedGlobally ? 0 : task.pinned ? 1 : 2);
-  const sorted = hits
-    .map((hit, index) => ({ hit, index }))
+  const sorted = [...hits]
     .sort((a, b) =>
-      Number(a.hit.task.completed) - Number(b.hit.task.completed)
-      || Number(!a.hit.fields.includes('title')) - Number(!b.hit.fields.includes('title'))
-      || pinRank(a.hit.task) - pinRank(b.hit.task)
-      || a.hit.task.order - b.hit.task.order
-      || a.index - b.index)
-    .map(({ hit }) => hit);
+      Number(a.task.completed) - Number(b.task.completed)
+      || Number(!a.fields.includes('title')) - Number(!b.fields.includes('title'))
+      || pinRank(a.task) - pinRank(b.task)
+      || byPlace(a.task, b.task));
 
   return {
     hits: sorted.slice(0, MAX_RESULTS),

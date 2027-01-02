@@ -112,6 +112,8 @@ describe('createBackup / parseBackup round trip', () => {
     expect(places(tag('a', 1.5), tag('b', -2), tag('c', 1))).toBe('b:-2 c:1 a:1.5');
     expect(places(tag('b'), tag('a'))).toBe('b:0 a:1');
     expect(places(tag('b', 7), { ...tag('a'), order: 'x' })).toBe('b:0 a:1');
+    expect(places(tag('b', 7), tag('a', 1e300))).toBe('b:0 a:1');
+    expect(parseOk(file(okData({ tasks: [{ id: 'a', title: 'a', order: 2.5 }, { id: 'b', title: 'b', order: 1e300 }] }))).data.tasks.map((task) => task.order)).toEqual([2.5, 1]);
   });
 
   it('exports an empty app as a valid, importable file', () => {

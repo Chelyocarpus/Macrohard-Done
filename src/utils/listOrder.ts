@@ -31,6 +31,9 @@ export function byPlace(one: { id: string; order: number }, other: { id: string;
   return one.order - other.order || (one.id < other.id ? -1 : one.id > other.id ? 1 : 0);
 }
 
+/** A number that can be an `order`. False for the huge ones a damaged file can hold, where adding 1 may change nothing. */
+export const isOrder = (value: unknown): value is number => typeof value === 'number' && Math.abs(value) < 2 ** 40;
+
 /** A number between two others, or past the one that is there. Null when none fits in (equal, too close or too large). */
 function numberBetween(before: number | undefined, after: number | undefined): number | null {
   const number = before === undefined ? (after ?? 1) - 1 : after === undefined ? before + 1 : before + (after - before) / 2;
@@ -61,7 +64,8 @@ function numbersBetween(before: number, after: number | undefined, count: number
  *   the same time still lands where it was meant to. The caller gives only the moved item a new time, or a real move of
  *   one that made room would lose to it (utils/windowSync.ts).
  * - Numbers so large that adding 1 changes nothing (a damaged file): all are numbered again from 0.
- * - Neighbours that are no longer there, or no longer in this order: the item goes next to the one it was moved past.
+ * - Neighbours that are no longer there, or no longer in this order: the item goes next to one of them. Which one it was
+ *   moved past can't be told any more when it stands between them now.
  */
 export function moveBetween(
   items: readonly { id: string; order: number }[],
@@ -85,7 +89,7 @@ export function moveBetween(
     const order = numberBetween(rest[gap - 1]?.order, rest[gap]?.order);
     if (order !== null) return new Map([[id, order]]);
   }
-  // (the first gap always has room, unless its number is too large)
+  // No gap has room. (At the very top there always is, unless the numbers are too large, so `lower` is there.)
   const lower = rest[start - 1]?.order;
   for (let stop = start + 1; lower !== undefined && stop <= rest.length; stop++) {
     const numbers = numbersBetween(lower, rest[stop]?.order, stop - start + 1);
@@ -96,10 +100,10 @@ export function moveBetween(
 }
 
 /**
- * Sorted by `order` (see `byPlace`). When one has no usable number, all are numbered by the place they are in.
+ * Sorted by `order` (see `byPlace`). When one has no usable number (`isOrder`), all are numbered by the place they are in.
  */
 export function inOrder<T extends { id: string; order?: number }>(items: readonly T[]): (T & { order: number })[] {
-  if (!items.every((item): item is T & { order: number } => Number.isFinite(item.order))) {
+  if (!items.every((item): item is T & { order: number } => isOrder(item.order))) {
     return items.map((item, place) => ({ ...item, order: place }));
   }
   return [...items].sort(byPlace);

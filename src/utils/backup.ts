@@ -1,5 +1,5 @@
 import type { Category, ListGroup, ListSortMode, RowDensity, Task, TaskList, ThemePreference, TimePreset } from '../types/index.ts';
-import { inOrder } from './listOrder.ts';
+import { inOrder, isOrder } from './listOrder.ts';
 import { generateId, toDate } from './storage.ts';
 import { normalizeInterval } from './repeat.ts';
 import { normalizeDueTime, normalizeRemindBefore } from './reminderTime.ts';
@@ -294,7 +294,7 @@ export function parseBackup(input: string, now: Date = new Date()): ParseResult 
       repeatInterval: repeat !== 'none' && item.repeatInterval !== undefined ? normalizeInterval(item.repeatInterval) : undefined,
       repeatAnchor: item.repeatAnchor === 'completion' ? 'completion' : item.repeatAnchor === 'due' ? 'due' : undefined,
       repeatSpawnedId: optionalText(item.repeatSpawnedId),
-      order: finiteNumber(item.order, index),
+      order: isOrder(item.order) ? item.order : index,
       createdAt: requiredDate(item.createdAt, now),
       updatedAt: requiredDate(item.updatedAt, now),
       listId,

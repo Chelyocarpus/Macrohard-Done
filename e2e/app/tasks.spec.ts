@@ -367,3 +367,30 @@ test('tasks of a list are put in order with the mouse and with Alt and the arrow
   await page.reload();
   await expect.poll(shown).toEqual(['four', 'two', 'one', 'three']);
 });
+
+test('Alt and the arrow keys move a task past the next one on screen while a tag filter hides others', async ({ page }) => {
+  await openApp(page);
+  await sidebar(page).getByRole('button', { name: 'Manage tags' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'New tag', exact: true }).click();
+  await dialog.getByPlaceholder('Enter tag name').fill('home');
+  await dialog.getByPlaceholder('Enter tag name').press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Edit tag home' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await createList(page, 'Errands');
+  await goTo(page, 'Errands');
+  for (const title of ['one #home', 'two', 'three #home']) await addTask(page, title);
+  const rows = page.getByRole('main').getByRole('listitem');
+  const shown = async () => {
+    const texts = await rows.allInnerTexts();
+    return texts.map((text) => ['one', 'two', 'three'].find((title) => text.includes(title)));
+  };
+
+  await row(page, 'one').getByRole('button', { name: 'Show only tasks tagged #home' }).click();
+  await expect.poll(shown).toEqual(['one', 'three']);
+  await row(page, 'one').focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(shown).toEqual(['three', 'one']);
+  await page.getByRole('button', { name: 'Clear filter', exact: true }).click();
+  await expect.poll(shown).toEqual(['two', 'three', 'one']);
+});

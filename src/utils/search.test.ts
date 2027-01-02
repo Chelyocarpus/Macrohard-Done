@@ -101,6 +101,10 @@ describe('searchTasks: order', () => {
     const tasks = [task({ title: 'a x', order: 1 }), task({ title: 'b x', order: 1 })];
     expect(ids(run(tasks, 'x'))).toEqual(['a x', 'b x']);
   });
+  it('shows equal tasks in the same order whatever order they are stored in', () => {
+    const tasks = [task({ title: 'a x', order: 1 }), task({ title: 'b x', order: 1 })];
+    expect(ids(run([...tasks].reverse(), 'x'))).toEqual(ids(run(tasks, 'x')));
+  });
   it('shows pinned tasks before others of the same kind', () => {
     const tasks = [task({ title: 'x one', order: 0 }), task({ title: 'x two', order: 5, pinned: true })];
     expect(ids(run(tasks, 'x'))).toEqual(['x two', 'x one']);

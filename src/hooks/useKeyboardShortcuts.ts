@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useCompletionHoldStore } from '../stores/completionHoldStore.ts';
 import { useTaskStore } from '../stores/taskStore.ts';
 import { useToastStore } from '../stores/toastStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
@@ -8,6 +9,7 @@ import { findTaskRow, focusTaskRowSoon, getTaskSections, getVisibleTaskIds } fro
 import {
   bulkComplete, bulkDelete, bulkToggleFlag, checkAllVisible, checkedIdsInOrder, extendCheckedRange, selectAndFocus, toggleCheckedCursor,
 } from '../utils/bulkTasks.ts';
+import { filterTasksByTag } from '../utils/tagFilter.ts';
 import { sortTasks } from '../utils/taskSort.ts';
 import { toggleTaskWithHold } from '../utils/completeTask.ts';
 
@@ -57,15 +59,18 @@ function neighbourOf(id: string): string | null {
  * Robustness / pitfalls guarded against:
  * - Not in a manually ordered list (smart lists, sorted lists, reversed order): nothing is written and
  *   a message explains why, instead of silently doing nothing or changing a hidden order.
- * - First task up / last task down, completed tasks, unknown ids: no write (`computeMovedOrder`).
+ * - First task up / last task down, tasks under "Completed", unknown ids: no write (`computeMovedOrder`).
+ * - A task that was just completed stays among the open ones for a moment (completionHoldStore.ts): it counts as one of
+ *   them for that long, as on screen, so a step never goes past two rows.
  * - Tasks pinned everywhere stay above those pinned in the list, and those above the others: swaps never cross
  *   such a line, so the move can't be undone by the list's own pinned-first sorting.
- * - Search filter active: `moveTask` writes only the moved task, so hidden tasks keep their places.
+ * - Tag filter active: one step is past the next task on screen, not past a hidden one (which would look like nothing
+ *   happened). `moveTask` leaves the hidden tasks in the order they are in.
  * - Stale state: the order is computed from the store at the moment of the key press, not from an
  *   earlier render, and the write is one synchronous `moveTask` call (no partial update).
  * - Holding the key down repeats the move, one committed step at a time; each step re-reads the store.
  */
-function moveSelectedTask(taskId: string, delta: -1 | 1): void {
+export function moveSelectedTask(taskId: string, delta: -1 | 1): void {
   const state = useTaskStore.getState();
   const info = (message: string) => useToastStore.getState().showInfo('Can\'t move this task', message, 4000);
 
@@ -79,8 +84,9 @@ function moveSelectedTask(taskId: string, delta: -1 | 1): void {
     return;
   }
 
-  const ordered = sortTasks(state.getTasksForCurrentView(), 'manual', false);
-  const active = ordered.filter((task) => !task.completed);
+  const shown = filterTasksByTag(state.getTasksForCurrentView(), useUiStore.getState().tagFilter);
+  const held = useCompletionHoldStore.getState().phases;
+  const active = sortTasks(shown, 'manual', false).filter((task) => !task.completed || !!held[task.id]);
   const moved = computeMovedOrder(active, taskId, delta, (a, b) => a.pinned === b.pinned && a.pinnedGlobally === b.pinnedGlobally);
   if (!moved) return; // at an edge, a completed task, or across the pinned line
 
