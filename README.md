@@ -2,7 +2,7 @@
 
 **Microsoft To Do shuts down on June 30, 2027. Keep your My Day.**
 
-Macrohard Done is a free, open source to-do app with the parts of Microsoft To Do you use each morning: My Day, Important, Planned, lists, steps, repeats and reminders. It runs in your browser, installs like an app and works offline. You don't need an account, and your tasks stay on your device.
+Macrohard Done is a free, open source to-do app with the parts of Microsoft To Do you use each morning: My Day, Important, Planned, lists, steps, repeats and reminders. It runs in your browser, installs like an app and works offline. You don't need an account, and your tasks stay on your device unless you turn on sync.
 
 ### [Open the app →](https://chelyocarpus.github.io/Macrohard-Done/)
 
@@ -40,7 +40,7 @@ If you came to To Do from Wunderlist, this is your second eviction. You can guar
 
 And a few things to look forward to:
 
-- **One line sets up the whole task.** Type `Ship invoice #work ! friday 15:00 ~30m @Clients` and you get a tagged, starred task in your Clients list, due Friday at 15:00, with a reminder half an hour before. Labels show what each part will do while you type.
+- **One line sets up the whole task.** Type `Ship invoice #work ! friday 15:00 ~30m @Clients` and you get a tagged, starred task in your Clients list, due Friday at 15:00, with a reminder half an hour before. Create the tag and the list first; a name that doesn't exist yet stays in the title. Labels show what each part will do while you type.
 - **Profiles** keep work and home apart, each with its own lists, tasks and tags.
 - **Keyboard shortcuts** for adding, finishing, starring, moving and planning tasks. Press `?` in the app or see [the list](#keyboard-shortcuts).
 - **Undo** appears for a moment after you delete a task or a list, so a slip costs you nothing.
@@ -63,11 +63,11 @@ The full list is under [Limitations](#limitations).
 To Do keeps working until June 30, 2027, so you can try Done next to it first.
 
 1. [Open the app](https://chelyocarpus.github.io/Macrohard-Done/) and [install it](#install-and-offline-use) if you want it in its own window or on your home screen.
-2. Create your lists with **New list**.
+2. Create your lists with **New list**, and your tags under **Manage tags**.
 3. Put To Do and Done side by side and type your open tasks into the add bar. A day, a time and `@list` in the same line save you the clicks. Leave the completed ones behind.
-4. Open **Settings > Data** and press **Export a backup**. Your tasks live in this browser only, and clearing its site data deletes them, so repeat this now and then. The file holds the profile you are in; if you use two, export both.
+4. Open **Settings > Data** and press **Export a backup**. Without sync, your tasks live in this browser only, and clearing its site data deletes them, so repeat this now and then. With sync, there is a copy in your account too. The file holds the profile you are in; if you use two, export both.
 
-Do you have hundreds of tasks? Wait for Microsoft's export and for [#136](https://github.com/Chelyocarpus/Macrohard-Done/issues/136), and leave a comment there about what your lists look like.
+Do you have hundreds of tasks? Wait for Microsoft's export and for [#136](https://github.com/Chelyocarpus/Macrohard-Done/issues/136), and leave a comment there about how your lists are built: how many, in groups or not, with steps, repeats or notes. That page is public, so use made-up names and don't post your real tasks or lists.
 
 > [!IMPORTANT]
 > Don't delete anything in To Do until you have checked it in Done.
@@ -106,7 +106,7 @@ Type everything into the add bar or the Quick Add dialog. While you type, both s
 Ship invoice #work ! friday 15:00 ~30m @Clients
 ```
 
-This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:00 with a reminder 30 minutes before, in the list "Clients".
+This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:00 with a reminder 30 minutes before, in the list "Clients" (if you have that tag and that list).
 
 - `#tag` uses an existing tag and `@list` an existing list (`@tasks` is the default list). A lone `!` means important.
 - A day at the end of the title sets the due date: `today`, `tomorrow`, a weekday (also `by friday`, `next friday`), `next week`, `in 3 days`, `in 2 weeks`. These day words are English only.
