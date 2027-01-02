@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planQuickAdd } from '../utils/quickAdd.ts';
-import { FREE_PROFILES, parsePrice, planPrices, profileLimit, QUICK_ADD_EXAMPLE } from './planOffer.ts';
+import { FREE_PROFILES, offerFor, parsePrice, planOffers, planPrices, profileLimit, QUICK_ADD_EXAMPLE } from './planOffer.ts';
 
 describe('parsePrice', () => {
   it('shows the price as it was written, and nothing when it is missing or too long to be one', () => {
@@ -101,6 +101,45 @@ describe('planPrices', () => {
     expect(planPrices('€3', undefined)).toEqual({ yearly: null, monthly: { price: '€3', per: '/ month', billed: 'Billed €3 every month', ifPaid: '€3 if paid every month' }, saving: null, summary: '€3 a month' });
     expect(planPrices(' ', '€30')).toMatchObject({ yearly: { price: '€2.50' }, monthly: null, saving: null, summary: '€30 a year (€2.50 a month)' });
     expect(planPrices(undefined, '')).toEqual({ yearly: null, monthly: null, saving: null, summary: 'A paid plan' });
+  });
+});
+
+describe('planOffers', () => {
+  it('calculates each currency by itself', () => {
+    expect(planOffers('EUR 4, USD 5, JPY 500', 'EUR 36, USD 45, JPY 5000', true)).toEqual([
+      { currency: 'EUR', prices: planPrices('€4', '€36', true) },
+      { currency: 'USD', prices: planPrices('$5', '$45', true) },
+      { currency: 'JPY', prices: planPrices('¥500', '¥5000', true) },
+    ]);
+    expect(planOffers('EUR 4, USD 5', 'USD 45, EUR 36')[1]?.prices).toMatchObject({ yearly: { price: '$3.75' }, saving: '$15', summary: '$45 a year ($3.75 a month), or $5 month by month' });
+  });
+
+  it('is one offer, as written, when no list is set', () => {
+    for (const [month, year] of [['€4', '€36'], ['EUR 4', 'EUR 36'], ['€4', undefined], [undefined, undefined], ['€4', 'EUR 36']]) {
+      expect(planOffers(month, year, true)).toEqual([{ currency: null, prices: planPrices(month, year, true) }]);
+    }
+  });
+
+  it('shows only the price it has for a currency that one of the lists leaves out', () => {
+    const offers = planOffers('EUR 4, USD 5', 'EUR 36, GBP 30');
+    expect(offers.map(({ currency, prices }) => [currency, prices.monthly?.price, prices.yearly?.price])).toEqual([['EUR', '€4', '€3'], ['USD', '$5', undefined], ['GBP', undefined, '£2.50']]);
+  });
+
+  it('never shows a list as if it were one price, also when only one setting is a list or has a mistake', () => {
+    for (const [month, year] of [['EUR 4, USD 5', '€36'], ['EUR 4, USD 5', 'EUR 36; USD 45'], ['EUR 4, USD 5', undefined]]) {
+      expect(planOffers(month, year), year).toEqual([{ currency: 'EUR', prices: planPrices('€4', undefined) }, { currency: 'USD', prices: planPrices('$5', undefined) }]);
+    }
+    for (const month of ['EUR 4, USD', 'EUR 4, USDX 4', 'EUR 4, US$ 4', '€4, $4']) {
+      expect(planOffers(month, '€36'), month).toEqual([{ currency: null, prices: planPrices(undefined, undefined) }]);
+    }
+    expect(planOffers('€4', 'EUR 36, USD 45').map(({ prices }) => [prices.monthly, prices.yearly?.price])).toEqual([[null, '€3'], [null, '$3.75']]);
+  });
+
+  it("picks the person's own currency, else the first", () => {
+    const offers = planOffers('EUR 4, USD 5', 'EUR 36, USD 45');
+    expect(offerFor(offers, 'USD').currency).toBe('USD');
+    for (const currency of ['JPY', undefined]) expect(offerFor(offers, currency).currency).toBe('EUR');
+    expect(offerFor(planOffers('€4', '€36'), 'USD').prices.monthly?.price).toBe('€4');
   });
 });
 

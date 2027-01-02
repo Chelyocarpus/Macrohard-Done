@@ -152,6 +152,28 @@ test('the Plans page starts with the yearly price and its total, and the switch 
   await expect(page.getByRole('row', { name: /^Price/ })).toContainText('€36 a year (€3 a month), or €4 month by month, incl. VAT');
 });
 
+test('the Plans page starts in the currency of the place, and another one can be picked', async ({ page }) => {
+  const email = newEmail('plans-currency');
+  // An English (US) browser in Berlin (playwright.config.ts)
+  await openApp(page, '#/plans');
+  const sync = page.getByRole('article', { name: 'Sync' });
+  const picker = sync.getByRole('combobox', { name: 'Prices in' });
+  await expect(picker).toHaveValue('EUR');
+
+  await picker.selectOption('USD');
+  await expect(sync).toContainText('$3.75/ month');
+  await expect(sync.getByText('Billed $45 once a year, incl. VAT')).toBeVisible();
+  await expect(sync.getByRole('radio', { name: 'Yearly (save $15)' })).toBeChecked();
+  await expect(page.getByRole('row', { name: /^Price/ })).toContainText('$45 a year ($3.75 a month), or $5 month by month, incl. VAT');
+  await expect(page.getByRole('main')).not.toContainText('€');
+
+  // Signing in keeps the choice
+  await signUp(page, email);
+  await expectSynced(page, email);
+  await expect(picker).toHaveValue('USD');
+  await expect(sync).toContainText('$45 if paid once a year, incl. VAT');
+});
+
 for (const { on, viewport } of [{ on: 'a computer', viewport: { width: 1280, height: 800 } }, { on: 'a phone', viewport: { width: 390, height: 844 } }]) {
   test(`"See all plans" in the account window opens the page, and Back returns, on ${on}`, async ({ page }) => {
     const email = newEmail('plans-link');

@@ -18,9 +18,9 @@ interface ImportMetaEnv {
   readonly VITE_GITHUB_LOGIN?: string;
   /** Sync: "true" asks for a plan on the built-in server (see README, "Sync plan"); your own server is never asked */
   readonly VITE_SYNC_PLAN_REQUIRED?: string;
-  /** Plans page: what the plan costs when it is paid every month: the amount only ("€4"); without any price none is shown */
+  /** Plans page: what the plan costs when it is paid every month: the amount only ("€4"), or one per currency ("EUR 4, USD 4"); without any price none is shown */
   readonly VITE_SYNC_PLAN_PRICE?: string;
-  /** Plans page: what a whole year costs when it is paid at once ("€36"). The page calculates the price per month and the saving. */
+  /** Plans page: what a whole year costs when it is paid at once ("€36", or "EUR 36, USD 36"). The page calculates the price per month and the saving. */
   readonly VITE_SYNC_PLAN_YEAR_PRICE?: string;
   /** Plans page: "true" adds "incl. VAT" to both prices. Set it only when they really include it. */
   readonly VITE_SYNC_PLAN_VAT_INCLUDED?: string;

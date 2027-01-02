@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.17] - 2027-01-02
+
+### Added
+- The **Plans** page can now show prices in your own currency, in copies that offer more than one. Pick another one with **Prices in**.
+- If you run a hosted copy with a paid plan: write `VITE_SYNC_PLAN_PRICE` and `VITE_SYNC_PLAN_YEAR_PRICE` as a list, such as `EUR 4, USD 4, GBP 4`, to offer several currencies. A single price like `€4` works as before (see the README).
+
 ## [0.2.16] - 2027-01-01
 
 ### Changed
