@@ -153,6 +153,26 @@ test('the rows of single items ask for a plan too, but deleting them never does'
   for (const profile of ['r', 's', 't']) await saveItems(api, profile, await saveProfile(api, profile), [task('a')]);
   const counts = await Promise.all(Array.from({ length: 6 }, () => call(api, 'delete_own_snapshots', {})));
   expect(counts.map(({ body }) => Number(body)).reduce((sum, count) => sum + count, 0), 'each is counted once, also by calls at once').toBe(3);
+  setPlan(email, '-1 minute');
+  expect((await call(api, 'delete_sync_profile', { p_profile_id: 'never-saved' })).body, 'without a plan nothing new is stored').toBe('missing');
+  expect(left()).toBe('5|0');
+});
+
+test('deleting everything stops in time when there is a lot, and goes on with the next call', async ({ request }) => {
+  const email = newEmail('rows-much');
+  const api = await makeAccount(request, email);
+  setPlan(email, '1 month');
+  for (const profile of ['a', 'b', 'c']) await saveItems(api, profile, await saveProfile(api, profile), [task('a')]);
+  // Every profile takes 2 seconds to delete. All in one transaction that is undone, so the other tests stay fast
+  const answers = sql(`set local client_min_messages = error;
+    select set_config('request.jwt.claims', '{"sub":"${api.userId}"}', true) is null;
+    create function public.slow() returns trigger language plpgsql as $$ begin perform pg_sleep(2); return old; end $$;
+    create trigger slow before delete on public.sync_items for each row execute function public.slow();
+    select public.delete_own_snapshots();
+    select public.delete_own_snapshots();
+    select public.delete_own_snapshots();
+    rollback;`);
+  expect(answers.split('\n')).toEqual(['f', '2', '1', '0']);
 });
 
 test('someone else\'s saved data cannot be deleted, with or without a plan', async ({ page, request }) => {

@@ -105,8 +105,8 @@ test('an account cannot read or change rows of another one, and nobody writes pa
   expect(await ben.get(`sync_items?select=*&user_id=eq.${ada.userId}`)).toEqual([]);
   // The same profile and item ids are Ben's own
   expect(await saveItems(ben, 'p', { generation: crypto.randomUUID(), seq: 1 }, [task('a')])).toEqual({ status: 'missing' });
-  expect((await call(ben, 'delete_sync_profile', { p_profile_id: 'p' })).body).toBe('missing');
-  await saveItems(ben, 'p', await saveProfile(ben, 'p', { name: 'Ben' }), [task('a', 'Ben only')]);
+  expect((await call(ben, 'delete_sync_profile', { p_profile_id: 'p' })).body).toBe('deleted');
+  await saveItems(ben, 'p', await saveProfile(ben, 'p', { name: 'Ben', restore: true }), [task('a', 'Ben only')]);
   expect((await call(ben, 'delete_sync_profile', { p_profile_id: 'p' })).body).toBe('deleted');
 
   for (const api of [ada, ben]) {
@@ -142,6 +142,8 @@ test('a list with a mistake in it is refused as a whole', async ({ request }) =>
     'empty id': [good, task('')],
     'id too long': [good, task('x'.repeat(201))],
     'the same item twice': [good, good],
+    'data that is no JSON': [good, { kind: 'task', id: 'a', data: '{"title":' }],
+    'empty data': [good, { kind: 'task', id: 'a', data: '' }],
     'not an item': [good, 7],
     'nothing': [],
     'not a list': good,
@@ -163,13 +165,13 @@ test('an item and a profile have a largest size, and a full profile can still be
   const most = Array.from({ length: 1000 }, (_, index) => task(`t${index}`));
   const many = await saveItems(api, 'p', start, most);
   expect(many).toMatchObject({ status: 'saved', seq: 1000 });
-  const big = (bytes: number) => ({ kind: 'task', id: 'big', data: 'ü'.repeat(bytes / 2) });
+  const big = (bytes: number) => ({ kind: 'task', id: 'big', data: `"${'ü'.repeat(bytes / 2 - 1)}"` });
   expect(await saveItems(api, 'p', many, [task('t0', 'Changed'), big(1_000_002)])).toEqual({ status: 'item-size', kind: 'task', id: 'big' });
   const withBig = await saveItems(api, 'p', many, [big(1_000_000)]);
   expect(withBig).toMatchObject({ status: 'saved', seq: 1001 });
 
   sql(`update public.sync_profiles set size = 20000000 - 103 where user_id = '${api.userId}'`); // room for one marker with a 3-letter id
-  const changed = { kind: 'task', id: 'big', data: 'u'.repeat(1_000_000) };
+  const changed = { kind: 'task', id: 'big', data: `"${'u'.repeat(999_998)}"` };
   expect(await saveItems(api, 'p', withBig, [{ kind: 'task', id: 'new', data: '1' }])).toEqual({ status: 'full' });
   const same = await saveItems(api, 'p', withBig, [changed]);
   expect(same.status, 'changed, but no larger').toBe('saved');
@@ -186,6 +188,7 @@ test('the newest name of a profile wins, and a clock that is ahead does not win 
   await saveProfile(api, 'p', { name: 'Work', at: '2026-05-01T00:00:00Z' });
   expect(await saveProfile(api, 'p', { name: 'Older', at: '2026-04-01T00:00:00Z' })).toMatchObject({ name: 'Work' });
   expect(await saveProfile(api, 'p', { name: 'Newer', at: '2026-06-01T00:00:00Z' })).toMatchObject({ name: 'Newer' });
+  expect(await saveProfile(api, 'p', { name: 'Same time', at: '2026-06-01T00:00:00Z' }), 'the first of two stays, or a repeated call would change it back').toMatchObject({ name: 'Newer' });
   expect(await saveProfile(api, 'p', { name: 'Ahead', at: '2099-01-01T00:00:00Z' })).toMatchObject({ name: 'Ahead' });
   expect(await saveProfile(api, 'p', { name: 'After that', at: '2099-01-01T00:00:00Z' })).toMatchObject({ name: 'After that', seq: 0 });
 });
@@ -224,6 +227,19 @@ test('a save and a delete of the same profile at once leave nothing behind', asy
   expect(sql(`select count(*) from public.sync_items where user_id = '${api.userId}'`)).toBe('0');
 });
 
+test('a profile that is deleted while another device first saves it stays deleted', async ({ request }) => {
+  const api = await makeAccount(request, newEmail('rows-first-race'));
+  const remove = (profile: string) => call(api, 'delete_sync_profile', { p_profile_id: profile });
+  expect((await remove('unknown')).body, 'before the first save').toBe('deleted');
+  expect(await saveProfile(api, 'unknown')).toEqual({ status: 'deleted' });
+  for (let round = 0; round < 12; round++) {
+    const profile = `p${round}`;
+    const [, removed] = await Promise.all([saveProfile(api, profile), remove(profile)]);
+    expect(removed.body).toBe('deleted');
+    expect(await saveProfile(api, profile), profile).toEqual({ status: 'deleted' });
+  }
+});
+
 test('deleting the user in Supabase deletes their rows too', async ({ request }) => {
   const [ada, ben] = [await makeAccount(request, newEmail('rows-gone')), await makeAccount(request, newEmail('rows-stays'))];
   for (const api of [ada, ben]) await saveItems(api, 'p', await saveProfile(api, 'p'), [task('a')]);
@@ -252,17 +268,34 @@ test('a save goes through on a server without Realtime, and on one where it fail
 
 test('the other devices of an account hear about a change, and nobody else can listen', async ({ request }) => {
   const [ada, ben] = [await makeAccount(request, newEmail('rows-hear')), await makeAccount(request, newEmail('rows-listen'))];
-  const clients = [ada, ben].map((api) => createClient(SERVER, ANON_KEY, { accessToken: () => Promise.resolve(api.token) }));
+  const clients = [ada, ben, ben].map((api) => createClient(SERVER, ANON_KEY, { accessToken: () => Promise.resolve(api.token) }));
   const heard: unknown[] = [];
+  // Rules another app on the same server may have: they must not open the sync channels
+  const others = ['drop policy if exists "others hear" on realtime.messages', 'drop policy if exists "others send" on realtime.messages'].join(';');
+  sql(`${others}; create policy "others hear" on realtime.messages for select to authenticated using (true);
+    create policy "others send" on realtime.messages for insert to authenticated with check (true);`, 'supabase_admin');
   /** Resolves with the channel's first answer, such as SUBSCRIBED or CHANNEL_ERROR */
   const join = (channel: RealtimeChannel) => new Promise<string>((resolve) => { channel.subscribe((status) => resolve(status)); });
   try {
     for (const client of clients) await client.realtime.setAuth();
-    const own = clients[0].channel(`sync:${ada.userId}`, { config: { private: true } });
+    const own = clients[0].channel(`sync:${ada.userId}`, { config: { private: true, broadcast: { self: true } } });
     own.on('broadcast', { event: 'changed' }, (message) => heard.push(message.payload));
     own.subscribe();
     await expect.poll(() => own.state, { message: 'Realtime needs a moment after its start', timeout: 30_000 }).toBe('joined');
     expect(await join(clients[1].channel(`sync:${ada.userId}`, { config: { private: true } })), 'another account').toBe('CHANNEL_ERROR');
+    const room = clients[1].channel('room', { config: { private: true, broadcast: { self: true } } });
+    const inRoom: unknown[] = [];
+    room.on('broadcast', { event: 'changed' }, (message) => inRoom.push(message.payload));
+    expect(await join(room), 'the other app still works').toBe('SUBSCRIBED');
+    for (const channel of [own, room]) await channel.send({ type: 'broadcast', event: 'changed', payload: { profile: 'made up', seq: 9 } });
+    await expect.poll(() => inRoom.length, 'and can send').toBe(1);
+    // A public channel asks no rules, but it is another channel, also with the same name
+    const open = clients[2].channel(`sync:${ada.userId}`, { config: { broadcast: { self: true } } });
+    const inOpen: unknown[] = [];
+    open.on('broadcast', { event: 'changed' }, (message) => inOpen.push(message.payload));
+    expect(await join(open)).toBe('SUBSCRIBED');
+    await open.send({ type: 'broadcast', event: 'changed', payload: { profile: 'made up', seq: 9 } });
+    await expect.poll(() => inOpen.length).toBe(1);
 
     const start = await saveProfile(ada, 'p');
     await expect.poll(() => heard.length).toBe(1);
@@ -272,7 +305,9 @@ test('the other devices of an account hear about a change, and nobody else can l
     await call(ada, 'delete_sync_profile', { p_profile_id: 'p' });
     await expect.poll(() => heard.map((payload) => { const { profile, seq } = payload as { profile: string; seq: number }; return [profile, seq]; }))
       .toEqual([['p', 0], ['p', 2], ['p', 2], ['p', 3]]);
+    expect(inOpen, 'only what it sent itself').toHaveLength(1);
   } finally {
     for (const client of clients) await client.removeAllChannels();
+    sql(others, 'supabase_admin');
   }
 });

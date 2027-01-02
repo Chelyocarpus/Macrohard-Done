@@ -69,7 +69,8 @@ create policy "update own snapshot" on public.user_snapshots
   for update using (auth.uid() = user_id and public.has_sync_plan())
   with check (auth.uid() = user_id and public.has_sync_plan());
 
--- Deletes everything the caller has saved here, with or without a plan, and answers only how many that were: the profiles saved
+-- Deletes everything the caller has saved here, with or without a plan. Call it again until it answers 0: when there is a lot it
+-- stops after some seconds and keeps what it has done. It answers only how many that were: the profiles saved
 -- whole plus the ones with one row per item (one that is saved both ways counts twice). Of the latter a note stays that they were
 -- deleted, or a device that still has one would bring it back unasked (see delete_sync_profile in schema.sql).
 --
@@ -80,10 +81,13 @@ create policy "update own snapshot" on public.user_snapshots
 -- - A look-alike table or function: `search_path` is empty and every name is written out in full.
 -- - Called twice, also at once, or the answer lost: the second call finds nothing and answers 0. It locks the profiles in a fixed
 --   order before it counts them.
+-- - More than can be deleted before the server stops a request (8 seconds): it starts no further profile after 3 seconds. The first
+--   one is always deleted, so every call gets further.
 -- - A profile made by another device at the same moment: it can stay, like one made right afterwards. Calling again deletes it.
 create or replace function public.delete_own_snapshots() returns integer
 language plpgsql volatile security definer set search_path = '' as $$
 declare
+  started   timestamptz := clock_timestamp();
   snapshots integer;
   profiles  integer := 0;
   profile   text;
@@ -95,6 +99,7 @@ begin
   loop
     perform public.delete_sync_profile(profile);
     profiles := profiles + 1;
+    exit when clock_timestamp() > started + interval '3 seconds';
   end loop;
   return snapshots + profiles;
 end $$;

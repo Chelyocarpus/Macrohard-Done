@@ -169,7 +169,8 @@ create policy "read own items" on public.sync_items
 -- Robustness / pitfalls guarded against (it runs with the owner's rights, past the row rules):
 -- - Another account's profile: it only ever uses the caller's own id.
 -- - Two devices at once: one makes the row and the other finds it. The row is locked before its label is compared.
--- - An older name arriving late: it is ignored, and the answer holds the newer one.
+-- - An older name arriving late: it is ignored, and the answer holds the newer one. Of two with the same time the first stays, or a
+--   repeated call would change the name back.
 -- - A device whose clock is ahead: a time in the future counts as now, or nobody could change the name until then.
 -- - A deleted profile coming back from a device that still has it: answered with 'deleted'. Only p_restore, after the person was
 --   asked, brings it back: empty and with a new generation, so every device compares everything again.
@@ -229,6 +230,7 @@ grant execute on function public.save_sync_profile(text, text, text, timestamptz
 --   lower ones too.
 -- - Sent again after a lost answer: the number has moved on, so the answer is 'behind'. The device then reads its own rows back.
 -- - Deleting by accident: an item without data is only accepted when it says `deleted`.
+-- - An item that no device can read: data that is not JSON is refused. What is in the JSON is up to the app.
 -- - Stopped halfway, or one bad item among good ones: it is one transaction, so nothing of it is saved.
 -- - Endless data: an item, a list of items and a profile have a largest size. Deletion markers count too. A full profile still
 --   accepts what does not make it larger, so a person can always shorten and delete.
@@ -273,6 +275,7 @@ begin
     if octet_length(item.data) > 1000000 then
       return jsonb_build_object('status', 'item-size', 'kind', item.kind, 'id', item.id);
     end if;
+    perform item.data::json; -- an error when it is not JSON
   end loop;
   if (select count(*) > count(distinct (sent.kind, sent.id)) from jsonb_to_recordset(p_items) as sent (kind text, id text)) then
     raise exception 'an item can be in the list only once' using errcode = '22023';
@@ -302,11 +305,14 @@ revoke all on function public.save_sync_items(text, uuid, bigint, jsonb) from pu
 grant execute on function public.save_sync_items(text, uuid, bigint, jsonb) to authenticated;
 
 -- Deletes a profile with everything in it, and keeps only a note that it was deleted. Answers 'deleted', or 'missing' when the
--- account has no such profile.
+-- account has neither such a profile nor a plan.
 --
 -- Robustness / pitfalls guarded against (it runs with the owner's rights, past the row rules):
 -- - Another account's profile: it only ever uses the caller's own id.
--- - A plan that ended: it is not asked for, and the answer tells nothing about the content. Deleting is always possible.
+-- - A plan that ended: what is there can always be deleted, and the answer tells nothing about the content. Only a note about a
+--   profile that is not there needs a plan, or accounts without one could store rows.
+-- - Another device saving the profile for the first time at the same moment: the note is made also when there is no profile yet, so
+--   that device is answered with 'deleted', whichever comes first.
 -- - A save at the same moment: both lock the profile's row. A save that comes second answers 'deleted'.
 -- - Called twice, or the answer lost: the second call changes nothing and answers the same.
 create or replace function public.delete_sync_profile(p_profile_id text) returns text
@@ -317,6 +323,11 @@ declare
 begin
   if caller is null then
     raise exception 'sign in first' using errcode = '42501';
+  end if;
+  if public.sync_allowed() then
+    insert into public.sync_profiles (user_id, profile_id, name, color, label_updated_at, deleted_at)
+    values (caller, p_profile_id, 'Deleted', '#000000', now(), now())
+    on conflict (user_id, profile_id) do nothing;
   end if;
   select * into profile from public.sync_profiles where user_id = caller and profile_id = p_profile_id for update;
   if not found then
@@ -358,7 +369,9 @@ revoke all on function public.signal_sync_change() from public, anon, authentica
 create or replace trigger signal_sync_change after insert or update on public.sync_profiles
   for each row execute function public.signal_sync_change();
 
--- Everyone hears only their own account's signals, and nobody can send any.
+-- Everyone hears only their own account's signals, and nobody can send any. One matching rule is enough to let someone in, so a wide
+-- rule of another app on this server would open these channels too. The two restrictive rules must hold besides any other, and say
+-- nothing about channels with other names.
 do $signals$
 begin
   if to_regclass('realtime.messages') is null or to_regprocedure('realtime.topic()') is null then
@@ -368,4 +381,11 @@ begin
   drop policy if exists "hear own sync signals" on realtime.messages;
   create policy "hear own sync signals" on realtime.messages
     for select to authenticated using (extension = 'broadcast' and (select realtime.topic()) = 'sync:' || (select auth.uid())::text);
+  drop policy if exists "nobody else hears sync signals" on realtime.messages;
+  create policy "nobody else hears sync signals" on realtime.messages as restrictive
+    for select to anon, authenticated
+    using (coalesce((select realtime.topic()), '') not like 'sync:%' or (select realtime.topic()) = 'sync:' || (select auth.uid())::text);
+  drop policy if exists "nobody sends sync signals" on realtime.messages;
+  create policy "nobody sends sync signals" on realtime.messages as restrictive
+    for insert to anon, authenticated with check (coalesce((select realtime.topic()), '') not like 'sync:%');
 end $signals$;
