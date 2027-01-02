@@ -1,16 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { PushResult, RemoteSnapshot, RemoteStore } from './syncCore.ts';
+import { rowKey } from './rows.ts';
+import { RefusedError, type RemoteItem, type RemoteProfile, type SyncPoint } from './syncEngine.ts';
+import { withTimeout } from './withTimeout.ts';
 import { resolveServer } from './serverConfig.ts';
 import { parseGitHubFlag } from './authFlow.ts';
-import { NoPlanError, PLAN_FUNCTION } from './syncPlan.ts';
 
-const TABLE = 'user_snapshots';
 /** Give up on a request after this long; the result is then "unknown", never "failed" */
 const REQUEST_TIMEOUT_MS = 20_000;
-/** Postgres: "insufficient privilege", also what row-level security answers to a write it does not allow */
-const NOT_ALLOWED = '42501';
-/** The REST service: "there is no such function", so this server has no plans (hosted-plan.sql was never run on it) */
-const NO_SUCH_FUNCTION = 'PGRST202';
+/** A page of items can be many megabytes, so a slow connection gets more time for it */
+const ITEMS_TIMEOUT_MS = 90_000;
+/** No such table or function, from the REST service and from Postgres: the server was set up for an older version of the app */
+const NOT_THERE = ['PGRST205', 'PGRST202', '42P01', '42883'];
+const SERVER_TOO_OLD = 'The sync server is not ready for this version of the app. Its owner has to run supabase/schema.sql on it again (see the README).';
 
 // The server built into this copy of the app wins; otherwise the one entered on this device (see serverConfig.ts).
 // Read once at load: changing the server reloads the page, so the client below never sees two servers.
@@ -63,82 +64,118 @@ export function getSupabase(): Promise<SupabaseClient> {
   return clientPromise;
 }
 
-/** Runs a request but stops waiting after the timeout (the request itself may still finish). */
-function withTimeout<T>(work: PromiseLike<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('The request timed out.')), REQUEST_TIMEOUT_MS);
-    Promise.resolve(work).then(
-      (value) => { clearTimeout(timer); resolve(value); },
-      (error: unknown) => { clearTimeout(timer); reject(error); },
-    );
-  });
+interface Answer<T> {
+  data: T;
+  error: { code?: string; message: string } | null;
+  count?: number | null;
 }
 
-/** The name and colour of a profile, written along with its data so other devices can list the account's profiles */
+/**
+ * Waits for a request, but not for ever. Throws a `RefusedError` when the database itself answered with an error: it has undone the
+ * statement then, so nothing was saved. Any other error (no answer, a timeout, a server in between) says nothing about that.
+ */
+async function ask<T>(request: PromiseLike<Answer<T>>, ms = REQUEST_TIMEOUT_MS): Promise<{ data: T; count: number | null }> {
+  const { data, error, count } = await withTimeout(Promise.resolve(request), ms);
+  if (!error) return { data, count: count ?? null };
+  const code = error.code ?? '';
+  if (NOT_THERE.includes(code)) throw new RefusedError(SERVER_TOO_OLD);
+  // Five characters: a code of Postgres. Those with 08 are about the connection, so they are not certain.
+  throw /^(?!08)[0-9A-Z]{5}$/.test(code) ? new RefusedError(error.message) : new Error(error.message);
+}
+
+/** The name and colour of a profile, kept with its data so other devices can list the account's profiles */
 export interface ProfileLabel {
   name: string;
   color: string;
   updatedAt: string;
 }
 
+const saveLabel = (client: SupabaseClient, profileId: string, label: ProfileLabel, restore: boolean) =>
+  ask<unknown>(client.rpc('save_sync_profile', { p_profile_id: profileId, p_name: label.name, p_color: label.color, p_label_updated_at: label.updatedAt, p_restore: restore }));
+
+/** Items per request. A server can be set to answer fewer; the count it sends along says whether there are more. */
+const ITEMS_PER_PAGE = 500;
+/** A profile holds at most 20 MB, and each item counts as at least 100 bytes */
+const MAX_ITEM_PAGES = 1000;
+
+/** The point in an answer of the two functions that save */
+function pointOf(answer: { generation?: unknown; seq?: unknown }): SyncPoint {
+  const point = { generation: String(answer.generation ?? ''), seq: Number(answer.seq) };
+  if (!point.generation || !Number.isSafeInteger(point.seq)) throw new Error('The server gave an answer this app does not understand.');
+  return point;
+}
+
 /**
- * The cloud copy of one profile's data (one row per account AND profile).
+ * One profile of the account on the server.
  *
  * Robustness / pitfalls guarded against:
- * - Concurrent writers: an update only matches the row while `version` still equals the version this device
- *   last saw (`.eq('version', base)`), and sets version = base + 1. The check and the write are ONE statement
- *   in the database, so two devices can't both win; the loser gets zero rows back and reports a conflict.
- *   The database trigger also refuses any version jump other than +1.
- * - First upload racing another device's first upload: the insert hits the primary key (error 23505), which is
- *   reported as a conflict, not an error.
- * - Another account's row: every request is also filtered by `user_id`, and row-level security refuses anything
- *   that isn't the signed-in user's own row, even if this code were wrong.
- * - Another PROFILE's row: every request is also filtered by `profile_id`, so saving "Work" can never touch
- *   "Personal". The profile is fixed when this object is made (the page reloads to change profile).
- * - Lost acknowledgement / timeout: the call throws (it does NOT report "conflict" or "ok"), so the engine treats
- *   the outcome as unknown and checks on the next sync instead of retrying blindly.
- * - Not allowed (error 42501: row-level security, for example an account whose plan ended): the database answered and undid the
- *   statement, so this is reported as 'refused', not thrown. No other error is treated as certain.
- * - Verifying the effect: an update is only a success when the database returns the row with the new version.
+ * - Several devices saving at once: the server compares, in the same transaction as the save, what this device has seen with
+ *   what there is, and refuses a save that is behind (see `save_sync_items` in supabase/schema.sql).
+ * - Another account's or profile's rows: reading is filtered by both ids, and the server lets everybody read only their own. The
+ *   functions that save use the id of whoever is signed in.
+ * - Lost answer or timeout: the call throws, so the engine treats the outcome as unknown and reads back at the next sync.
+ * - Saved, but not what was sent: a save only counts when the server's number rose by exactly the number of changes.
+ * - A page cut short by the server's own row limit: not taken for the last one, because the server counts the rows from there on in
+ *   the same request. Without a count, without progress, or after MAX_ITEM_PAGES, it throws: part of the items is never taken for all.
+ * - Items saved while the pages are read: they move to a higher number, so a later page has them.
  */
-export function createSupabaseRemote(client: SupabaseClient, userId: string, profileId: string, getLabel: () => ProfileLabel): RemoteStore {
-  const labelColumns = () => {
-    const label = getLabel();
-    return { profile_name: label.name, profile_color: label.color, profile_updated_at: label.updatedAt };
-  };
+export function createRemoteProfile(client: SupabaseClient, userId: string, profileId: string, getLabel: () => ProfileLabel): RemoteProfile {
   return {
-    async fetch(): Promise<RemoteSnapshot | null> {
-      const { data, error } = await withTimeout(
-        client.from(TABLE).select('payload, version, updated_at').eq('user_id', userId).eq('profile_id', profileId).maybeSingle(),
+    async read() {
+      const { data } = await ask<{ generation: unknown; seq: unknown; size: unknown; deleted_at: unknown } | null>(
+        client.from('sync_profiles').select('generation, seq, size, deleted_at').eq('user_id', userId).eq('profile_id', profileId).maybeSingle(),
       );
-      if (error) throw new Error(error.message);
-      if (!data) return null;
-      return { payload: String(data.payload), version: Number(data.version), updatedAt: String(data.updated_at) };
+      return data && { ...pointOf(data), size: Number(data.size), deleted: data.deleted_at !== null };
     },
 
-    async push(payload: string, baseVersion: number | null): Promise<PushResult> {
-      if (baseVersion === null) {
-        const { error } = await withTimeout(client.from(TABLE).insert({ user_id: userId, profile_id: profileId, payload, version: 1, ...labelColumns() }));
-        if (!error) return { ok: true, version: 1 };
-        if (error.code === '23505') return { ok: false, reason: 'conflict' };
-        if (error.code === NOT_ALLOWED) return { ok: false, reason: 'refused', message: error.message };
-        throw new Error(error.message);
+    async readItems(seq) {
+      const items: RemoteItem[] = [];
+      for (let page = 0; page < MAX_ITEM_PAGES; page++) {
+        const { data, count } = await ask(
+          client.from('sync_items').select('kind, item_id, data, seq', { count: 'exact' })
+            .eq('user_id', userId).eq('profile_id', profileId).gt('seq', items.at(-1)?.seq ?? seq).order('seq').limit(ITEMS_PER_PAGE),
+          ITEMS_TIMEOUT_MS,
+        );
+        const rows = data ?? [];
+        for (const row of rows) items.push({ key: rowKey(String(row.kind), String(row.item_id)), data: row.data === null ? null : String(row.data), seq: Number(row.seq) });
+        if (count !== null && rows.length >= count) return items;
+        if (rows.length === 0) break;
       }
-      const { data, error } = await withTimeout(
-        client
-          .from(TABLE)
-          .update({ payload, version: baseVersion + 1 }) // the name/colour are only ever changed by `updateCloudLabel`, newest wins
-          .eq('user_id', userId)
-          .eq('profile_id', profileId)
-          .eq('version', baseVersion)
-          .select('version'),
-      );
-      if (error?.code === NOT_ALLOWED) return { ok: false, reason: 'refused', message: error.message };
-      if (error) throw new Error(error.message);
-      if (!data || data.length === 0) return { ok: false, reason: 'conflict' };
-      const saved = Number((data[0] as { version: unknown }).version);
-      if (saved !== baseVersion + 1) throw new Error('The cloud answered with an unexpected version.');
-      return { ok: true, version: saved };
+      throw new Error('not all of it could be read');
+    },
+
+    async create(restore) {
+      const { data } = await saveLabel(client, profileId, getLabel(), restore);
+      const answer = (data ?? {}) as { status?: unknown; generation?: unknown; seq?: unknown };
+      if (answer.status === 'saved') return { status: 'saved', ...pointOf(answer) };
+      if (answer.status === 'deleted' || answer.status === 'no-plan') return { status: answer.status };
+      throw new Error('The server gave an answer this app does not understand.');
+    },
+
+    async save(seen, changes) {
+      const { data } = await ask<unknown>(client.rpc('save_sync_items', {
+        p_profile_id: profileId,
+        p_generation: seen.generation,
+        p_base: seen.seq,
+        p_items: changes.map(({ kind, id, data: item }) => (item === null ? { kind, id, deleted: true } : { kind, id, data: item })),
+      }));
+      const answer = (data ?? {}) as { status?: unknown; generation?: unknown; seq?: unknown };
+      switch (answer.status) {
+        case 'saved': {
+          const point = pointOf(answer);
+          if (point.generation !== seen.generation || point.seq !== seen.seq + changes.length) throw new Error('The server answered with an unexpected number.');
+          return { status: 'saved', ...point };
+        }
+        case 'behind':
+        case 'missing':
+        case 'deleted':
+        case 'no-plan':
+        case 'full':
+        case 'item-size':
+          return { status: answer.status };
+        default:
+          throw new Error('The server gave an answer this app does not understand.');
+      }
     },
   };
 }
@@ -161,14 +198,11 @@ const LIST_TIME_LIMIT_MS = 20_000;
  * The account's list of profiles: who they are, not what is in them.
  *
  * Robustness / pitfalls guarded against:
- * - Another account's or profile's rows: filtered by `user_id` (and by RLS); changes are filtered by `profile_id` too.
- * - Two devices renaming at once: a label update only matches while the cloud's label is OLDER than the one being
- *   sent (`.lt('profile_updated_at', ...)`), in one statement, so the newest change wins no matter who arrives first.
- * - Deleting: "removed" is only reported when the delete itself returned the row, or when there is certainly none. A delete
- *   that removed nothing proves little: a server with plans hides the rows of an account whose plan ended. So the server is
- *   asked about the plan, and only then is the row looked for. In that order a plan that ends or is renewed in between
- *   can't hide the row: it would have to be renewed and end again between these requests.
- * - Deleting again after a lost answer: nothing is left to delete, which is confirmed the same way and succeeds.
+ * - Another account's rows: the list is filtered by `user_id` (and by the server), and the functions use the signed-in account.
+ * - Two devices renaming at once: the server compares the times while it holds the row, so the newest change wins no matter who
+ *   arrives first.
+ * - Deleting: "removed" is only reported when the server says that the profile is deleted, or that there is none. That works
+ *   without a plan too, and a repeated call after a lost answer gives the same answer.
  * - Bounded: a listing stops after MAX_PROFILE_PAGES pages or LIST_TIME_LIMIT_MS and then says that it is not `complete`. A page starts after the
  *   last id of the one before, so a profile added or deleted meanwhile can't shift another one out of the list.
  * - A page cut short by the server's own row limit: not taken for the last one, because the server counts the rows from
@@ -180,17 +214,11 @@ export function createCloudProfiles(client: SupabaseClient, userId: string) {
       const profiles: CloudProfileRow[] = [];
       const startedAt = Date.now();
       for (let page = 0; page < MAX_PROFILE_PAGES && Date.now() - startedAt < LIST_TIME_LIMIT_MS; page++) {
-        const all = client.from(TABLE).select('profile_id, profile_name, profile_color, profile_updated_at', { count: 'exact' }).eq('user_id', userId);
+        const all = client.from('sync_profiles').select('profile_id, name, color, label_updated_at', { count: 'exact' }).eq('user_id', userId).is('deleted_at', null);
         const rest = page === 0 ? all : all.gt('profile_id', profiles[profiles.length - 1].id);
-        const { data, error, count } = await withTimeout(rest.order('profile_id').limit(PROFILES_PER_PAGE));
-        if (error) throw new Error(error.message);
+        const { data, count } = await ask(rest.order('profile_id').limit(PROFILES_PER_PAGE));
         for (const row of data ?? []) {
-          profiles.push({
-            id: String(row.profile_id),
-            name: String(row.profile_name),
-            color: String(row.profile_color),
-            updatedAt: String(row.profile_updated_at),
-          });
+          profiles.push({ id: String(row.profile_id), name: String(row.name), color: String(row.color), updatedAt: String(row.label_updated_at) });
         }
         const received = (data ?? []).length;
         if (count !== null && received >= count) return { profiles, complete: true };
@@ -199,36 +227,15 @@ export function createCloudProfiles(client: SupabaseClient, userId: string) {
       return { profiles, complete: false };
     },
 
-    /** Sends a newer name/colour. Does nothing (and is not an error) when the cloud already has a newer one or no row yet. */
+    /** Sends a newer name or colour of a profile that is in the list. Does nothing when the account has a newer one, or the profile was deleted. */
     async updateLabel(profileId: string, label: ProfileLabel): Promise<void> {
-      const { error } = await withTimeout(
-        client
-          .from(TABLE)
-          .update({ profile_name: label.name, profile_color: label.color, profile_updated_at: label.updatedAt })
-          .eq('user_id', userId)
-          .eq('profile_id', profileId)
-          .lt('profile_updated_at', label.updatedAt),
-      );
-      if (error) throw new Error(error.message);
+      await saveLabel(client, profileId, label, false);
     },
 
-    /** Removes the profile's cloud copy. Throws unless the row is confirmed gone (`NoPlanError` when only a plan is missing). */
+    /** Deletes the profile in the account. Throws unless it is confirmed gone. */
     async remove(profileId: string): Promise<void> {
-      const { data: removed, error } = await withTimeout(
-        client.from(TABLE).delete().eq('user_id', userId).eq('profile_id', profileId).select('profile_id'),
-      );
-      if (error) throw new Error(error.message);
-      if (removed && removed.length > 0) return;
-      const { data: hasPlan, error: planError } = await withTimeout(client.rpc(PLAN_FUNCTION));
-      if (hasPlan === false) throw new NoPlanError();
-      if (planError ? planError.code !== NO_SUCH_FUNCTION : hasPlan !== true) {
-        throw new Error('the server did not say whether its copy is gone');
-      }
-      const { data, error: checkError } = await withTimeout(
-        client.from(TABLE).select('profile_id').eq('user_id', userId).eq('profile_id', profileId).maybeSingle(),
-      );
-      if (checkError) throw new Error(checkError.message);
-      if (data) throw new Error('The cloud copy of this profile is still there.');
+      const { data } = await ask<unknown>(client.rpc('delete_sync_profile', { p_profile_id: profileId }));
+      if (data !== 'deleted' && data !== 'missing') throw new Error('the server did not say whether its copy is gone');
     },
   };
 }

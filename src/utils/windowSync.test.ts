@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppState, Task } from '../types/index.ts';
 import { moveBetween } from './listOrder.ts';
-import { containsAll, joinItems, mergeAppData } from './windowSync.ts';
+import { joinItems, mergeAppData } from './windowSync.ts';
 
 const at = (minute: number) => new Date(2026, 10, 30, 9, minute);
 type Data = Pick<AppState, 'tasks' | 'lists' | 'listGroups' | 'categories' | 'customTimePresets' | 'disabledBuiltInPresets'>;
@@ -318,67 +318,5 @@ describe('mergeAppData', () => {
   it('takes each built-in preset from the window that switched it', () => {
     const presets = (...disabledBuiltInPresets: string[]) => ({ ...empty, disabledBuiltInPresets });
     expect(mergeAppData(presets('a', 'b'), presets('b', 'mine'), presets('a', 'theirs')).disabledBuiltInPresets.sort()).toEqual(['mine', 'theirs']);
-  });
-});
-
-describe('containsAll', () => {
-  // Tasks are made after the last sync (minute 0) unless said otherwise
-  const SINCE = at(0).getTime();
-  const contains = (local: Data, cloud: Data) => containsAll(local, cloud, SINCE);
-  const task = (id: string, updated: number, created = 30) => ({ id, title: id, updatedAt: at(updated), createdAt: at(created) }) as unknown as Task;
-  const list = (id: string, name: string) => ({ id, name }) as unknown as Data['lists'][number];
-
-  it('is true when everything of the cloud copy is here and at least as new', () => {
-    expect(contains({ ...empty, tasks: [task('a', 2), task('b', 1)] }, { ...empty, tasks: [task('a', 1)] })).toBe(true);
-    expect(contains({ ...empty, tasks: [task('a', 1)] }, { ...empty, tasks: [task('a', 1)] })).toBe(true);
-    expect(contains(empty, empty)).toBe(true);
-  });
-
-  it('is false when a task of the cloud copy is missing here or is newer there', () => {
-    expect(contains({ ...empty, tasks: [task('a', 1)] }, { ...empty, tasks: [task('a', 1), task('b', 1)] })).toBe(false);
-    expect(contains({ ...empty, tasks: [task('a', 1)] }, { ...empty, tasks: [task('a', 2)] })).toBe(false);
-  });
-
-  it('is false when a task here that the cloud copy lacks is older than the last sync (the other window deleted it)', () => {
-    expect(contains({ ...empty, tasks: [task('a', 1), task('gone', 1, -30)] }, { ...empty, tasks: [task('a', 1)] })).toBe(false);
-    expect(contains({ ...empty, tasks: [task('a', 1), task('new', 1, 30)] }, { ...empty, tasks: [task('a', 1)] })).toBe(true);
-  });
-
-  it('is false when a creation time cannot be read', () => {
-    const noTime = { id: 'x', title: 'x', updatedAt: at(1) } as unknown as Task;
-    expect(contains({ ...empty, tasks: [noTime] }, empty)).toBe(false);
-  });
-
-  it('is false when a list differs in any way, and true when it is identical', () => {
-    expect(contains({ ...empty, lists: [list('l', 'Old name')] }, { ...empty, lists: [list('l', 'New name')] })).toBe(false);
-    expect(contains({ ...empty, lists: [list('l', 'Same')] }, { ...empty, lists: [list('l', 'Same')] })).toBe(true);
-  });
-
-  it('is false when the tags are in another order there, and true when only new ones were added here', () => {
-    const tag = (id: string, order: number, created = -30) => ({ id, name: id, order, updatedAt: at(-30), createdAt: at(created) }) as unknown as Data['categories'][number];
-    expect(contains({ ...empty, categories: [tag('a', 0), tag('b', 1)] }, { ...empty, categories: [tag('b', -1), tag('a', 0)] })).toBe(false);
-    expect(contains({ ...empty, categories: [tag('a', 0), tag('new', 0.5, 30), tag('b', 1)] }, { ...empty, categories: [tag('a', 0), tag('b', 1)] })).toBe(true);
-  });
-
-  it('is true when the order differs only by tags moved here later, and false when the cloud holds the later move', () => {
-    const tag = (id: string, order: number, movedAt?: Date) => ({ id, name: id, order, updatedAt: at(-30), createdAt: at(-30), movedAt }) as unknown as Data['categories'][number];
-    const order = (...categories: Data['categories']) => ({ ...empty, categories });
-    expect(contains(order(tag('c', -1, at(5)), tag('a', 0), tag('b', 1)), order(tag('a', 0), tag('b', 1), tag('c', 2)))).toBe(true);
-    expect(contains(order(tag('c', -1, at(5)), tag('a', 0), tag('b', 1)), order(tag('a', 0), tag('b', 1), tag('c', 2, at(6))))).toBe(false);
-    expect(contains(order(tag('c', -1, at(5)), tag('a', 0), tag('b', 1)), order(tag('b', -1, at(1)), tag('a', 0), tag('c', 2)))).toBe(false); // another tag was moved there
-    // "x" was moved there, "y" here later: the move of "x" is not known here
-    expect(contains(order(tag('y', -1, at(6)), tag('x', 0), tag('a', 1)), order(tag('x', -1, at(5)), tag('a', 1), tag('y', 2)))).toBe(false);
-  });
-
-  it('is true when the tags were only numbered again here to make room for the moved one', () => {
-    const tag = (id: string, order: number, movedAt?: Date) => ({ id, name: id, order, updatedAt: at(-30), createdAt: at(-30), movedAt }) as unknown as Data['categories'][number];
-    const [local, cloud] = [[tag('a', 0), tag('c', 1, at(5)), tag('b', 2)], [tag('a', 4), tag('b', 4), tag('c', 5)]];
-    expect(contains({ ...empty, categories: local }, { ...empty, categories: cloud })).toBe(true);
-  });
-
-  it('is false when a disabled preset of the cloud copy is not disabled here', () => {
-    expect(contains({ ...empty, disabledBuiltInPresets: ['a'] }, { ...empty, disabledBuiltInPresets: ['a', 'b'] })).toBe(false);
-    expect(contains({ ...empty, disabledBuiltInPresets: ['a', 'b'] }, { ...empty, disabledBuiltInPresets: ['b'] })).toBe(false); // re-enabled in the cloud copy
-    expect(contains({ ...empty, disabledBuiltInPresets: ['b', 'a'] }, { ...empty, disabledBuiltInPresets: ['a', 'b'] })).toBe(true);
   });
 });

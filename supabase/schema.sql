@@ -2,9 +2,12 @@
 -- Run once in the Supabase dashboard: SQL Editor > New query > paste > Run.
 -- Safe to run again, and it also upgrades the first version of this file (one row per account).
 --
+-- The table in this first part is from an earlier version of the app, which saved each profile as one text. The app uses the tables
+-- further down now ("Sync with one row per item").
+--
 -- One row per PROFILE (Personal, Work, ...) holds that profile's whole app data as the same JSON text the
 -- "Export a backup" button makes. `version` goes up by one every time the data is saved; the app only saves
--- when the version it last saw is still the current one (see src/sync/supabaseRemote.ts), so two devices can't
+-- when the version it last saw is still the current one, so two devices can't
 -- silently overwrite each other. The profile's name and colour sit in their own columns so a new device can list
 -- the account's profiles without downloading their data.
 
@@ -95,7 +98,7 @@ create trigger user_snapshots_bump_version
   for each row execute function public.user_snapshots_bump_version();
 
 -- ---- Sync with one row per item -------------------------------------------------------------------------------------
--- The app does not use this part yet: it still saves whole profiles in the table above.
+-- The app keeps its data here. Earlier versions saved whole profiles in the table above; it is not used any more.
 --
 -- Every task, list, group, tag and time preset has a row of its own in `sync_items`, so a device sends and receives only what
 -- changed. Each profile counts its changes in `seq`. A saved row gets the next number, also when it was there before, so

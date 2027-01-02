@@ -1,6 +1,6 @@
 
 -- ---- Sync with one row per item -------------------------------------------------------------------------------------
--- The app does not use this part yet: it still saves whole profiles in the table above.
+-- The app keeps its data here. Earlier versions saved whole profiles in the table above; it is not used any more.
 --
 -- Every task, list, group, tag and time preset has a row of its own in `sync_items`, so a device sends and receives only what
 -- changed. Each profile counts its changes in `seq`. A saved row gets the next number, also when it was there before, so

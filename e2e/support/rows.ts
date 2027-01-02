@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Rest } from './account.ts';
 
-// Calls to the tables with one row per item (supabase/schema.sql), which the app does not use yet
+// Plain calls to the tables the app syncs with (supabase/schema.sql), as another device or a person's own program could make them
 
 export interface Saved { status: string; generation: string; seq: number; name?: string; kind?: string; id?: string }
 export interface Row { kind: string; item_id: string; data: string | null; seq: number }

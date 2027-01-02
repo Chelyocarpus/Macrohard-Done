@@ -148,6 +148,29 @@ describe('task store saving', () => {
     expect(useTaskStore.getState().currentView).toBe('my-day');
   });
 
+  it('data that is gone, damaged or not whole no longer counts as synced, and neither does an import that is undone', async () => {
+    const { useTaskStore, STORAGE_KEY, data } = await freshStore();
+    const { SYNC_META_KEY, loadFromStorage } = await import('../utils/storage.ts');
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const damaged of [null, '{"tasks": [', '[]', JSON.stringify({ tasks: [] })]) {
+      if (damaged === null) data.delete(STORAGE_KEY);
+      else data.set(STORAGE_KEY, damaged);
+      data.set(SYNC_META_KEY, 'synced');
+      loadFromStorage();
+      expect(data.has(SYNC_META_KEY), String(damaged)).toBe(false);
+    }
+    data.set(STORAGE_KEY, JSON.stringify(emptyBackup));
+    data.set(SYNC_META_KEY, 'synced');
+    loadFromStorage();
+    expect(data.get(SYNC_META_KEY), 'whole data keeps its note').toBe('synced');
+
+    useTaskStore.getState().importBackup(emptyBackup);
+    expect(data.get(SYNC_META_KEY)).toBe('synced');
+    useTaskStore.getState().restorePreviousData();
+    expect(data.has(SYNC_META_KEY)).toBe(false);
+    quiet.mockRestore();
+  });
+
   it('keeps saving after a failed write', async () => {
     const { useTaskStore, STORAGE_KEY, data, storage } = await freshStore();
     const realSet = storage.setItem;

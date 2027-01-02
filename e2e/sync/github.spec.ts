@@ -1,7 +1,7 @@
 import { test, expect } from '../support/test.ts';
 import { addTask, goTo, openApp, pageTitle, row } from '../support/app.ts';
 import { accountEntry, authorize, expectSynced, goToGitHub, newEmail, openAccount, signUp } from '../support/account.ts';
-import { accounts, savedData, sessions, waysIn } from '../support/db.ts';
+import { accounts, savedData, savedProfiles, sessions, waysIn } from '../support/db.ts';
 
 /** A GitHub name that belongs to this address only */
 const loginFor = (email: string) => email.split('@')[0];
@@ -120,7 +120,7 @@ test.describe('an email account and a GitHub account', () => {
     const email = newEmail('unverified');
     await openApp(page, '#/tasks');
     await signUp(page, email);
-    await expect.poll(() => savedData(email)).not.toBe('');
+    await expect.poll(() => savedProfiles(email)).toBe('Personal');
 
     const second = await (await newDevice()).newPage();
     await openApp(second, '#/tasks');

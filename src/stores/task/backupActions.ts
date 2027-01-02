@@ -1,6 +1,6 @@
 import { isPageView } from '../../utils/routes.ts';
 import type { AppState } from '../../types/index.ts';
-import { STORAGE_KEYS } from '../../utils/storage.ts';
+import { forgetSync, rememberSaved, STORAGE_KEYS } from '../../utils/storage.ts';
 import { isDarkFor } from '../../utils/theme.ts';
 import { clearAllStoredData, commitReplacement, createBackup, restoreBackup, type BackupData, type CommitResult } from '../../utils/backup.ts';
 import { rollOverMyDay, defaultLists, prefersDarkTheme } from './helpers.ts';
@@ -74,6 +74,7 @@ export const createBackupActions = ({ set, get, flushWrites, freezePersistence, 
     };
     const payload = JSON.stringify(toPersistedState({ ...current, ...next } as AppState));
     const result = commitReplacement(localStorage, STORAGE_KEYS, payload, { saveUndoCopy: options.saveUndoCopy });
+    if (result.status === 'ok') rememberSaved(payload);
     if (result.status !== 'failed') {
       set(next);
       markDataSaved(); // storage holds this data now (see hasUnsavedData)
@@ -87,8 +88,11 @@ export const createBackupActions = ({ set, get, flushWrites, freezePersistence, 
    *   app working normally.
    * - The page is reloaded by the caller so the whole app starts from what is in storage, instead of
    *   patching memory by hand.
+   * - Older data that was synced since: what it lacks must not count as deleted here (`forgetSync`). Done first, so it also holds
+   *   when the browser stops in between. At worst the person is asked which data to keep.
    */
   restorePreviousData: (): CommitResult => {
+    forgetSync();
     const result = restoreBackup(localStorage, STORAGE_KEYS);
     if (result.status !== 'failed') freezePersistence();
     return result;

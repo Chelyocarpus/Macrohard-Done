@@ -149,15 +149,18 @@ grant execute on function public.remove_push_device(text) to authenticated;
 -- Replaces the coming reminders of one of the caller's profiles. Answers 'ok', 'stale' or 'no-plan'.
 --
 -- Robustness / pitfalls guarded against:
--- - A device that is behind putting back old times: the list only counts for the exact version of the saved data it was made from.
---   That row is locked until the end, so another device can't save a newer version in between. Otherwise the answer is 'stale' and
---   nothing changes.
+-- - A device that is behind putting back old times: the list only counts for exactly the data it was made from, named by the profile's
+--   generation and number (see sync_profiles in schema.sql). That row is locked until the end, so another device can't save in between,
+--   and the profile can't be deleted. Otherwise the answer is 'stale' and nothing changes.
 -- - A half-written list: old rows out and new rows in are one transaction.
 -- - Sent again after a lost answer: the same list gives the same rows, and what was already delivered is remembered elsewhere.
 -- - Too much: at most 500 reminders, and an account keeps its 5000 soonest over all profiles. The app sends the soonest ones.
 --   Those more than an hour past are never sent, so they are dropped first and take nobody's place.
 -- - Another account's profile: only ever the caller's own id.
-create or replace function public.save_push_reminders(p_profile_id text, p_version bigint, p_reminders jsonb) returns text
+-- - Waiting for each other for ever, when another profile is deleted at the same moment (that takes its reminders too): reminders of
+--   other profiles that someone else is working on are skipped. The lock on this profile's row keeps its own safe.
+drop function if exists public.save_push_reminders(text, bigint, jsonb); -- from an earlier version of this file
+create or replace function public.save_push_reminders(p_profile_id text, p_generation uuid, p_seq bigint, p_reminders jsonb) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   caller uuid := auth.uid();
@@ -171,37 +174,45 @@ begin
   if not public.push_allowed(caller) then
     return 'no-plan';
   end if;
-  perform 1 from public.user_snapshots where user_id = caller and profile_id = p_profile_id and version = p_version for share;
+  perform 1 from public.sync_profiles
+  where user_id = caller and profile_id = p_profile_id and generation = p_generation and seq = p_seq and deleted_at is null for share;
   if not found then
     return 'stale';
   end if;
-  -- One save per account at a time: two devices at the same version would insert the same rows, and two profiles could pass the limit
+  -- One save per account at a time: two devices with the same data would insert the same rows, and two profiles could pass the limit
   perform pg_advisory_xact_lock(hashtextextended('push_reminders:' || caller::text, 0));
-  delete from public.push_reminders where user_id = caller and (profile_id = p_profile_id or remind_at <= now() - interval '1 hour');
+  delete from public.push_reminders where user_id = caller and profile_id = p_profile_id;
+  delete from public.push_reminders where (user_id, profile_id, task_id) in (
+    select user_id, profile_id, task_id from public.push_reminders where user_id = caller and remind_at <= now() - interval '1 hour' for update skip locked
+  );
   insert into public.push_reminders (user_id, profile_id, task_id, remind_at, title, body)
   select caller, p_profile_id, item.task_id, item.remind_at, item.title, item.body
   from jsonb_to_recordset(p_reminders) as item (task_id text, remind_at timestamptz, title text, body text)
   where (item.remind_at <= now() - interval '1 hour') is not true -- one without a time makes the table refuse the whole list
   on conflict do nothing;
-  delete from public.push_reminders where user_id = caller and (profile_id, task_id) in (
-    select profile_id, task_id from public.push_reminders where user_id = caller order by remind_at, profile_id, task_id offset 5000
+  delete from public.push_reminders where (user_id, profile_id, task_id) in (
+    select kept.user_id, kept.profile_id, kept.task_id
+    from (select profile_id, task_id from public.push_reminders where user_id = caller order by remind_at, profile_id, task_id offset 5000) extra
+    join public.push_reminders kept on kept.user_id = caller and kept.profile_id = extra.profile_id and kept.task_id = extra.task_id
+    for update of kept skip locked
   );
   return 'ok';
 end $$;
-revoke all on function public.save_push_reminders(text, bigint, jsonb) from public, anon;
-grant execute on function public.save_push_reminders(text, bigint, jsonb) to authenticated;
+revoke all on function public.save_push_reminders(text, uuid, bigint, jsonb) from public, anon;
+grant execute on function public.save_push_reminders(text, uuid, bigint, jsonb) to authenticated;
 
--- A profile whose saved data is deleted takes its reminders with it. A trigger and not a foreign key, because schema.sql replaces
--- the primary key of user_snapshots each time it runs, which a foreign key would forbid.
+-- A deleted profile takes its reminders with it, however it was deleted. A trigger and not a foreign key, because the profile's row
+-- stays as a note that it was deleted.
 create or replace function public.drop_push_reminders() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   delete from public.push_reminders where user_id = old.user_id and profile_id = old.profile_id;
-  return old;
+  return null;
 end $$;
 revoke all on function public.drop_push_reminders() from public, anon, authenticated;
-create or replace trigger drop_push_reminders after delete on public.user_snapshots
-  for each row execute function public.drop_push_reminders();
+drop trigger if exists drop_push_reminders on public.user_snapshots; -- from an earlier version of this file
+create or replace trigger drop_push_reminders after update of deleted_at on public.sync_profiles
+  for each row when (new.deleted_at is not null and old.deleted_at is null) execute function public.drop_push_reminders();
 
 -- For the function send-reminders only: takes the deliveries that are due and returns what to send.
 --
@@ -296,8 +307,8 @@ revoke all on function public.finish_push_delivery(uuid, integer, text) from pub
 grant execute on function public.finish_push_delivery(uuid, integer, text) to service_role;
 
 -- To remove push reminders from this server (first stop the schedule: select cron.unschedule('send-reminders');):
---   drop trigger drop_push_reminders on public.user_snapshots;
+--   drop trigger drop_push_reminders on public.sync_profiles;
 --   drop function public.drop_push_reminders(), public.finish_push_delivery(uuid, integer, text), public.claim_push_deliveries(integer),
---     public.save_push_reminders(text, bigint, jsonb), public.remove_push_device(text), public.register_push_device(text, text, text),
+--     public.save_push_reminders(text, uuid, bigint, jsonb), public.remove_push_device(text), public.register_push_device(text, text, text),
 --     public.push_server_key(), public.push_allowed(uuid);
 --   drop table public.push_deliveries, public.push_reminders, public.push_devices, public.push_settings;

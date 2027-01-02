@@ -2,6 +2,7 @@ import type { Task } from '../types/index.ts';
 import { messageFor } from '../utils/reminderEngine.ts';
 import { reminderTime } from '../utils/reminders.ts';
 import { toReminderTasks } from '../utils/reminderTime.ts';
+import type { SyncPoint } from './syncEngine.ts';
 import { withTimeout } from './withTimeout.ts';
 
 /**
@@ -147,16 +148,16 @@ export async function removeDevice(client: RpcClient | null, push: PushService |
 }
 
 /**
- * Gives the server the coming reminders of one profile, made from the saved data at `version`.
+ * Gives the server the coming reminders of one profile, made from the data at `point`.
  *
  * Robustness / pitfalls guarded against:
- * - A device that is behind: the server takes the list only for the version it holds now, and answers 'stale' otherwise. Nothing
+ * - A device that is behind: the server takes the list only for the data it holds now, and answers 'stale' otherwise. Nothing
  *   is changed then, and the caller syncs again to bring both.
  * - No answer: 'unknown'. Sending the same list again changes nothing, so a retry is safe.
  */
-export async function savePushReminders(client: RpcClient, profileId: string, version: number, reminders: readonly PushReminder[]): Promise<PushResult> {
+export async function savePushReminders(client: RpcClient, profileId: string, point: SyncPoint, reminders: readonly PushReminder[]): Promise<PushResult> {
   try {
-    const { data, error } = await withTimeout(Promise.resolve(client.rpc('save_push_reminders', { p_profile_id: profileId, p_version: version, p_reminders: reminders })), TIMEOUT_MS);
+    const { data, error } = await withTimeout(Promise.resolve(client.rpc('save_push_reminders', { p_profile_id: profileId, p_generation: point.generation, p_seq: point.seq, p_reminders: reminders })), TIMEOUT_MS);
     if (error) return error.code === NO_SUCH_FUNCTION ? 'unavailable' : 'unknown';
     return data === 'ok' || data === 'stale' || data === 'no-plan' ? data : 'unknown';
   } catch {

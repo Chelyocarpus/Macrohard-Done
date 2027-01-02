@@ -95,8 +95,7 @@ function ProfileRow({ profile, isCurrent, onlyOne }: { profile: Profile; isCurre
     if (result.warning) useToastStore.getState().showWarning('Profile deleted, with a leftover', result.warning);
   };
 
-  // Signed in AND syncing: with no sync plan the account's copy is not reached, so it is not removed (and would come back)
-  const signedIn = phase !== 'off' && phase !== 'signed-out' && phase !== 'needs-plan' && !unreachable;
+  const signedIn = phase !== 'off' && phase !== 'signed-out' && !unreachable;
   const deleteDisabledReason = isCurrent ? 'Switch to another profile first to delete this one.' : onlyOne ? 'You need at least one profile.' : null;
 
   return (
@@ -153,7 +152,6 @@ function ProfileRow({ profile, isCurrent, onlyOne }: { profile: Profile; isCurre
             {signedIn ? ' and from your account' : ''}. This cannot be undone.
             {unreachable ? ' The app can\'t reach an account right now, so a copy kept there is not removed, and the profile comes back once syncing starts.' : ''}
             {phase === 'signed-out' && !unreachable ? ' You are signed out, so a copy kept in your account is not removed, and the profile comes back the next time you sign in.' : ''}
-            {phase === 'needs-plan' ? ' Your account has no sync plan, so a copy kept in your account is not removed, and the profile comes back once syncing starts.' : ''}
           </p>
           {error && <p role="alert" className="mt-2 text-overdue">{error}</p>}
           <div className="mt-3 flex gap-2">

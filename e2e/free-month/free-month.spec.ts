@@ -2,7 +2,7 @@ import { readText } from '../support/files.ts';
 import { firstLook, keepFirstLook, test, expect } from '../support/test.ts';
 import { addTask, createProfile, openApp, openProfiles, pageTitle } from '../support/app.ts';
 import { PASSWORD, accountEntry, authorize, currentPlan, expectSynced, goToGitHub, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
-import { savedData, savedVersion, setPlan, sql } from '../support/db.ts';
+import { savedChanges, savedData, setPlan, sql } from '../support/db.ts';
 import type { APIRequestContext } from '@playwright/test';
 
 // One after another: two of these tests change the rules of the whole database for a moment
@@ -37,7 +37,7 @@ test('a new account syncs at once for a month, then needs a plan; signing in aga
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(accountEntry(page, email)).toContainText('Sync plan needed');
   expect(planOf(email, 'current_period_end')).toBe(ended);
-  expect(savedVersion(email)).toBe('1');
+  expect(savedChanges(email)).toBe('1');
 });
 
 test('a new account sees its free month and when it ends, once, and finds it again under its name', async ({ page }) => {

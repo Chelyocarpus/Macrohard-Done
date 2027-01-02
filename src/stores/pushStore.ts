@@ -3,6 +3,7 @@ import { useReminderStore } from './reminderStore.ts';
 import { useTaskStore } from './taskStore.ts';
 import { ACTIVE_PROFILE_ID } from '../utils/storage.ts';
 import { withTimeout } from '../sync/withTimeout.ts';
+import type { SyncPoint } from '../sync/syncEngine.ts';
 import { collectPushReminders, registerDevice, removeDevice, savePushReminders, type PushReminder, type PushResult, type PushService } from '../sync/pushReminders.ts';
 
 /**
@@ -151,21 +152,21 @@ export async function retryPush(): Promise<void> {
 }
 
 /**
- * After a sync: gives the server the coming reminders, made from the data saved at `version`. Also when notifications are off on
+ * After a sync: gives the server the coming reminders, made from the data at `point`. Also when notifications are off on
  * this device, because another one may have them on. `syncAgain` starts another sync, which ends here again.
  *
  * Robustness / pitfalls guarded against:
  * - The same list again (coming back to the tab checks the cloud each time): not sent twice.
- * - No answer: the very same list is sent again, up to MAX_RETRIES times, never one with edits that are not in that version. A sync
- *   that finishes meanwhile replaces it, and once the server has a newer version it refuses the older list.
+ * - No answer: the very same list is sent again, up to MAX_RETRIES times, never one with edits that are not in that data. A sync
+ *   that finishes meanwhile replaces it, and once the server has newer data it refuses the older list.
  * - Another device saved newer data in between ('stale'): that data is fetched with a sync, and its list sent. At most MAX_RETRIES times in
  *   a row, so a server that always says so can't keep the app syncing.
  * - Every try failed, or the plan has ended: the status no longer says that reminders arrive.
  * - A server that was not ready, or could not be asked: asked again after RECHECK_MS, not only after a reload. The list is made
- *   before that wait, so it still belongs to `version`.
+ *   before that wait, so it still belongs to `point`.
  */
-export async function pushAfterSync(version: number | null, syncAgain: () => void): Promise<void> {
-  if (!client || version === null) return;
+export async function pushAfterSync(point: SyncPoint | null, syncAgain: () => void): Promise<void> {
+  if (!client || !point) return;
   const mine = session;
   const reminders = collectPushReminders(useTaskStore.getState().tasks, Date.now());
   if (ASK_AGAIN.includes(device) && Date.now() - checkedAt >= RECHECK_MS) {
@@ -174,20 +175,20 @@ export async function pushAfterSync(version: number | null, syncAgain: () => voi
     if (wasUnavailable) await asked;
   }
   if (mine !== session || usePushStore.getState().status === 'unavailable') return;
-  const key = `${version}:${JSON.stringify(reminders)}`;
+  const key = JSON.stringify([point, reminders]);
   if (key === saved) return;
   retries = 0;
-  await send(key, version, reminders, syncAgain);
+  await send(key, point, reminders, syncAgain);
 }
 
-async function send(key: string, version: number, reminders: readonly PushReminder[], syncAgain: () => void): Promise<void> {
+async function send(key: string, point: SyncPoint, reminders: readonly PushReminder[], syncAgain: () => void): Promise<void> {
   if (!client) return;
   const mine = session;
   latest = key;
   sendAgain = null;
   if (retry) clearTimeout(retry);
   retry = null;
-  const result = await savePushReminders(client, ACTIVE_PROFILE_ID, version, reminders);
+  const result = await savePushReminders(client, ACTIVE_PROFILE_ID, point, reminders);
   if (mine !== session || latest !== key) return; // signed out, or a newer list is on its way
   if (result === 'ok') {
     saved = key;
@@ -198,7 +199,7 @@ async function send(key: string, version: number, reminders: readonly PushRemind
     setDevice('unavailable');
   } else if (result === 'unknown' && retries < MAX_RETRIES) {
     retries += 1;
-    retry = setTimeout(() => { void send(key, version, reminders, syncAgain); }, RETRY_MS);
+    retry = setTimeout(() => { void send(key, point, reminders, syncAgain); }, RETRY_MS);
   } else if (result === 'stale' && behind < MAX_RETRIES) {
     behind += 1;
     syncAgain();
@@ -207,7 +208,7 @@ async function send(key: string, version: number, reminders: readonly PushRemind
     setList('unknown');
   } else if (result === 'unknown' || result === 'no-plan') {
     // The server does not have the reminders: Settings must not say that they arrive
-    if (result === 'unknown') sendAgain = () => send(key, version, reminders, syncAgain);
+    if (result === 'unknown') sendAgain = () => send(key, point, reminders, syncAgain);
     setList(result);
   }
 }

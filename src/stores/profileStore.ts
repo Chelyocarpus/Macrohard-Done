@@ -2,9 +2,10 @@ import { create } from 'zustand';
 import { useTaskStore } from './taskStore.ts';
 import { ACTIVE_PROFILE_ID, generateId } from '../utils/storage.ts';
 import {
-  PROFILES_KEY, addProfileTo, carrySettings, defaultProfilesState, deleteProfileData, loadProfiles, mutateProfiles, prepareSwitch,
+  PROFILES_KEY, PROFILE_COLORS, DEFAULT_PROFILE_NAME, addProfileTo, carrySettings, defaultProfilesState, deleteProfileData, loadProfiles, mutateProfiles, prepareSwitch,
   removeProfileFrom, updateProfileIn, type LabelPlan, type Profile, type SharedSettings,
 } from '../utils/profiles.ts';
+import { tidySyncRecords } from '../sync/syncRecords.ts';
 
 /**
  * What the cloud layer lends to profile actions (set by stores/syncStore.ts; kept as hooks so the two stores do not
@@ -37,6 +38,8 @@ interface ProfileStore {
   create: (name: string, color: string) => Outcome & { profile?: Profile };
   update: (id: string, changes: { name?: string; color?: string }) => Outcome;
   remove: (id: string) => Promise<Outcome & { warning?: string }>;
+  /** Deletes the open profile on this device, after it was deleted in the account, and opens another one (reloads the page). Returns a reason when it could not. */
+  removeActive: () => string | null;
   /** Opens another profile (reloads the page). Resolves with a reason when it could not switch. */
   switchTo: (id: string) => Promise<string | null>;
   /** Applies what `planLabelSync` decided about names and colours from the account */
@@ -51,6 +54,16 @@ function readSharedSettings(): SharedSettings {
 const storage = (): Storage | null => {
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 };
+
+/** True when the saved list can be read and does not hold the profile. (`loadProfiles` answers with the default list when it can't be read.) */
+function isDeleted(s: Storage, id: string): boolean {
+  try {
+    const { profiles } = JSON.parse(s.getItem(PROFILES_KEY) ?? 'null') as { profiles: { id?: unknown }[] };
+    return profiles.length > 0 && profiles.every((profile) => profile.id !== id);
+  } catch {
+    return false;
+  }
+}
 
 export const useProfileStore = create<ProfileStore>()((set, get) => {
   const initial = (() => {
@@ -76,7 +89,10 @@ export const useProfileStore = create<ProfileStore>()((set, get) => {
         if (event.key !== PROFILES_KEY && event.key !== null) return;
         const fresh = loadProfiles(s);
         set({ profiles: fresh.profiles });
-        if (!fresh.profiles.some((p) => p.id === get().activeId)) window.location.reload();
+        if (fresh.profiles.some((p) => p.id === get().activeId)) return;
+        // A save still waiting would write the deleted data back on the way out. Not so when the list is only damaged: then it is kept.
+        if (isDeleted(s, get().activeId)) useTaskStore.getState().stopSaving();
+        window.location.reload();
       });
     },
 
@@ -113,8 +129,8 @@ export const useProfileStore = create<ProfileStore>()((set, get) => {
      *   switches first.
      * - The account's copy goes first. While syncing, nothing is deleted on this device unless that is confirmed, so the profile
      *   can't come back from the account later as a surprise. A lost answer may still have removed it, so the reason never says it
-     *   did not. Signed out or without a plan, the account's copy can't be removed and the profile comes back with the next sync:
-     *   the dialog says so before the person confirms.
+     *   did not. Signed out, the account's copy can't be removed and the profile comes back with the next sync: the dialog says so
+     *   before the person confirms.
      * - The list is changed before the data is removed, so a failure in between leaves unused data behind (reported as a
      *   warning), never a listed profile with its data gone.
      * - The last profile can't be deleted (see `removeProfileFrom`).
@@ -138,10 +154,40 @@ export const useProfileStore = create<ProfileStore>()((set, get) => {
         if (!result.ok) return { ok: false, error: result.error };
         set({ profiles: result.state.profiles });
         const cleared = deleteProfileData(s, id);
+        void tidySyncRecords();
         return cleared.ok ? { ok: true } : { ok: true, warning: cleared.reason };
       } finally {
         set({ busy: false });
       }
+    },
+
+    /**
+     * Robustness / pitfalls guarded against:
+     * - The data of the deleted profile written back by this tab: once the list is changed, saving stops for good and the page reloads.
+     *   All of it happens in one go, so no edit or sync can come in between. Other tabs reload when they see the new list (`init`).
+     * - It was the only profile: a new, empty one takes its place. It gets its own id, because the old one is deleted in the account.
+     * - The list can't be saved: nothing is deleted and the app goes on as before.
+     * - Stopped before the data is removed: it stays behind unused, and is never shown as a profile with nothing in it.
+     */
+    removeActive: () => {
+      const s = storage();
+      const { activeId } = get();
+      if (!s) return 'Your browser does not allow this app to save profiles.';
+      if (get().busy) return 'Wait for the current action to finish.';
+      const result = mutateProfiles(s, (fresh) => {
+        const others = fresh.profiles.filter((p) => p.id !== activeId);
+        // Another tab may have opened another one since: that one then
+        const next = others.find((p) => p.id === fresh.activeId) ?? others[0];
+        if (next) return { ok: true as const, state: { activeId: next.id, profiles: others } };
+        const created = { id: generateId(), name: DEFAULT_PROFILE_NAME, color: PROFILE_COLORS[0].value, updatedAt: new Date().toISOString() };
+        return { ok: true as const, state: { activeId: created.id, profiles: [created] } };
+      });
+      if (!result.ok) return result.error;
+      useTaskStore.getState().stopSaving();
+      carrySettings(s, result.state.activeId, readSharedSettings());
+      deleteProfileData(s, activeId);
+      window.location.reload();
+      return null;
     },
 
     /**

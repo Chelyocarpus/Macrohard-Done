@@ -64,7 +64,7 @@ function resetDatabase() {
     drop function if exists public.sync_allowed(), public.save_sync_profile(text, text, text, timestamptz, boolean), public.save_sync_items(text, uuid, bigint, jsonb),
       public.delete_sync_profile(text), public.signal_sync_change() cascade;
     drop table if exists public.push_deliveries, public.push_reminders, public.push_devices, public.push_settings, public.user_snapshots, public.sync_plans cascade;
-    drop function if exists public.finish_push_delivery(uuid, integer, text), public.claim_push_deliveries(integer), public.save_push_reminders(text, bigint, jsonb),
+    drop function if exists public.finish_push_delivery(uuid, integer, text), public.claim_push_deliveries(integer), public.save_push_reminders(text, bigint, jsonb), public.save_push_reminders(text, uuid, bigint, jsonb),
       public.remove_push_device(text), public.register_push_device(text, text, text), public.push_server_key(), public.push_allowed(uuid), public.drop_push_reminders() cascade;
     drop function if exists public.start_free_month(), public.has_sync_plan(), public.delete_own_snapshots(), public.user_snapshots_bump_version() cascade;
     delete from auth.users;`, 'emptying the test database');

@@ -14,7 +14,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, ChevronDown, Ellipsis, Plus, Trash2, Pencil } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { withCount } from '../utils/accessibleNames.ts';
-import { moveWithin } from '../utils/listOrder.ts';
+import { byPlace, moveWithin } from '../utils/listOrder.ts';
 import { groupOrderId } from '../utils/listDnd.ts';
 import { DRAGGED_ROW_CLASS, draggedRowStyle } from './SidebarRow.tsx';
 import { useTaskStore } from '../stores/taskStore';
@@ -248,7 +248,7 @@ export function GroupedListSection({
   const [showGroupEditSidebar, setShowGroupEditSidebar] = useState(false);
   
   // Selected: only what is used here. `tasks` is listed too because the getters below read it; without it a change would not re-render.
-  const { toggleGroupCollapsed, deleteGroup, getTaskCountForList, setView, reorderLists, moveGroup } = useTaskStore(useShallow((state) => ({ toggleGroupCollapsed: state.toggleGroupCollapsed, deleteGroup: state.deleteGroup, getTaskCountForList: state.getTaskCountForList, setView: state.setView, reorderLists: state.reorderLists, moveGroup: state.moveGroup, tasks: state.tasks })));
+  const { toggleGroupCollapsed, deleteGroup, getTaskCountForList, setView, moveListToPosition, moveGroup } = useTaskStore(useShallow((state) => ({ toggleGroupCollapsed: state.toggleGroupCollapsed, deleteGroup: state.deleteGroup, getTaskCountForList: state.getTaskCountForList, setView: state.setView, moveListToPosition: state.moveListToPosition, moveGroup: state.moveGroup, tasks: state.tasks })));
 
   // "Move up" / "Move down" in a list's menu: the way to reorder without dragging.
   //
@@ -256,14 +256,15 @@ export function GroupedListSection({
   // - Stale order: the siblings are read from the store at the moment of the click, not from what was drawn when the
   //   menu opened, so a change made in between (another tab, a drag) is never overwritten with an old order.
   // - First/last place: `moveWithin` returns null and nothing is written (the menu also switches the item off).
-  // - Only this group's own lists are renumbered (`reorderLists` leaves other groups alone), and system lists never move.
+  // - Only this list counts as moved (see `moveListToPosition`), and built-in lists never move.
   const moveList = (listId: string, delta: -1 | 1) => {
     const siblings = useTaskStore.getState().lists
       .filter((list) => !list.isSystem && (list.groupId ?? null) === (group?.id ?? null))
-      .sort((a, b) => a.order - b.order)
+      .sort(byPlace)
       .map((list) => list.id);
-    const next = moveWithin(siblings, listId, delta);
-    if (next) reorderLists(group?.id ?? null, next);
+    if (!moveWithin(siblings, listId, delta)) return;
+    const neighbour = siblings[siblings.indexOf(listId) + delta];
+    moveListToPosition(listId, group?.id ?? null, delta < 0 ? neighbour : undefined, delta > 0 ? neighbour : undefined);
   };
   const canMove = (listId: string, delta: -1 | 1) => moveWithin(lists.map((list) => list.id), listId, delta) !== null;
 

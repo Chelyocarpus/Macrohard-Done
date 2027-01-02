@@ -13,8 +13,13 @@ const fake = vi.hoisted(() => {
     session: null as null | { user: { id: string; email: string; app_metadata: object; identities: unknown[] } },
     getSessionThrows: false,
     listener: null as null | ((event: string, session: unknown) => void),
+    /** Each sync of a profile that is not in the account yet tries to make it */
     pushes: 0,
     push: null as null | (() => Promise<unknown>),
+    profile: null as null | object,
+    items: [] as unknown[],
+    save: null as null | ((changes: { id: string }[]) => Promise<unknown>),
+    restored: 0,
     list: null as null | (() => Promise<unknown[]>),
     remove: null as null | (() => Promise<void>),
     modal: null as null | object,
@@ -30,7 +35,12 @@ vi.mock('../sync/supabaseRemote.ts', () => ({
   syncServerSource: 'build',
   syncServerUrl: 'https://example.supabase.co',
   canChooseSyncServer: false,
-  createSupabaseRemote: () => ({ fetch: async () => null, push: () => { fake.pushes += 1; return fake.push!(); } }),
+  createRemoteProfile: () => ({
+    read: async () => fake.profile,
+    readItems: async () => fake.items,
+    create: (restore: boolean) => { fake.pushes += 1; if (restore) fake.restored += 1; return fake.push!(); },
+    save: (_seen: unknown, changes: { id: string }[]) => fake.save!(changes),
+  }),
   createCloudProfiles: () => ({ list: async () => ({ profiles: await fake.list!(), complete: fake.complete }), updateLabel: async () => {}, remove: () => fake.remove!() }),
   getSupabase: async () => ({
     // Only the plan lookup is counted and answered; to anything else this server says that it has no such function
@@ -67,19 +77,156 @@ async function boot() {
   };
   return { store: useSyncStore, signIn };
 }
+/** The server's answer to a new, empty profile */
+const MADE = { status: 'saved', generation: 'g', seq: 0 };
 const answer = (value: RpcAnswer) => () => Promise.resolve(value);
 
 beforeEach(() => {
   vi.useFakeTimers();
   fake.rpcCalls = 0; fake.fromCalls = 0; fake.session = null; fake.getSessionThrows = false; fake.listener = null;
   fake.rpc = answer({ data: true, error: null });
-  fake.pushes = 0; fake.push = async () => ({ ok: true, version: 1 }); fake.list = async () => []; fake.remove = async () => {}; fake.modal = null; fake.complete = true;
+  fake.pushes = 0; fake.push = async () => MADE; fake.profile = null; fake.items = []; fake.restored = 0; fake.save = async (changes) => ({ ...MADE, seq: changes.length }); fake.list = async () => []; fake.remove = async () => {}; fake.modal = null; fake.complete = true;
   vi.stubGlobal('localStorage', memory());
   vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('document', { addEventListener() {}, getElementById: () => null, querySelector: () => fake.modal, visibilityState: 'visible' });
   vi.stubGlobal('window', { addEventListener() {}, setInterval: (...args: Parameters<typeof setInterval>) => setInterval(...args), clearInterval: (id: number) => clearInterval(id), setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args), clearTimeout: (id: number) => clearTimeout(id), location: { href: 'http://localhost/', hash: '', assign() {}, reload() {} }, history: { state: null, replaceState() {} }, sessionStorage: memory() });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+async function addTask(title: string) {
+  const { useTaskStore } = await import('./taskStore.ts');
+  useTaskStore.getState().addTask(title);
+  return useTaskStore;
+}
+
+describe('questions only the person can answer', () => {
+  const inAccount = (deleted: boolean) => ({ generation: 'g', seq: 1, size: 100, deleted });
+  const cloudTask = { key: 'task:cloud', seq: 1, data: JSON.stringify({ id: 'cloud', title: 'From the account', listId: 'all', createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z' }) };
+
+  it('data on both sides: asks with both amounts, syncs nothing meanwhile, and can combine both', async () => {
+    fake.profile = inAccount(false);
+    fake.items = [cloudTask];
+    const { store, signIn } = await boot();
+    const tasks = await addTask('Here');
+    let saves = 0;
+    fake.save = async (changes) => { saves += 1; return { ...MADE, seq: 1 + changes.length }; };
+    await signIn();
+    expect(store.getState()).toMatchObject({ phase: 'conflict', amounts: { account: { tasks: 1, lists: 0 }, device: { tasks: 1, lists: 0 } } });
+    await addTask('Here too');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(saves).toBe(0);
+    await store.getState().resolveConflict('combine');
+    expect(store.getState()).toMatchObject({ phase: 'idle', amounts: null });
+    expect(tasks.getState().tasks.map((task) => task.title).sort()).toEqual(['From the account', 'Here', 'Here too']);
+    expect(saves).toBe(1);
+  });
+
+  it('a profile deleted elsewhere: kept, it is brought back with the data of this device', async () => {
+    fake.profile = inAccount(true);
+    const { store, signIn } = await boot();
+    await addTask('Here');
+    await signIn();
+    expect(store.getState().phase).toBe('deleted');
+    expect(fake.pushes).toBe(0);
+    await store.getState().keepDeletedProfile();
+    expect([store.getState().phase, fake.restored]).toEqual(['idle', 1]);
+  });
+
+  it('a profile deleted elsewhere: deleted here too, its data is gone and a new, empty one opens', async () => {
+    fake.profile = inAccount(true);
+    const { store, signIn } = await boot();
+    const tasks = await addTask('Here');
+    await signIn();
+    const reload = vi.spyOn(window.location, 'reload');
+    store.getState().deleteProfileHere();
+    expect(reload).toHaveBeenCalledOnce();
+    await addTask('Too late');
+    tasks.getState().flushPendingSave();
+    expect(localStorage.getItem('todo-clone-data')).toBeNull();
+    const { useProfileStore } = await import('./profileStore.ts');
+    const { loadProfiles } = await import('../utils/profiles.ts');
+    const { activeId, profiles } = loadProfiles(localStorage);
+    expect(profiles).toMatchObject([{ id: activeId, name: 'Personal' }]);
+    expect(activeId).not.toBe(useProfileStore.getState().activeId);
+  });
+
+  it('deleting a profile here opens another one that is left, and does nothing while the list can not be saved', async () => {
+    await boot();
+    const tasks = await addTask('Here');
+    tasks.getState().flushPendingSave();
+    const { useProfileStore } = await import('./profileStore.ts');
+    const { loadProfiles } = await import('../utils/profiles.ts');
+    const work = useProfileStore.getState().create('Work', '#3b82f6').profile!;
+    const reload = vi.spyOn(window.location, 'reload');
+    const save = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('full'); };
+    expect(useProfileStore.getState().removeActive()).toEqual(expect.any(String));
+    localStorage.setItem = save;
+    expect([reload.mock.calls.length, loadProfiles(localStorage).profiles.length]).toEqual([0, 2]);
+    expect(localStorage.getItem('todo-clone-data')).toContain('Here');
+
+    expect(useProfileStore.getState().removeActive()).toBeNull();
+    expect(loadProfiles(localStorage)).toMatchObject({ activeId: work.id, profiles: [{ name: 'Work' }] });
+    expect(localStorage.getItem('todo-clone-data')).toBeNull();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('an empty profile that the account deleted is left without a question', async () => {
+    fake.profile = inAccount(true);
+    const { signIn } = await boot();
+    const reload = vi.spyOn(window.location, 'reload');
+    await signIn();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('an empty profile that the account deleted stays, with the question, while a damaged copy of its data is kept here', async () => {
+    fake.profile = inAccount(true);
+    localStorage.setItem('todo-clone-data', '{"tasks": [');
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { store, signIn } = await boot();
+    const reload = vi.spyOn(window.location, 'reload');
+    await signIn();
+    expect([store.getState().phase, reload.mock.calls.length]).toEqual(['deleted', 0]);
+    expect(localStorage.getItem('todo-clone-data-corrupt-backup')).toBe('{"tasks": [');
+    quiet.mockRestore();
+  });
+
+  it.each([['deleted', null], ['only damaged, it is saved as before', '{"profiles": ['], ['only damaged, it is saved as before', '{"profiles": [null]}']])('another tab changed the list of profiles, and an edit is still waiting here: %s', async (_case, damaged) => {
+    const heard: ((event: { key: string | null }) => void)[] = [];
+    vi.stubGlobal('window', { ...window, addEventListener: (name: string, listener: () => void) => { if (name === 'storage') heard.push(listener); } });
+    await boot();
+    const { useProfileStore } = await import('./profileStore.ts');
+    const { saveProfiles } = await import('../utils/profiles.ts');
+    useProfileStore.getState().init();
+    const reload = vi.spyOn(window.location, 'reload');
+    const tasks = await addTask('Typed a moment ago');
+    if (damaged) localStorage.setItem('todo-clone-profiles', damaged);
+    else saveProfiles(localStorage, { activeId: 'other', profiles: [{ id: 'other', name: 'Other', color: '#3b82f6', updatedAt: '2027-01-01T00:00:00.000Z' }] });
+    localStorage.removeItem('todo-clone-data');
+    for (const listener of heard) listener({ key: 'todo-clone-profiles' });
+    tasks.getState().flushPendingSave();
+    if (!damaged) expect(reload).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('todo-clone-data')?.includes('Typed a moment ago') ?? false).toBe(damaged !== null);
+  });
+
+  it('data that was lost here is taken back from the account, not deleted there', async () => {
+    const { signIn } = await boot();
+    await addTask('Here');
+    await signIn();
+    expect(localStorage.getItem('todo-clone-sync-meta')).toContain('u1');
+    localStorage.setItem('todo-clone-data', localStorage.getItem('todo-clone-data')!.slice(0, -5)); // cut short by a crash
+    fake.profile = inAccount(false);
+    fake.items = [cloudTask];
+    const saved: string[] = [];
+    fake.save = async (changes) => { saved.push(...changes.map((change) => change.id)); return { ...MADE, seq: 1 + changes.length }; };
+    const { store, signIn: again } = await boot();
+    expect(localStorage.getItem('todo-clone-sync-meta')).toBeNull();
+    await again();
+    const { useTaskStore } = await import('./taskStore.ts');
+    expect(useTaskStore.getState().tasks.map((task) => task.title)).toEqual(['From the account']);
+    expect([store.getState().phase, saved]).toEqual(['idle', []]);
+  });
+});
 
 describe('after a long time offline', () => {
   /** Signed in with every upload failing until the automatic retries have stopped */
@@ -99,7 +246,7 @@ describe('after a long time offline', () => {
 
   it('the returning connection uploads by itself', async () => {
     const { store, listeners } = await offlineForLong();
-    fake.push = async () => ({ ok: true, version: 1 });
+    fake.push = async () => MADE;
     listeners.get('online')!();
     await vi.advanceTimersByTimeAsync(0);
     expect(store.getState().phase).toBe('idle');
@@ -110,7 +257,7 @@ describe('after a long time offline', () => {
     listeners.get('online')!();
     await vi.advanceTimersByTimeAsync(0);
     expect(fake.pushes).toBe(tried + 1); // still failing
-    fake.push = async () => ({ ok: true, version: 1 });
+    fake.push = async () => MADE;
     listeners.get('online')!();
     await vi.advanceTimersByTimeAsync(14_000);
     expect(fake.pushes).toBe(tried + 1);
@@ -181,7 +328,7 @@ describe('sync plan in the store', () => {
   });
 
   it('an upload refused because the plan ended: the plan message, and no more tries', async () => {
-    fake.push = async () => ({ ok: false, reason: 'refused', message: 'new row violates row-level security policy for table "user_snapshots"' });
+    fake.push = async () => ({ status: 'no-plan' });
     const { store, signIn } = await boot();
     await signIn();
     expect(store.getState().phase).toBe('needs-plan');
@@ -192,13 +339,15 @@ describe('sync plan in the store', () => {
   });
 
   it('an upload whose answer was lost is not called a missing plan: it is unconfirmed, and checked again', async () => {
-    fake.push = async () => { throw new Error('The request timed out.'); };
+    let saves = 0;
+    fake.save = async () => { saves += 1; throw new Error('The request timed out.'); };
     const { store, signIn } = await boot();
+    await addTask('a');
     await signIn();
     expect(store.getState().phase).toBe('unknown');
-    fake.push = async () => ({ ok: true, version: 1 });
+    fake.save = async (changes) => { saves += 1; return { ...MADE, seq: changes.length }; };
     await vi.advanceTimersByTimeAsync(31_000);
-    expect(fake.pushes).toBe(2);
+    expect(saves).toBe(2);
     expect(store.getState().phase).toBe('idle');
   });
 
@@ -271,47 +420,30 @@ describe('sync plan in the store', () => {
     const { store, signIn } = await boot();
     await signIn();
     const { useProfileStore } = await import('./profileStore.ts');
-    const { NoPlanError } = await import('../sync/syncPlan.ts'); // the class the freshly loaded store compares with
     const { profile } = useProfileStore.getState().create('Work', '#2563eb');
     return {
       store,
-      NoPlanError,
       removeWork: () => useProfileStore.getState().remove(profile!.id),
       hasWork: () => useProfileStore.getState().profiles.some((p) => p.name === 'Work'),
     };
   };
 
-  it('deleting a profile right after the plan ended: it stays, and the plan message shows', async () => {
-    const { store, NoPlanError, removeWork, hasWork } = await withSecondProfile();
-    expect(store.getState().phase).toBe('idle');
-    let asked = 0;
-    fake.remove = async () => { asked += 1; throw new NoPlanError(); };
-    expect(await removeWork()).toEqual({ ok: false, error: 'The copy in your account may still be there (your account has no sync plan now), so the profile stays on this device. You can try again.' });
-    expect(hasWork()).toBe(true);
+  it('deletes a profile in the account also without a plan', async () => {
+    fake.rpc = answer({ data: false, error: null });
+    const { store, removeWork, hasWork } = await withSecondProfile();
     expect(store.getState().phase).toBe('needs-plan');
-    // The question now says that the account's copy stays; a second yes deletes it on this device
+    let asked = 0;
+    fake.remove = async () => { asked += 1; };
     expect(await removeWork()).toEqual({ ok: true });
-    expect(hasWork()).toBe(false);
-    expect(asked).toBe(1);
+    expect([hasWork(), asked]).toEqual([false, 1]);
   });
 
-  it('deleting a profile that fails for another reason keeps it too, and syncing goes on', async () => {
+  it('a profile whose deletion in the account failed stays here, and syncing goes on', async () => {
     const { store, removeWork, hasWork } = await withSecondProfile();
     fake.remove = async () => { throw new Error('The request timed out.'); };
     expect((await removeWork()).ok).toBe(false);
     expect(hasWork()).toBe(true);
     expect(store.getState().phase).toBe('idle');
-  });
-
-  it('signing out while a profile is being deleted: a late "no plan" answer does not bring the account back', async () => {
-    const { store, NoPlanError, removeWork } = await withSecondProfile();
-    let fail: (error: Error) => void = () => {};
-    fake.remove = () => new Promise((_, reject) => { fail = reject; });
-    const pending = removeWork();
-    expect(await store.getState().signOut('local')).toBeNull();
-    fail(new NoPlanError());
-    expect((await pending).ok).toBe(false);
-    expect(store.getState().phase).toBe('signed-out');
   });
 
   it('signing out while the lookup is still waiting leaves the person signed out when the answer arrives', async () => {

@@ -10,12 +10,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Reminders can now reach you while the app is closed, on every device where you are signed in and have notifications turned on. They cover all your profiles (open each one once after this update), and clicking one opens the task in the right profile. This needs a sync server that is set up for it, and a sync plan in copies that have one. **Settings > Reminders** says whether it works on your device.
 - If you run your own sync server: the README has the steps to turn this on.
+- When a device with tasks signs in to an account that has other tasks, you can now choose **Combine both**. Before, you had to give up one side.
 - The **Plans** page can now show prices in your own currency, in copies that offer more than one. Pick another one with **Prices in**.
 - If you run a hosted copy with a paid plan: write `VITE_SYNC_PLAN_PRICE` and `VITE_SYNC_PLAN_YEAR_PRICE` as a list, such as `EUR 4, USD 4, GBP 4`, to offer several currencies. A single price like `€4` works as before. If only some of the prices include VAT, set `VITE_SYNC_PLAN_VAT_INCLUDED` to their currency codes, such as `EUR` (see the README).
 
 ### Changed
+- Sync now joins changes from two devices without asking. Edit different tasks, or different details of one task, and both edits are kept. Only what changed is uploaded.
+- A profile you deleted on one device no longer comes back from another. The other device asks whether to keep it or to delete it there too.
+- You can delete a profile from your account also after your sync plan ended.
+- If you run your own sync server: run `supabase/schema.sql` again before you use this version, and `supabase/optional/push-reminders.sql` too if you use it. Each device then uploads what it has. A profile that is only in your account must first be opened on a device with the earlier version (see the README).
 - Changes you made just before leaving the app now upload right away instead of a few seconds later.
 - Turning notifications on or off now also applies to other open windows of the app.
+
+### Fixed
+- Moving different lists or groups in two open windows at the same time keeps both moves.
 
 ## [0.2.16] - 2027-01-01
 

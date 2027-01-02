@@ -10,7 +10,7 @@ async function boot(answer: () => Promise<Answer>) {
   vi.resetModules();
   const { leavePush, pushAfterSync: afterSync, retryPush, setPushClient, usePushStore } = await import('./pushStore.ts');
   const syncAgain = vi.fn();
-  const pushAfterSync = (version: number | null) => afterSync(version, syncAgain);
+  const pushAfterSync = (version: number | null) => afterSync(version === null ? null : { generation: 'g', seq: version }, syncAgain);
   const { useReminderStore } = await import('./reminderStore.ts');
   const { useTaskStore } = await import('./taskStore.ts');
   const setTitle = (title: string) => useTaskStore.setState({
@@ -21,7 +21,7 @@ async function boot(answer: () => Promise<Answer>) {
   const client = {
     rpc: (name: string, args?: Record<string, unknown>): Promise<Answer> => {
       if (name !== 'save_push_reminders') return Promise.resolve({ data: null, error: null });
-      sent.push({ version: args!.p_version, titles: (args!.p_reminders as { title: string }[]).map((item) => item.title) });
+      sent.push({ version: args!.p_generation === 'g' && args!.p_seq, titles: (args!.p_reminders as { title: string }[]).map((item) => item.title) });
       return answer();
     },
   };
