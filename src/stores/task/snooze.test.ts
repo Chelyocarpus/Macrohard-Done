@@ -539,9 +539,9 @@ describe('snoozing reminders', () => {
       vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ showNotification: async (_title: string, options: NotificationOptions) => { viaWorker.push(options); } }) } });
       await showSystemNotification(message);
       expect(viaWorker[0].actions).toEqual([{ action: 'snooze-10', title: '10 min' }, { action: 'done', title: 'Done' }]);
-      expect(viaWorker[0].data).toEqual({ taskId: 'a', time: null });
+      expect(viaWorker[0].data).toEqual({ taskId: 'a', time: null, profileId: 'default' });
       await showSystemNotification({ ...message, times: { a: 1796514900000 } });
-      expect(viaWorker[1].data).toEqual({ taskId: 'a', time: 1796514900000 });
+      expect(viaWorker[1].data).toEqual({ taskId: 'a', time: 1796514900000, profileId: 'default' });
     });
   });
 });

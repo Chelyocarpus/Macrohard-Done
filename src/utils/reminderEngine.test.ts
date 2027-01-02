@@ -302,3 +302,28 @@ describe('the time in a reminder message', () => {
   });
 });
 
+
+describe('reminders a push notification has already shown', () => {
+  it('do not alert again, also after a reload', async () => {
+    const s = setup([task('a', -1)]);
+    createReminderEngine(s.deps).acknowledge([{ taskId: 'a', time: NOW - MIN }]);
+    expect(await createReminderEngine(s.deps).tick()).toMatchObject({ delivered: 0 });
+  });
+
+  it('do not alert again in this session when storage refuses', async () => {
+    const s = setup([task('a', -1)]);
+    s.storage.failWrites = true;
+    const engine = createReminderEngine(s.deps);
+    engine.acknowledge([{ taskId: 'a', time: NOW - MIN }]);
+    expect(await engine.tick()).toMatchObject({ delivered: 0 });
+  });
+
+  it('still alert at a new time, and an old note does not bring back one that was delivered', async () => {
+    const s = setup([task('a', -1)]);
+    const engine = createReminderEngine(s.deps);
+    engine.acknowledge([{ taskId: 'a', time: NOW - 60 * MIN }]);
+    expect(await engine.tick()).toMatchObject({ delivered: 1 });
+    engine.acknowledge([{ taskId: 'a', time: NOW - 60 * MIN }]);
+    expect(await createReminderEngine(s.deps).tick()).toMatchObject({ delivered: 0 });
+  });
+});

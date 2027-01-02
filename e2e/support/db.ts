@@ -16,6 +16,9 @@ export const sessions = (email: string): number => Number(sql(`select count(*) f
 export const waysIn = (email: string): string => sql(`select string_agg(provider, ',' order by provider) from auth.identities where user_id = ${userOf(email)}`);
 export const accounts = (email: string): number => Number(sql(`select count(*) from auth.users where email = ${text(email)}`));
 
+/** The reminders the server would send for an account, one per line: title, text and time of day in Berlin (the tests' time zone) */
+export const comingReminders = (email: string): string => sql(`select title, body, to_char(remind_at at time zone 'Europe/Berlin', 'HH24:MI') from public.push_reminders where user_id = ${userOf(email)} order by remind_at`);
+
 /** Sets when an account's plan ends, counted from now. A negative interval ends it. */
 export function setPlan(email: string, interval: string): void {
   sql(`insert into public.sync_plans (user_id, current_period_end) values (${userOf(email)}, now() + interval ${text(interval)})

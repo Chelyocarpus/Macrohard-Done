@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.17] - 2027-01-02
+
+### Added
+- Reminders can now reach you while the app is closed, on every device where you are signed in and have notifications turned on. They cover all your profiles (open each one once after this update), and clicking one opens the task in the right profile. This needs a sync server that is set up for it, and a sync plan in copies that have one. **Settings > Reminders** says whether it works on your device.
+- If you run your own sync server: the README has the steps to turn this on.
+
+### Changed
+- Changes you made just before leaving the app now upload right away instead of a few seconds later.
+- Turning notifications on or off now also applies to other open windows of the app.
+
 ## [0.2.16] - 2027-01-01
 
 ### Changed

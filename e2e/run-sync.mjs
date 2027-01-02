@@ -56,15 +56,19 @@ const runSqlFile = (path) => runSql(readFileSync(new URL(`../${path}`, import.me
  *   address from the environment or a settings file.
  * - Leftovers of an earlier or interrupted run (accounts, the plan rules): everything these files make is dropped first, so
  *   every run starts the same.
- * - "Safe to run again" (README): schema.sql is applied twice, and an error in either stops the run.
+ * - "Safe to run again" (README): schema.sql and push-reminders.sql are applied twice, in turns, and an error in any stops the run.
  */
 function resetDatabase() {
   runSql(`set client_min_messages = warning;
-    drop table if exists public.user_snapshots, public.sync_plans cascade;
+    drop table if exists public.push_deliveries, public.push_reminders, public.push_devices, public.push_settings, public.user_snapshots, public.sync_plans cascade;
+    drop function if exists public.finish_push_delivery(uuid, integer, text), public.claim_push_deliveries(integer), public.save_push_reminders(text, bigint, jsonb),
+      public.remove_push_device(text), public.register_push_device(text, text, text), public.push_server_key(), public.push_allowed(uuid), public.drop_push_reminders() cascade;
     drop function if exists public.start_free_month(), public.has_sync_plan(), public.delete_own_snapshots(), public.user_snapshots_bump_version() cascade;
     delete from auth.users;`, 'emptying the test database');
   runSqlFile('supabase/schema.sql');
+  runSqlFile('supabase/optional/push-reminders.sql');
   runSqlFile('supabase/schema.sql');
+  runSqlFile('supabase/optional/push-reminders.sql');
 }
 
 /** Warnings of the database check that are known and allowed, as "<rule> <schema>.<name>", each with its issue */

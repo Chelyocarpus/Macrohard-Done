@@ -209,5 +209,27 @@ export function createReminderEngine(deps: EngineDeps) {
     }
   };
 
-  return { tick };
+  /**
+   * Notes reminders that a push notification has already shown, so they do not alert here again.
+   *
+   * Robustness / pitfalls guarded against:
+   * - A reminder that was changed since: a note for another time is ignored, so the new time still alerts, and one that was already
+   *   delivered stays delivered.
+   * - Storage that refuses: kept in memory, so it holds until the app is closed.
+   * - Told the same again (before every look): nothing is written.
+   */
+  const acknowledge = (shown: readonly { taskId: string; time: number }[]): void => {
+    if (shown.length === 0) return;
+    const tasks = deps.getTasks();
+    const current = new Map(tasks.map((task) => [task.id, task.reminder?.getTime()]));
+    const known: Ledger = { ...readStored(), ...memory };
+    const news = ({ taskId, time }: { taskId: string; time: number }) => current.get(taskId) === time && (known[taskId] !== time || released.has(`${taskId}:${time}`));
+    const items = shown.filter(news).map(({ taskId, time }) => ({ taskId, time, title: '' }));
+    if (items.length === 0) return;
+    for (const item of items) released.delete(idOf(item));
+    memory = withDelivered(memory, items, tasks);
+    writeStored(withDelivered(readStored(), items, tasks));
+  };
+
+  return { tick, acknowledge };
 }

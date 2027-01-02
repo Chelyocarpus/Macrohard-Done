@@ -1,1 +1,5 @@
 project_id = "macrohard-done"
+
+# Called by a schedule in the database, not by a signed-in person. The function checks its own secret (see its index.ts).
+[functions.send-reminders]
+verify_jwt = false

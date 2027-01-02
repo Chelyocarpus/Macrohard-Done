@@ -17,6 +17,7 @@ import { takeFirstLook } from '../sync/firstLook.ts';
 import { clearReturnPlace, saveReturnPlace, takeReturnPlace } from '../sync/returnPlace.ts';
 import { getActiveProfile, setProfileHooks, useProfileStore } from './profileStore.ts';
 import { useToastStore } from './toastStore.ts';
+import { leavePush, pushAfterSync, retryPush, setPushClient } from './pushStore.ts';
 import { planLabelSync } from '../utils/profiles.ts';
 import { isAdopting } from '../utils/windowSync.ts';
 import { browserStorage } from '../utils/lastSeenVersion.ts';
@@ -124,17 +125,22 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     if (timer) clearTimeout(timer);
     timer = null;
     failures = 0;
+    setPushClient(null, 'no-plan');
     set({ phase: 'needs-plan', message: null, lastSyncedAt: null, cloudUpdatedAt: null });
   };
 
   const apply = (outcome: SyncOutcome) => {
     const now = new Date().toISOString();
+    /** The saved version this device is level with, or null while it has changes of its own */
+    let version: number | null = null;
     switch (outcome.kind) {
       case 'up-to-date':
       case 'pushed':
       case 'pulled':
         failures = 0;
         set({ phase: 'idle', message: null, lastSyncedAt: now, cloudUpdatedAt: null });
+        version = engine?.syncedVersion() ?? null;
+        void pushAfterSync(version);
         break;
       case 'conflict':
         set({ phase: 'conflict', message: null, cloudUpdatedAt: outcome.cloudUpdatedAt || null });
@@ -157,7 +163,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     // A local change made while syncing, or a failure worth retrying (bounded), schedules the next attempt
     if (outcome.kind === 'error' || outcome.kind === 'unknown') {
       if (failures < MAX_AUTO_FAILURES) schedule(RETRY_DELAY_MS);
-    } else if (outcome.kind !== 'conflict' && engine?.isDirty()) {
+    } else if (outcome.kind !== 'conflict' && version === null && engine?.isDirty()) { // with a version nothing is waiting
       schedule(UPLOAD_DELAY_MS);
     }
   };
@@ -270,6 +276,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       // Signed in, but no plan: nothing is synced or uploaded, the data stays on this device. ('unknown' goes on: the server decides.)
       signOutRunner.forgetOwn();
       showFirstLook(session.user);
+      setPushClient(null, 'no-plan');
       set({ phase: 'needs-plan', checking: false, email: session.user.email ?? null, identity: describeAccount(session.user), authNotice: null, message: null, authBusy: false });
       return;
     }
@@ -304,6 +311,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
       localIsEmpty,
     });
     failures = 0;
+    setPushClient(client as unknown as Parameters<typeof setPushClient>[0]); // the small shape it needs, as for checkPlan above
     signOutRunner.forgetOwn(); // a new session: a sign-out that ends it later is not the person's earlier one
     showFirstLook(session.user);
     // 'syncing', not 'idle': the screens show 'idle' as "Up to date", which is only true once the first sync has finished.
@@ -322,6 +330,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     cloudProfiles = null;
     if (timer) clearTimeout(timer);
     timer = null;
+    setPushClient(null); // this device must not get the reminders of an account that left
     githubStarter.cancel(); // a GitHub sign-in that is still starting must not move the page for a signed-out person
     set({ phase: 'signed-out', checking: false, email: null, identity: null, message: null, lastSyncedAt: null, cloudUpdatedAt: null });
     // A first look still open belongs to the account that just left: whoever signs in next must not get it
@@ -370,6 +379,11 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
     window.addEventListener('focus', recheck);
     window.addEventListener('online', backOnline);
     document.addEventListener('visibilitychange', recheck);
+    // Leaving the app with an upload still waiting: do it now, because a phone may stop the page before the wait is over, and a
+    // reminder that was just set would not reach the server
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && timer) schedule(0);
+    });
   };
 
   return {
@@ -536,7 +550,10 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
      */
     signOut: async (scope = 'local') => {
       githubStarter.cancel();
-      return signOutRunner.run(scope); // a press during a running sign-out gets that sign-out's own answer
+      if (navigator.onLine && !signOutRunner.isRunning()) await leavePush(); // at most a few seconds, and it never fails
+      const problem = await signOutRunner.run(scope); // a press during a running sign-out gets that sign-out's own answer
+      if (problem) void retryPush(); // still signed in: this device wants its reminders again
+      return problem;
     },
 
     /**
