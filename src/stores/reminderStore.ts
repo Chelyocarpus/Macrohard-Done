@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { askPermission, currentPermission, showSystemNotification, type Permission } from '../utils/reminderNotify.ts';
-import { loadPrefs, writePrefs } from '../utils/reminderPrefs.ts';
+import { REMINDER_PREFS_KEY, loadPrefs, readPrefs, writePrefs } from '../utils/reminderPrefs.ts';
 
 /**
  * This device's reminder settings, as the Settings page and the reminder loop see them: is "system notifications" on,
@@ -106,3 +106,16 @@ export const useReminderStore = create<ReminderState>()((set, get) => ({
     }
   },
 }));
+
+// Turned on or off in another window. Without this, a window that still thinks they are on would register this browser for push again.
+// Only what is saved counts: a value that is missing or can't be read changes nothing here, and nothing is written back.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== REMINDER_PREFS_KEY) return;
+    const store = storage();
+    const saved = store ? readPrefs(store, Date.now()) : null;
+    if (saved?.found && saved.prefs.enabled !== useReminderStore.getState().enabled) {
+      useReminderStore.setState({ enabled: saved.prefs.enabled, permission: currentPermission(), notice: null });
+    }
+  });
+}

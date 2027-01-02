@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_DELIVERY_ATTEMPTS, parseLedger, type ReminderTask } from './reminders.ts';
 import { createReminderEngine, messageFor, summaryMessage, type EngineDeps, type ReminderMessage } from './reminderEngine.ts';
+import { toReminderTasks } from './reminderTime.ts';
 import type { KeyValueStorage } from './profiles.ts';
 
 const NOW = Date.parse('2026-11-25T16:00:00.000Z');
@@ -302,3 +303,53 @@ describe('the time in a reminder message', () => {
   });
 });
 
+
+describe('reminders a push notification has already shown', () => {
+  it('do not alert again, also after a reload', async () => {
+    const s = setup([task('a', -1)]);
+    createReminderEngine(s.deps).acknowledge([{ taskId: 'a', time: NOW - MIN }]);
+    expect(await createReminderEngine(s.deps).tick()).toMatchObject({ delivered: 0 });
+  });
+
+  it('do not alert again in this session when storage refuses', async () => {
+    const s = setup([task('a', -1)]);
+    s.storage.failWrites = true;
+    const engine = createReminderEngine(s.deps);
+    engine.acknowledge([{ taskId: 'a', time: NOW - MIN }]);
+    expect(await engine.tick()).toMatchObject({ delivered: 0 });
+  });
+
+  it('are recognised when their time is worked out: before the due time, or after a snooze', async () => {
+    const base = { title: 'x', completed: false, createdAt: new Date(NOW), updatedAt: new Date(NOW - 600 * MIN) };
+    const time = NOW - MIN;
+    const s = setup(toReminderTasks([
+      { ...base, id: 'before', dueDate: new Date(time + 30 * MIN), dueTime: new Date(time + 30 * MIN).getHours() * 60 + new Date(time + 30 * MIN).getMinutes(), remindBefore: 30 },
+      { ...base, id: 'snoozed', reminder: new Date(time - 10 * MIN), snoozedUntil: new Date(time) },
+    ] as never));
+    expect(s.tasks.map(({ reminder }) => reminder?.getTime())).toEqual([time, time]);
+    const engine = createReminderEngine(s.deps);
+    engine.acknowledge([{ taskId: 'before', time }, { taskId: 'snoozed', time }]);
+    expect(await engine.tick()).toMatchObject({ delivered: 0 });
+  });
+
+  it('are given back once the saved record has them, and not while it could not be saved', () => {
+    const s = setup([task('a', -1)]);
+    const engine = createReminderEngine(s.deps);
+    const [note, other] = [{ taskId: 'a', time: NOW - MIN }, { taskId: 'not here yet', time: NOW - MIN }];
+    s.storage.failWrites = true;
+    expect(engine.acknowledge([note, other])).toEqual([]);
+    s.storage.failWrites = false;
+    const next = createReminderEngine(s.deps);
+    expect(next.acknowledge([note, other])).toEqual([note]);
+    expect(next.acknowledge([note, other])).toEqual([note]);
+  });
+
+  it('still alert at a new time, and an old note does not bring back one that was delivered', async () => {
+    const s = setup([task('a', -1)]);
+    const engine = createReminderEngine(s.deps);
+    engine.acknowledge([{ taskId: 'a', time: NOW - 60 * MIN }]);
+    expect(await engine.tick()).toMatchObject({ delivered: 1 });
+    engine.acknowledge([{ taskId: 'a', time: NOW - 60 * MIN }]);
+    expect(await createReminderEngine(s.deps).tick()).toMatchObject({ delivered: 0 });
+  });
+});

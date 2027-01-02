@@ -1,8 +1,26 @@
 import { useEffect } from 'react';
 import { TriangleAlert, Bell, BellOff, CircleCheck } from 'lucide-react';
 import { useReminderStore } from '../stores/reminderStore.ts';
+import { retryPush, usePushStore, type PushStatus } from '../stores/pushStore.ts';
+import { isSyncConfigured } from '../sync/supabaseRemote.ts';
 import { Button } from './ui/Button.tsx';
 import { cn } from '../utils/cn.ts';
+
+/** What happens to reminders while the app is closed, in plain words */
+function closedText(status: PushStatus): string {
+  const later = 'A reminder that came due while the app was closed alerts when you open it again (up to a day later).';
+  if (!isSyncConfigured) return `A closed app cannot alert you: this copy of the app has no server to wake your device. ${later}`;
+  switch (status) {
+    case 'ok': return 'Reminders also reach this device while the app is closed, up to a minute after their time. This covers all profiles in your account that have synced.';
+    case 'checking': return 'Checking whether reminders can reach this device while the app is closed…';
+    case 'off': return 'Turn on notifications to also get reminders while the app is closed.';
+    case 'no-plan': return `Reminders while the app is closed are part of the sync plan. ${later}`;
+    case 'unavailable': return `Your sync server is not set up to send reminders while the app is closed. ${later}`;
+    case 'unsupported': return `This browser cannot receive reminders while the app is closed. ${later}`;
+    case 'signed-out': return `Sign in under Account to also get reminders while the app is closed. ${later}`;
+    default: return `Could not set up reminders for when the app is closed. ${later}`;
+  }
+}
 
 /**
  * Settings > Reminders: turn system notifications on or off on this device, and send a test.
@@ -17,6 +35,7 @@ export function ReminderSettings() {
   const turnOn = useReminderStore((state) => state.turnOn);
   const turnOff = useReminderStore((state) => state.turnOff);
   const sendTest = useReminderStore((state) => state.sendTest);
+  const closed = usePushStore((state) => state.status);
 
   // The browser's own settings can change while this page is open
   useEffect(() => {
@@ -71,9 +90,9 @@ export function ReminderSettings() {
       )}
 
       <p className="text-xs text-muted">
-        A closed app cannot alert you: this app has no server to wake your device. A reminder that came due while the app was closed alerts when you open it again (up to a day later). On an iPhone, add the app to your Home Screen first.
-        Only the profile you are in alerts; this setting is shared by all profiles.
+        {closedText(closed)} On an iPhone, add the app to your Home Screen first. While the app is open, only the profile you are in alerts by itself; this setting is shared by all profiles.
       </p>
+      {on && closed === 'unknown' && <Button variant="secondary" size="sm" onClick={() => { void retryPush(); }}>Try again</Button>}
     </div>
   );
 }
