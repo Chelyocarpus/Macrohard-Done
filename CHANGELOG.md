@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Reminders can now reach you while the app is closed, on every device where you are signed in and have notifications turned on. They cover all your profiles (open each one once after this update), and clicking one opens the task in the right profile. This needs a sync server that is set up for it, and a sync plan in copies that have one. **Settings > Reminders** says whether it works on your device.
 - If you run your own sync server: the README has the steps to turn this on.
+- The **Plans** page can now show prices in your own currency, in copies that offer more than one. Pick another one with **Prices in**.
+- If you run a hosted copy with a paid plan: write `VITE_SYNC_PLAN_PRICE` and `VITE_SYNC_PLAN_YEAR_PRICE` as a list, such as `EUR 4, USD 4, GBP 4`, to offer several currencies. A single price like `€4` works as before. If only some of the prices include VAT, set `VITE_SYNC_PLAN_VAT_INCLUDED` to their currency codes, such as `EUR` (see the README).
 
 ### Changed
 - Changes you made just before leaving the app now upload right away instead of a few seconds later.

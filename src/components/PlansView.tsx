@@ -3,7 +3,8 @@ import { Check, Clock, ExternalLink } from 'lucide-react';
 import { useAccountPlan } from '../hooks/useAccountPlan.ts';
 import { useSyncStore } from '../stores/syncStore.ts';
 import { useUiStore } from '../stores/uiStore.ts';
-import { FREE_PROFILES, hasFreeMonth, offeredPrices, QUICK_ADD_EXAMPLE } from '../sync/planOffer.ts';
+import { guessCurrency } from '../sync/planCurrency.ts';
+import { FREE_PROFILES, hasFreeMonth, offeredPrices, offerFor, QUICK_ADD_EXAMPLE } from '../sync/planOffer.ts';
 import type { PlanText } from '../sync/planText.ts';
 import { isPlanRequired } from '../sync/supabaseRemote.ts';
 import { REPO_URL } from '../utils/appInfo.ts';
@@ -96,10 +97,10 @@ function PlanCard({ name, description, price, per, billed, priceSwitch, current,
 type Billing = 'yearly' | 'monthly';
 
 /** Which of the two prices the Sync card shows. Real radio buttons, so the arrow keys work and a screen reader knows them. */
-function BillingSwitch({ value, onChange }: { value: Billing; onChange: (value: Billing) => void }) {
+function BillingSwitch({ value, saving, onChange }: { value: Billing; saving: string | null; onChange: (value: Billing) => void }) {
   const name = useId();
   const options: { value: Billing; label: string; saving?: string | null }[] = [
-    { value: 'yearly', label: 'Yearly', saving: offeredPrices.saving },
+    { value: 'yearly', label: 'Yearly', saving },
     { value: 'monthly', label: 'Monthly' },
   ];
   return (
@@ -124,6 +125,22 @@ function BillingSwitch({ value, onChange }: { value: Billing; onChange: (value: 
   );
 }
 
+/** The guess is only where to start: whoever travels, or is guessed wrong, picks another currency */
+function CurrencyPicker({ value, onChange }: { value: string; onChange: (currency: string) => void }) {
+  return (
+    <label className="mb-4 flex items-center gap-2 text-sm text-muted">
+      Prices in
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-9 rounded-md border border-field bg-canvas px-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [@media(pointer:coarse)]:h-11"
+      >
+        {offeredPrices.map(({ currency }) => currency && <option key={currency} value={currency}>{currency}</option>)}
+      </select>
+    </label>
+  );
+}
+
 /** What the account has now, in the Sync card */
 function YourPlanNote({ text, stopped }: { text: PlanText; stopped: boolean }) {
   return (
@@ -145,14 +162,14 @@ function Question({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** What it takes to sync, with the plan and without it */
-const SERVER_COMPARISON: { topic: string; plan: string; own: string }[] = [
+const serverComparison = (price: string): { topic: string; plan: string; own: string }[] => [
   { topic: 'To get started', plan: 'Sign in', own: 'Create a Supabase project, set up its database, connect your copy of the app' },
   { topic: 'New versions', plan: 'There when you open the app', own: 'You update your copy, and the database when it changes' },
   { topic: 'Looking after the server', plan: 'Our job', own: 'Your job' },
-  { topic: 'Price', plan: offeredPrices.summary, own: 'Free, plus your time' },
+  { topic: 'Price', plan: price, own: 'Free, plus your time' },
 ];
 
-function ServerComparison() {
+function ServerComparison({ price }: { price: string }) {
   return (
     <section aria-labelledby="plans-comparison" className="mx-auto max-w-3xl">
       <h3 id="plans-comparison" className="text-center text-xl font-semibold text-ink [text-wrap:balance]">Keep your evenings. We run the server.</h3>
@@ -167,7 +184,7 @@ function ServerComparison() {
             </tr>
           </thead>
           <tbody>
-            {SERVER_COMPARISON.map(({ topic, plan, own }) => (
+            {serverComparison(price).map(({ topic, plan, own }) => (
               <tr key={topic} className="border-t border-line align-top">
                 <th scope="row" className="p-3 font-normal text-muted md:px-4">{topic}</th>
                 <td className="bg-accent/10 p-3 font-medium text-ink md:px-4">{plan}</td>
@@ -184,23 +201,31 @@ function ServerComparison() {
 /** The Plans page (`#/plans`): what is free, what syncing costs, and which of these you have */
 export function PlansView() {
   const signedIn = useSyncStore((s) => s.identity !== null);
-  // Kept here, because signing in swaps the component below and would put the switch back to Yearly
+  // Both are kept here, because signing in swaps the component below and would undo the choice
   const [billing, setBilling] = useState<Billing>('yearly');
+  const [currency, setCurrency] = useState(() => guessCurrency(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages));
   if (!isPlanRequired) {
     return <p className="mx-auto w-full max-w-2xl px-4 py-6 text-sm text-muted">This copy of the app has no plans. Everything in it is free, syncing included.</p>;
   }
-  return signedIn ? <AccountPlans billing={billing} onBilling={setBilling} /> : <Plans plan={null} billing={billing} onBilling={setBilling} />;
+  const choice = { billing, onBilling: setBilling, currency, onCurrency: setCurrency };
+  return signedIn ? <AccountPlans {...choice} /> : <Plans plan={null} {...choice} />;
 }
 
-interface BillingChoice { billing: Billing; onBilling: (billing: Billing) => void }
+interface PriceChoice {
+  billing: Billing;
+  onBilling: (billing: Billing) => void;
+  /** Undefined when it could not be guessed. It may also be one without a price here. */
+  currency: string | undefined;
+  onCurrency: (currency: string) => void;
+}
 
 /** The plan is only looked up for someone signed in, so this is a component of its own */
-function AccountPlans(choice: BillingChoice) {
+function AccountPlans(choice: PriceChoice) {
   return <Plans plan={useAccountPlan().text} {...choice} />;
 }
 
 /** `plan`: what the account has, or null when nobody is signed in */
-function Plans({ plan, billing, onBilling }: { plan: PlanText | null } & BillingChoice) {
+function Plans({ plan, billing, onBilling, currency, onCurrency }: { plan: PlanText | null } & PriceChoice) {
   const signedIn = plan !== null;
   const stopped = useSyncStore((s) => s.phase === 'needs-plan');
   const unknownPerson = useSyncStore((s) => s.identity === null && (s.checking || s.phase === 'error'));
@@ -210,7 +235,8 @@ function Plans({ plan, billing, onBilling }: { plan: PlanText | null } & Billing
   const syncing = signedIn && !stopped && !unknown && !plan.over;
   // "Billed" is only for someone who surely has no plan. Also while the app starts, or when a plan was renewed but syncing has not started again
   const mayHavePlan = plan ? !plan.over : unknownPerson;
-  const { yearly, monthly } = offeredPrices;
+  const offer = offerFor(offeredPrices, currency);
+  const { yearly, monthly, saving, summary } = offer.prices;
   const shownPrice = yearly && monthly ? { yearly, monthly }[billing] : yearly ?? monthly;
   return (
     <div className="mx-auto w-full max-w-5xl space-y-10 px-4 py-6 md:px-6 md:py-10">
@@ -241,7 +267,12 @@ function Plans({ plan, billing, onBilling }: { plan: PlanText | null } & Billing
           price={shownPrice?.price ?? 'Paid plan'}
           per={shownPrice?.per}
           billed={(mayHavePlan ? shownPrice?.ifPaid : shownPrice?.billed) ?? 'No price listed'}
-          priceSwitch={yearly && monthly && <BillingSwitch value={billing} onChange={onBilling} />}
+          priceSwitch={(offeredPrices.length > 1 || (yearly && monthly)) && (
+            <>
+              {offeredPrices.length > 1 && offer.currency && <CurrencyPicker value={offer.currency} onChange={onCurrency} />}
+              {yearly && monthly && <BillingSwitch value={billing} saving={saving} onChange={onBilling} />}
+            </>
+          )}
           current={syncing}
           highlighted
           action={<Button className="h-auto min-h-10 w-full" variant={syncing ? 'secondary' : 'primary'} onClick={openAccount}>{signedIn ? 'Manage account' : unknownPerson ? 'Open account' : 'Sign in or create an account'}</Button>}
@@ -286,7 +317,7 @@ function Plans({ plan, billing, onBilling }: { plan: PlanText | null } & Billing
         />
       </div>
 
-      <ServerComparison />
+      <ServerComparison price={summary} />
 
       <section aria-labelledby="plans-questions" className="mx-auto max-w-2xl">
         <h3 id="plans-questions" className="text-base font-semibold text-ink">Good to know</h3>

@@ -1,5 +1,6 @@
 import type { SyncPhase } from '../stores/syncStore.ts';
 import { parseGitHubFlag, type AccountIdentity } from './authFlow.ts';
+import { namesSeveralCurrencies, readPriceList } from './planCurrency.ts';
 import { isPlanRequired } from './supabaseRemote.ts';
 
 /** The price as the person who runs this copy wrote it, or null when they set none (then the page shows no number) */
@@ -102,6 +103,39 @@ export function planPrices(monthText: string | undefined, yearText: string | und
   return { yearly, monthly, saving, summary: amounts ? amounts + vat : 'A paid plan' };
 }
 
+/** The prices in one currency */
+export interface PlanOffer {
+  /** "EUR", or null when the prices are not a list of currencies: then this is the only offer */
+  currency: string | null;
+  prices: PlanPrices;
+}
+
+/**
+ * The same two settings, each with one price or with a list ("EUR 4, USD 4"). There is always at least one offer, and the first
+ * one is for everybody whose currency is not in the list. A currency that only one of the lists has gets only that price. Next to
+ * a list, a setting that can't be read as one is left out: nobody can tell which currency "36" belongs to.
+ * `vatIncluded`: "true" when every price includes VAT, or the codes of the currencies whose prices do ("EUR, GBP"). Codes say
+ * nothing about a price that is not in a list, because its currency is not known. Any other text ("EUR, not USD") counts for none.
+ */
+export function planOffers(monthText: string | undefined, yearText: string | undefined, vatIncluded?: string): [PlanOffer, ...PlanOffer[]] {
+  const everyPrice = parseGitHubFlag(vatIncluded);
+  const codes = (vatIncluded ?? '').toUpperCase().split(',').map((code) => code.trim());
+  const withVat = new Set(codes.every((code) => /^[A-Z]{3}$/.test(code)) ? codes : []);
+  if (!namesSeveralCurrencies(monthText) && !namesSeveralCurrencies(yearText)) {
+    return [{ currency: null, prices: planPrices(monthText, yearText, everyPrice) }];
+  }
+  const month = readPriceList(monthText);
+  const year = readPriceList(yearText);
+  const offer = (currency: string): PlanOffer => ({ currency, prices: planPrices(month.get(currency), year.get(currency), everyPrice || withVat.has(currency)) });
+  const [first, ...others] = new Set([...month.keys(), ...year.keys()]);
+  return first ? [offer(first), ...others.map(offer)] : [{ currency: null, prices: planPrices(undefined, undefined) }];
+}
+
+/** The offer in this currency, else the first one */
+export function offerFor(offers: readonly [PlanOffer, ...PlanOffer[]], currency: string | undefined): PlanOffer {
+  return offers.find((offer) => offer.currency !== null && offer.currency === currency) ?? offers[0];
+}
+
 /** How many profiles the app offers without a plan */
 export const FREE_PROFILES = 2;
 
@@ -120,11 +154,11 @@ export function profileLimit(planRequired: boolean, { phase, identity, checking 
 /** Shown on the Plans page as what one line can do. planOffer.test.ts checks that the app really reads it that way. */
 export const QUICK_ADD_EXAMPLE = 'Pay rent friday 9:00 !';
 
-/** What the plan of this copy costs, for the Plans page */
-export const offeredPrices = planPrices(
+/** What the plan of this copy costs in each currency, for the Plans page */
+export const offeredPrices = planOffers(
   import.meta.env.VITE_SYNC_PLAN_PRICE as string | undefined,
   import.meta.env.VITE_SYNC_PLAN_YEAR_PRICE as string | undefined,
-  parseGitHubFlag(import.meta.env.VITE_SYNC_PLAN_VAT_INCLUDED as string | undefined),
+  import.meta.env.VITE_SYNC_PLAN_VAT_INCLUDED as string | undefined,
 );
 /** New accounts start with a free month. Only the text: the month itself is given by the server (free-first-month.sql). */
 export const hasFreeMonth = isPlanRequired && parseGitHubFlag(import.meta.env.VITE_SYNC_PLAN_FREE_MONTH as string | undefined);

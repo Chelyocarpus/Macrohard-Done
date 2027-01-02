@@ -225,10 +225,19 @@ The **Plans** page (`#/plans`) sets the choices side by side: the app without a 
 
 - `VITE_SYNC_PLAN_PRICE`: the price for people who pay every month, for example `€4`. Write the amount only: the page adds "/ month".
 - `VITE_SYNC_PLAN_YEAR_PRICE`: the price of a whole year paid at once, for example `€36`. The page then shows "€3 / month" with "Billed €36 once a year" under it. It calculates the price per month (rounded up to a cent, or to a whole unit in a currency without cents, such as yen) and what people save compared with paying monthly. It shows the saving only if both prices have the same currency sign or code: `€4` and `€36`, not `€4` and `EUR 36`. Write an amount with one currency sign or code, such as `€36`, `36 €` or `CHF 36`, and no thousands separator. For yuan write `CN¥` or `CNY`: a plain `¥` counts as yen unless a price has decimals. The page calculates nothing from other text and shows it as you wrote it, per year.
-- `VITE_SYNC_PLAN_VAT_INCLUDED=true`: adds "incl. VAT" to both prices. Set it only when they include it.
+- `VITE_SYNC_PLAN_VAT_INCLUDED=true`: adds "incl. VAT" to both prices. Set it only when they include it. If you offer several currencies and only some prices include VAT, write only the codes of those currencies instead, such as `EUR` or `EUR, GBP`. For a single price like `€4`, use `true`: codes work only with a list of prices.
 - `VITE_SYNC_PLAN_FREE_MONTH=true`: says that new accounts start with a free month. This is only the text, so set it together with step 4.
 
-With both prices, the card gets a **Yearly** / **Monthly** switch that starts on Yearly. With one, it shows just that price. With none, it says "Paid plan". A price longer than 20 characters counts as none. Write the full price your customers pay, tax included.
+To offer several currencies, write both prices as a list, with the three-letter code before each amount:
+
+```
+VITE_SYNC_PLAN_PRICE=EUR 4, USD 4, GBP 4
+VITE_SYNC_PLAN_YEAR_PRICE=EUR 36, USD 36, GBP 36
+```
+
+Each person then sees one currency, and **Prices in** on the card switches to another. The page starts with the currency of their time zone, which it knows for Europe and the US. Elsewhere it goes by their browser's language. If it can't tell, or you don't offer their currency, it starts with the first one in your list. This is worked out in the browser; nothing is sent anywhere. The page converts nothing, so list what you really charge. Write decimals with a point (`USD 4.50`). If a list has a mistake in it, the page leaves that whole price out rather than show a wrong one. If you write one price as a list, write the other with codes too: next to a list, a price like `€36` is left out.
+
+With both prices, the card gets a **Yearly** / **Monthly** switch that starts on Yearly. With one, it shows just that price. With none, it says "Paid plan". A single price longer than 20 characters counts as none. Write the full price your customers pay, tax included.
 
 In such a copy, people who are signed out or have no plan can make 2 profiles, and a plan (the free month too) has no limit. Nobody loses a profile: whoever already has more keeps them and only can't add another. This rule is in the app only. Profiles are made on the device, so the server can't enforce it, unlike syncing itself. All profiles on a device share the browser's storage for the app, which is often about 5 MB.
 
