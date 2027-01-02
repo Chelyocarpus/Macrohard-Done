@@ -4,7 +4,7 @@
 //   --no-build   use the apps built by the last run
 //   anything else goes to Playwright, for example: npm run test:e2e:sync -- -g "GitHub"
 //
-// What is real: Supabase Auth, its REST service and Postgres, started by the Supabase CLI in Docker, and this repository's own
+// What is real: Supabase Auth, its REST service, Realtime and Postgres, started by the Supabase CLI in Docker, and this repository's own
 // SQL files. What is not: github.com (support/fakeGitHub.mjs) and Supabase's hosted service.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { startFakeGitHub } from './support/fakeGitHub.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CLI = 'npx --yes supabase@3.8.0';
 const STACK = '--workdir e2e/stack';
-const NOT_NEEDED = 'realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor';
+const NOT_NEEDED = 'storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor';
 const API = 'http://127.0.0.1:55321'; // must match e2e/stack/supabase/config.jsonc, as must the ports below
 const DB_CONTAINER = 'supabase_db_macrohard-done-e2e';
 const GITHUB_PORT = 55380;
@@ -60,6 +60,9 @@ const runSqlFile = (path) => runSql(readFileSync(new URL(`../${path}`, import.me
  */
 function resetDatabase() {
   runSql(`set client_min_messages = warning;
+    drop table if exists public.sync_items, public.sync_profiles cascade;
+    drop function if exists public.sync_allowed(), public.save_sync_profile(text, text, text, timestamptz, boolean), public.save_sync_items(text, uuid, bigint, jsonb),
+      public.delete_sync_profile(text), public.signal_sync_change() cascade;
     drop table if exists public.push_deliveries, public.push_reminders, public.push_devices, public.push_settings, public.user_snapshots, public.sync_plans cascade;
     drop function if exists public.finish_push_delivery(uuid, integer, text), public.claim_push_deliveries(integer), public.save_push_reminders(text, bigint, jsonb),
       public.remove_push_device(text), public.register_push_device(text, text, text), public.push_server_key(), public.push_allowed(uuid), public.drop_push_reminders() cascade;
@@ -148,7 +151,7 @@ async function main() {
   let passed = false;
   try {
     if (!stack) {
-      console.log('Starting Supabase in Docker. The first time this downloads about 2.5 GB.');
+      console.log('Starting Supabase in Docker. The first time this downloads about 2.8 GB.');
       const started = supabase(`start -x ${NOT_NEEDED}`, { stdio: ['ignore', 'ignore', 'inherit'] });
       stack = stackStatus();
       if (started.status !== 0 || !stack) throw new Error('Supabase did not start. Is Docker running?');

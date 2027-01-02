@@ -10,8 +10,23 @@ test.use({ channel: 'chromium' });
 
 const DATA_KEY = /^todo-clone-(?!.*(sync|backup|corrupt))/;
 
-/** Makes Chromium deliver a push message to the app's service worker */
+/**
+ * Makes Chromium deliver a push message to the app's service worker, and waits until the browser has taken the notification for it.
+ * A test that asked for the notifications before that could make Chromium forget the new one for good: whatever is saved but not on
+ * screen yet counts as gone.
+ */
 async function push(page: Page, data: object | string): Promise<void> {
+  const [worker] = page.context().serviceWorkers();
+  const shown = () => worker.evaluate(() => {
+    const scope = self as unknown as { registration: { showNotification(...args: unknown[]): Promise<void> }; shownForTest?: number };
+    if (scope.shownForTest === undefined) {
+      scope.shownForTest = 0;
+      const show = scope.registration.showNotification.bind(scope.registration);
+      scope.registration.showNotification = async (...args) => { await show(...args); scope.shownForTest! += 1; };
+    }
+    return scope.shownForTest;
+  });
+  const before = await shown();
   const session = await page.context().newCDPSession(page);
   const registration = new Promise<string>((resolve) => {
     session.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => { if (registrations[0]) resolve(registrations[0].registrationId); });
@@ -19,6 +34,7 @@ async function push(page: Page, data: object | string): Promise<void> {
   await session.send('ServiceWorker.enable');
   await session.send('ServiceWorker.deliverPushMessage', { origin: new URL(page.url()).origin, registrationId: await registration, data: typeof data === 'string' ? data : JSON.stringify(data) });
   await session.detach();
+  await expect.poll(shown).toBe(before + 1);
 }
 
 const notifications = (page: Page) => page.evaluate(async () => {
@@ -143,7 +159,7 @@ test('a reminder the app has shown does not alert again when the push arrives af
 
   await page.goto('./manifest.webmanifest'); // the app is closed
   await push(page, reminder);
-  await push(page, { ...reminder, tag: 'another', taskId: 'another' }); // the worker handles them in turn, so the first is done after this
+  await push(page, { ...reminder, tag: 'another', taskId: 'another' }); // the first was shown before this one is sent
   await expect.poll(async () => (await notifications(page)).map(({ tag }) => tag)).toEqual(['another']);
 });
 

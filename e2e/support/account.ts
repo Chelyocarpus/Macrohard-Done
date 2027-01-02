@@ -86,8 +86,16 @@ const ANON_KEY = process.env.E2E_SUPABASE_ANON_KEY ?? '';
 
 export interface Rest {
   userId: string;
+  token: string;
   get: (path: string) => Promise<unknown>;
   send: (method: 'POST' | 'PATCH' | 'DELETE', path: string, data?: object) => Promise<{ status: number; body: unknown }>;
+}
+
+/** Makes an account with a plain request, for tests of the server alone */
+export async function makeAccount(request: APIRequestContext, email: string): Promise<Rest> {
+  const made = await request.post(`${SERVER}/auth/v1/signup`, { headers: { apikey: ANON_KEY }, data: { email, password: PASSWORD } });
+  expect(made.ok(), 'making an account with a plain request').toBe(true);
+  return restAs(request, email);
 }
 
 /** Signs in with plain requests and returns a way to call the tables as that account */
@@ -98,6 +106,7 @@ export async function restAs(request: APIRequestContext, email: string): Promise
   const headers = { apikey: ANON_KEY, Authorization: `Bearer ${token}`, Prefer: 'return=representation' };
   return {
     userId: user.id,
+    token,
     get: async (path) => (await request.get(`${SERVER}/rest/v1/${path}`, { headers })).json(),
     send: async (method, path, data) => {
       const response = await request.fetch(`${SERVER}/rest/v1/${path}`, { method, headers, data });
