@@ -39,6 +39,20 @@ test('a new account without a plan is told so on its first look, and where an en
   await expect(dialog.getByRole('region', { name: 'Plan' })).toContainText('Sync plan ended');
 });
 
+test('reminders for a closed app are part of the plan', async ({ page, request }) => {
+  const email = newEmail('push-plan');
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await expect(accountEntry(page, email)).toContainText('Sync plan needed');
+  const me = await restAs(request, email);
+  const device = { p_endpoint: `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`, p_p256dh: 'A'.repeat(87), p_auth: 'B'.repeat(22) };
+  expect((await me.send('POST', 'rpc/register_push_device', device)).body).toBe('no-plan');
+  setPlan(email, '1 month');
+  expect((await me.send('POST', 'rpc/register_push_device', device)).body).toBe('ok');
+  setPlan(email, '-1 minute');
+  expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', p_version: 1, p_reminders: [] })).body).toBe('no-plan');
+});
+
 test('the plan is asked for after a GitHub sign-in too', async ({ page }) => {
   const email = newEmail('octo-plan');
   const login = email.split('@')[0];

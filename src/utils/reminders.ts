@@ -5,8 +5,8 @@
  *
  * What the app promises: while it is open (also in a background tab or an installed app that is running), a reminder
  * is delivered once, at its time. A reminder that came due while the app was closed is delivered when it opens again,
- * if that is within CATCH_UP_WINDOW_MS. Older ones are left alone (they still show in Planned). The app does not wake
- * a closed browser: that needs a push service, which this app does not have.
+ * if that is within CATCH_UP_WINDOW_MS. Older ones are left alone (they still show in Planned). Waking a closed browser is
+ * the server's part (src/sync/pushReminders.ts); what it has shown already is not delivered here again.
  */
 
 /** The part of a task this module needs */
