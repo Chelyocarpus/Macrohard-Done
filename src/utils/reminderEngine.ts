@@ -210,7 +210,8 @@ export function createReminderEngine(deps: EngineDeps) {
   };
 
   /**
-   * Notes reminders that a push notification has already shown, so they do not alert here again.
+   * Notes reminders that a push notification has already shown, so they do not alert here again. Gives back those that the SAVED record
+   * now has, so the caller can let go of them.
    *
    * Robustness / pitfalls guarded against:
    * - A reminder that was changed since: a note for another time is ignored, so the new time still alerts, and one that was already
@@ -218,17 +219,20 @@ export function createReminderEngine(deps: EngineDeps) {
    * - Storage that refuses: kept in memory, so it holds until the app is closed.
    * - Told the same again (before every look): nothing is written.
    */
-  const acknowledge = (shown: readonly { taskId: string; time: number }[]): void => {
-    if (shown.length === 0) return;
+  const acknowledge = <Shown extends { taskId: string; time: number }>(shown: readonly Shown[]): Shown[] => {
+    if (shown.length === 0) return [];
     const tasks = deps.getTasks();
     const current = new Map(tasks.map((task) => [task.id, task.reminder?.getTime()]));
     const known: Ledger = { ...readStored(), ...memory };
     const news = ({ taskId, time }: { taskId: string; time: number }) => current.get(taskId) === time && (known[taskId] !== time || released.has(`${taskId}:${time}`));
     const items = shown.filter(news).map(({ taskId, time }) => ({ taskId, time, title: '' }));
-    if (items.length === 0) return;
-    for (const item of items) released.delete(idOf(item));
-    memory = withDelivered(memory, items, tasks);
-    writeStored(withDelivered(readStored(), items, tasks));
+    if (items.length > 0) {
+      for (const item of items) released.delete(idOf(item));
+      memory = withDelivered(memory, items, tasks);
+      writeStored(withDelivered(readStored(), items, tasks));
+    }
+    const stored = readStored();
+    return shown.filter(({ taskId, time }) => stored[taskId] === time);
   };
 
   return { tick, acknowledge };

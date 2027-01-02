@@ -540,6 +540,7 @@ describe('snoozing reminders', () => {
       await showSystemNotification(message);
       expect(viaWorker[0].actions).toEqual([{ action: 'snooze-10', title: '10 min' }, { action: 'done', title: 'Done' }]);
       expect(viaWorker[0].data).toEqual({ taskId: 'a', time: null, profileId: 'default' });
+      expect(viaWorker[0].tag).toBe('default:t'); // the tag a pushed reminder has too
       await showSystemNotification({ ...message, times: { a: 1796514900000 } });
       expect(viaWorker[1].data).toEqual({ taskId: 'a', time: 1796514900000, profileId: 'default' });
     });

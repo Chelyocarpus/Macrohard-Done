@@ -44,9 +44,9 @@ export interface RunResult {
 }
 
 export const BATCH_SIZE = 100;
-export const MAX_BATCHES = 3;
+export const MAX_BATCHES = 10;
 /**
- * No new batch starts after this. The slowest batch takes 110 seconds (10 to claim, then 5 rounds of 10 to send and 10 to note), so a
+ * No new batch starts after this, however few there were. The slowest batch takes 110 seconds (10 to claim, then 5 rounds of 10 to send and 10 to note), so a
  * run ends within the 150 seconds the platform gives it, and a batch within the 3 minutes a claim lasts.
  */
 export const START_LIMIT_MS = 30_000;
@@ -76,12 +76,13 @@ export function outcomeOf(status: number): Outcome {
 
 /**
  * The message the service worker gets (public/sw.js). The tag is the one the app's own alert for this reminder has
- * (`messageFor` in src/utils/reminderEngine.ts), so on one device the two replace each other.
+ * (`showSystemNotification` in src/utils/reminderNotify.ts), so on one device the two replace each other. It starts with the profile,
+ * because two profiles can hold the same task (the same backup restored in both).
  */
 export function payloadFor(delivery: Delivery): string {
   const time = Date.parse(delivery.remind_at);
   return JSON.stringify({
-    type: 'reminder', tag: `reminder:${delivery.task_id}:${time}`, title: delivery.title, body: delivery.body,
+    type: 'reminder', tag: `${delivery.profile_id}:reminder:${delivery.task_id}:${time}`, title: delivery.title, body: delivery.body,
     taskId: delivery.task_id, profileId: delivery.profile_id, time,
   });
 }

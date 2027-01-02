@@ -140,7 +140,7 @@ export const useSyncStore = create<SyncStore>()((set, get) => {
         failures = 0;
         set({ phase: 'idle', message: null, lastSyncedAt: now, cloudUpdatedAt: null });
         version = engine?.syncedVersion() ?? null;
-        void pushAfterSync(version);
+        void pushAfterSync(version, () => schedule(UPLOAD_DELAY_MS));
         break;
       case 'conflict':
         set({ phase: 'conflict', message: null, cloudUpdatedAt: outcome.cloudUpdatedAt || null });

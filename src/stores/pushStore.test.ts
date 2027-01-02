@@ -8,7 +8,9 @@ type Answer = { data: unknown; error: { code?: string } | null };
 
 async function boot(answer: () => Promise<Answer>) {
   vi.resetModules();
-  const { leavePush, pushAfterSync, retryPush, setPushClient, usePushStore } = await import('./pushStore.ts');
+  const { leavePush, pushAfterSync: afterSync, retryPush, setPushClient, usePushStore } = await import('./pushStore.ts');
+  const syncAgain = vi.fn();
+  const pushAfterSync = (version: number | null) => afterSync(version, syncAgain);
   const { useReminderStore } = await import('./reminderStore.ts');
   const { useTaskStore } = await import('./taskStore.ts');
   const setTitle = (title: string) => useTaskStore.setState({
@@ -26,7 +28,7 @@ async function boot(answer: () => Promise<Answer>) {
   setPushClient(client);
   await vi.advanceTimersByTimeAsync(0);
   const turnOnNotifications = () => useReminderStore.setState({ enabled: true, permission: 'granted' });
-  return { leavePush, retryPush, turnOnNotifications, pushAfterSync, setPushClient, usePushStore, setTitle, sent, client };
+  return { leavePush, retryPush, turnOnNotifications, pushAfterSync, setPushClient, usePushStore, setTitle, sent, client, syncAgain };
 }
 
 beforeEach(() => {
@@ -64,7 +66,31 @@ describe('sending the coming reminders after a sync', () => {
     expect(app.sent).toEqual([{ version: 1, titles: ['First'] }]);
     app.setTitle('Second');
     await app.pushAfterSync(2);
-    expect(app.sent).toHaveLength(2);
+    expect(app.sent).toEqual([{ version: 1, titles: ['First'] }, { version: 2, titles: ['Second'] }]);
+  });
+
+  it('syncs again when the server already has newer data, and sends the list of that', async () => {
+    let answer = 'stale';
+    const app = await boot(async () => ({ data: answer, error: null }));
+    await register(app);
+    await app.pushAfterSync(1);
+    expect(app.syncAgain).toHaveBeenCalledTimes(1);
+    answer = 'ok';
+    app.setTitle('From another device');
+    await app.pushAfterSync(2); // what that sync ends with
+    expect(app.sent.at(-1)).toEqual({ version: 2, titles: ['From another device'] });
+    expect(app.syncAgain).toHaveBeenCalledTimes(1);
+    expect(app.usePushStore.getState().status).toBe('ok');
+  });
+
+  it('does not sync for ever when the server always has newer data, says so, and tries again when asked', async () => {
+    const app = await boot(async () => ({ data: 'stale', error: null }));
+    await register(app);
+    for (let version = 1; version <= 6; version++) await app.pushAfterSync(version);
+    expect(app.syncAgain).toHaveBeenCalledTimes(3);
+    expect(app.usePushStore.getState().status).toBe('unknown');
+    await app.retryPush();
+    expect(app.syncAgain).toHaveBeenCalledTimes(4);
   });
 
   it('sends nothing while there are changes that are not synced', async () => {
@@ -89,7 +115,7 @@ describe('sending the coming reminders after a sync', () => {
     app.setTitle('Second');
     await app.pushAfterSync(2);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
-    expect(app.sent.map((item) => item.version)).toEqual([1, 2]);
+    expect(app.sent).toEqual([{ version: 1, titles: ['First'] }, { version: 2, titles: ['Second'] }]);
   });
 
   it('stops when the person signs out', async () => {

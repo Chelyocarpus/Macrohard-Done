@@ -151,7 +151,7 @@ export async function removeDevice(client: RpcClient | null, push: PushService |
  *
  * Robustness / pitfalls guarded against:
  * - A device that is behind: the server takes the list only for the version it holds now, and answers 'stale' otherwise. Nothing
- *   is changed then, and the next sync brings both.
+ *   is changed then, and the caller syncs again to bring both.
  * - No answer: 'unknown'. Sending the same list again changes nothing, so a retry is safe.
  */
 export async function savePushReminders(client: RpcClient, profileId: string, version: number, reminders: readonly PushReminder[]): Promise<PushResult> {

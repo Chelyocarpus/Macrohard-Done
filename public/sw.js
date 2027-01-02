@@ -20,7 +20,7 @@
 const CACHE = 'done-shell-v2';
 // Notes of the reminders this device has shown, left by this file and by the app (src/utils/pushShown.ts)
 const PUSH_SHOWN = 'done-push-shown';
-const MAX_PUSH_SHOWN = 100;
+const MAX_PUSH_SHOWN = 5000;
 
 self.addEventListener('install', (event) => {
   // Pre-cache the shell so a first offline start works; failures here must not block installation.
@@ -56,8 +56,9 @@ async function putInCache(request, response) {
 
 /* The buttons a reminder notification can have (see notificationButtons in src/utils/reminderNotify.ts) */
 const REMINDER_BUTTONS = ['snooze-10', 'done'];
-/* How long an open window has to confirm it took a button press */
-const ACTION_REPLY_MS = 3000;
+/* How long an open window has to confirm it took a button press. Longer than opening another profile may take: that first uploads what
+ * is waiting, for up to 4 seconds (SWITCH_FLUSH_TIMEOUT_MS in src/stores/syncStore.ts) */
+const ACTION_REPLY_MS = 5000;
 /* Looking up what was shown before holds a pushed reminder up for no longer than this */
 const LOOK_UP_MS = 500;
 

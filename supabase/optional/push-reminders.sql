@@ -18,9 +18,11 @@ create table if not exists public.push_settings (
 
 -- A browser that wants reminders. The address is given out by the browser's own push service, and the server sends requests to it,
 -- so only the known services are accepted: any other address could point the server at something it should not reach.
+-- `session_id` is the sign-in it was registered with (auth.sessions). No foreign key: that table belongs to Supabase Auth.
 create table if not exists public.push_devices (
   id         uuid        primary key default gen_random_uuid(),
   user_id    uuid        not null references auth.users (id) on delete cascade,
+  session_id uuid        not null,
   endpoint   text        not null unique,
   p256dh     text        not null,
   auth       text        not null,
@@ -96,28 +98,38 @@ grant execute on function public.push_server_key() to authenticated;
 --
 -- Robustness / pitfalls guarded against:
 -- - Another account's device: the owner is always the caller. A browser has one address, so when a second person signs in on it the
---   row moves to them, and the first person's reminders no longer appear there.
+--   row moves to them, and the first person's reminders no longer appear there. What was delivered to the first person is forgotten
+--   with the old row, so the same task and time (one backup restored in both accounts) still reminds the second.
 -- - Registered again (every start of the app does): the same row is updated, so nothing is sent twice. Only a new owner starts the
 --   clock again, so nobody is sent reminders from before the device was theirs.
 -- - Endless devices: an account keeps the 10 seen last. The account is locked first, so two calls at once can't both add one.
 -- - An address outside the known push services, or a damaged key: refused by the checks on the table.
+-- - A sign-in that ends later, also from another device: the row names the sign-in, and claim_push_deliveries drops it with it.
+-- - A sign-in that has ended already (its access token works for up to an hour more): refused. The sign-in is locked until the end, so
+--   it can't end halfway.
 create or replace function public.register_push_device(p_endpoint text, p_p256dh text, p_auth text) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   caller uuid := auth.uid();
+  caller_session uuid := (auth.jwt() ->> 'session_id')::uuid;
 begin
-  if caller is null then
+  if caller is null or caller_session is null then
     raise exception 'sign in first' using errcode = '42501';
+  end if;
+  perform 1 from auth.sessions where id = caller_session and user_id = caller and (not_after is null or not_after > now()) for key share;
+  if not found then
+    raise exception 'sign in again' using errcode = '42501';
   end if;
   if not public.push_allowed(caller) then
     return 'no-plan';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('push_devices:' || caller::text, 0));
-  insert into public.push_devices as device (user_id, endpoint, p256dh, auth)
-  values (caller, p_endpoint, p_p256dh, p_auth)
+  delete from public.push_devices where endpoint = p_endpoint and user_id <> caller;
+  insert into public.push_devices as device (user_id, session_id, endpoint, p256dh, auth)
+  values (caller, caller_session, p_endpoint, p_p256dh, p_auth)
   on conflict (endpoint) do update set
     created_at = case when device.user_id = excluded.user_id then device.created_at else now() end,
-    user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, seen_at = now();
+    user_id = excluded.user_id, session_id = excluded.session_id, p256dh = excluded.p256dh, auth = excluded.auth, seen_at = now();
   delete from public.push_devices where id in (
     select id from public.push_devices where user_id = caller order by seen_at desc, (endpoint = p_endpoint) desc offset 10
   );
@@ -142,7 +154,8 @@ grant execute on function public.remove_push_device(text) to authenticated;
 --   nothing changes.
 -- - A half-written list: old rows out and new rows in are one transaction.
 -- - Sent again after a lost answer: the same list gives the same rows, and what was already delivered is remembered elsewhere.
--- - Too much: at most 500 reminders. The app sends the soonest ones.
+-- - Too much: at most 500 reminders, and an account keeps its 5000 soonest over all profiles. The app sends the soonest ones.
+--   Those more than an hour past are never sent, so they are dropped first and take nobody's place.
 -- - Another account's profile: only ever the caller's own id.
 create or replace function public.save_push_reminders(p_profile_id text, p_version bigint, p_reminders jsonb) returns text
 language plpgsql volatile security definer set search_path = '' as $$
@@ -162,13 +175,17 @@ begin
   if not found then
     return 'stale';
   end if;
-  -- Two devices at the same version: one after the other, or both would insert the same rows
-  perform pg_advisory_xact_lock(hashtextextended('push_reminders:' || caller::text || ':' || p_profile_id, 0));
-  delete from public.push_reminders where user_id = caller and profile_id = p_profile_id;
+  -- One save per account at a time: two devices at the same version would insert the same rows, and two profiles could pass the limit
+  perform pg_advisory_xact_lock(hashtextextended('push_reminders:' || caller::text, 0));
+  delete from public.push_reminders where user_id = caller and (profile_id = p_profile_id or remind_at <= now() - interval '1 hour');
   insert into public.push_reminders (user_id, profile_id, task_id, remind_at, title, body)
   select caller, p_profile_id, item.task_id, item.remind_at, item.title, item.body
   from jsonb_to_recordset(p_reminders) as item (task_id text, remind_at timestamptz, title text, body text)
+  where (item.remind_at <= now() - interval '1 hour') is not true -- one without a time makes the table refuse the whole list
   on conflict do nothing;
+  delete from public.push_reminders where user_id = caller and (profile_id, task_id) in (
+    select profile_id, task_id from public.push_reminders where user_id = caller order by remind_at, profile_id, task_id offset 5000
+  );
   return 'ok';
 end $$;
 revoke all on function public.save_push_reminders(text, bigint, jsonb) from public, anon;
@@ -196,7 +213,13 @@ create or replace trigger drop_push_reminders after delete on public.user_snapsh
 -- - Trying for ever: at most 3 attempts, and nothing more than an hour late. The app shows older ones when it opens.
 -- - A plan that ended after the reminders were saved: checked again here.
 -- - A device registered after the reminder's time: not sent.
--- - Too much for one run: at most p_limit (never over 500), the oldest first. The rest is for the next run.
+-- - A sign-in that has ended ("Sign out everywhere", a lost phone, a session that ran out): the device is forgotten before anything is
+--   claimed, so a device that is signed out gets no titles, even if the app was never opened on it again.
+-- - Too much for one run: at most p_limit (never over 500). The rest is for the next run.
+-- - One account with very many reminders at once: accounts take turns (everyone's first message, then everyone's second), so it can
+--   only delay its own.
+-- - A long queue that makes the claim itself too slow: the messages are put in order first, and plans are looked up in that order only
+--   until p_limit messages are found (`offset 0` keeps the two steps apart).
 create or replace function public.claim_push_deliveries(p_limit integer) returns table (
   delivery_id uuid, attempt integer, endpoint text, p256dh text, auth text,
   profile_id text, task_id text, remind_at timestamptz, title text, body text
@@ -206,17 +229,25 @@ language plpgsql volatile security definer set search_path = '' as $$
 begin
   delete from public.push_deliveries where remind_at < now() - interval '2 days';
   delete from public.push_reminders where remind_at < now() - interval '2 days';
+  delete from public.push_devices where not exists (
+    select 1 from auth.sessions where sessions.id = push_devices.session_id and sessions.user_id = push_devices.user_id
+      and (sessions.not_after is null or sessions.not_after > now())
+  );
   return query
-  with due as (
-    select device.id as device_id, reminder.profile_id, reminder.task_id, reminder.remind_at
+  with waiting as (
+    select reminder.user_id, device.id as device_id, reminder.profile_id, reminder.task_id, reminder.remind_at,
+      row_number() over (partition by reminder.user_id order by reminder.remind_at, device.id, reminder.profile_id, reminder.task_id) as turn
     from public.push_reminders reminder
     join public.push_devices device on device.user_id = reminder.user_id and device.created_at <= reminder.remind_at
     left join public.push_deliveries earlier on earlier.device_id = device.id and earlier.profile_id = reminder.profile_id
       and earlier.task_id = reminder.task_id and earlier.remind_at = reminder.remind_at
     where reminder.remind_at <= now() and reminder.remind_at > now() - interval '1 hour'
       and (earlier.id is null or (earlier.finished_at is null and earlier.attempts < 3 and earlier.claimed_at < now() - interval '3 minutes'))
-      and public.push_allowed(reminder.user_id)
-    order by reminder.remind_at
+  ), due as (
+    select next.device_id, next.profile_id, next.task_id, next.remind_at
+    from (select * from waiting where waiting.turn <= least(p_limit, 500) order by waiting.turn, waiting.remind_at offset 0) next
+    where public.push_allowed(next.user_id)
+    order by next.turn, next.remind_at -- already in this order, so this sorts nothing again
     limit least(greatest(coalesce(p_limit, 0), 0), 500)
   ), claimed as (
     insert into public.push_deliveries as delivery (device_id, profile_id, task_id, remind_at)

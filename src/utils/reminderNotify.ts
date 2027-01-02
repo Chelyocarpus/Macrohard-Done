@@ -70,7 +70,7 @@ export async function showSystemNotification(message: ReminderMessage): Promise<
   if (currentPermission() !== 'granted') throw new Error('Notifications are not allowed.');
   const options: NotificationOptions = {
     body: message.body,
-    tag: message.tag,
+    tag: `${ACTIVE_PROFILE_ID}:${message.tag}`, // the same as in supabase/functions/send-reminders/deliver.ts
     icon: iconUrl(),
     badge: iconUrl(),
     lang: 'en',

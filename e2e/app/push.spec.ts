@@ -26,6 +26,27 @@ const notifications = (page: Page) => page.evaluate(async () => {
   return (await registration!.getNotifications()).map(({ title, body, tag }) => ({ title, body, tag }));
 });
 
+/**
+ * Clicks the notification on screen, or one of its buttons, and returns the addresses the service worker opened for it. Nobody can click
+ * a real one here, so the worker gets the event itself. 'closed': it finds no window of the app.
+ */
+async function click(page: Page, action: '' | 'done', app: 'open' | 'closed'): Promise<string[]> {
+  const [worker] = page.context().serviceWorkers();
+  return worker.evaluate(async ({ action, app }) => {
+    const scope = self as unknown as { registration: ServiceWorkerRegistration; clients: Record<string, unknown>; NotificationEvent: new (type: string, init: object) => Event };
+    const opened: string[] = [];
+    scope.clients.openWindow = async (address: string) => { opened.push(address); return null; };
+    if (app === 'closed') scope.clients.matchAll = async () => [];
+    const [notification] = await scope.registration.getNotifications();
+    const event = new scope.NotificationEvent('notificationclick', { notification, action });
+    let work: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(event, 'waitUntil', { value: (promise: Promise<unknown>) => { work = promise; } });
+    self.dispatchEvent(event);
+    await work;
+    return opened;
+  }, { action, app });
+}
+
 /** Gives a task a reminder that came due a minute ago, as if the app had been closed since, and returns what the server would send */
 async function makeDue(page: Page, title: string, profileId = 'default') {
   await page.waitForFunction(([name]) => Object.values({ ...localStorage }).some((text) => text.includes(name)), [title]);
@@ -41,7 +62,7 @@ async function makeDue(page: Page, title: string, profileId = 'default') {
       Object.assign(task, { reminder: new Date(time).toISOString(), updatedAt: new Date(time - 3_600_000).toISOString() });
       localStorage.setItem(key, JSON.stringify(data));
       localStorage.setItem('todo-clone-reminder-prefs', JSON.stringify({ enabled: true, since: time - 3_600_000 }));
-      return { type: 'reminder', tag: `reminder:${task.id}:${time}`, title, body: 'Reminder', taskId: task.id as string, profileId, time };
+      return { type: 'reminder', tag: `${profileId}:reminder:${task.id}:${time}`, title, body: 'Reminder', taskId: task.id as string, profileId, time };
     }
     throw new Error('the task was not found in storage');
   }, { title, profileId, pattern: DATA_KEY.source });
@@ -127,7 +148,7 @@ test('a reminder the app has shown does not alert again when the push arrives af
 });
 
 test('a reminder for a task that is not on this device yet stays as a notification, also in front of the person', async ({ page }) => {
-  const reminder = { type: 'reminder', tag: 'reminder:elsewhere:1', title: 'Added on my phone', body: 'Reminder', taskId: 'elsewhere', profileId: 'default', time: Date.now() - 60_000 };
+  const reminder = { type: 'reminder', tag: 'default:reminder:elsewhere:1', title: 'Added on my phone', body: 'Reminder', taskId: 'elsewhere', profileId: 'default', time: Date.now() - 60_000 };
   await page.bringToFront();
   await push(page, reminder);
   await expect.poll(() => page.evaluate(async () => (await (await caches.open('done-push-shown')).keys()).length)).toBe(1); // the worker has finished
@@ -179,8 +200,42 @@ test('a reminder from another profile opens its task in that profile', async ({ 
   await openApp(page, '#/tasks');
   await switchProfile(page, 'Personal');
 
-  await page.goto(`./?task=${reminder.taskId}&profile=${profileId}`); // what the service worker opens for a click
+  await page.goto('./manifest.webmanifest'); // the app is closed
+  await push(page, reminder);
+  await expect.poll(() => notifications(page)).toHaveLength(1);
+  const opened = await click(page, '', 'closed');
+  expect(opened).toHaveLength(1);
+  await page.goto(opened[0]);
   await expect(sidebar(page).getByRole('button', { name: 'Profile Work' })).toBeVisible();
   await expect(details(page).getByRole('textbox', { name: 'Task title' })).toHaveValue('Send the report');
   expect(new URL(page.url()).search).toBe('');
+});
+
+test('a button pressed for another profile is carried out there, and not lost when that profile can not be opened', async ({ page }) => {
+  await createProfile(page, 'Work');
+  await switchProfile(page, 'Work');
+  await addTask(page, 'Send the report');
+  const profileId = await page.evaluate(() => (JSON.parse(localStorage.getItem('todo-clone-profiles')!) as { profiles: { id: string; name: string }[] }).profiles.find(({ name }) => name === 'Work')!.id);
+  const reminder = await makeDue(page, 'Send the report', profileId);
+  await openApp(page, '#/tasks');
+  await switchProfile(page, 'Personal');
+  await push(page, reminder);
+  await expect.poll(() => notifications(page)).toHaveLength(1);
+
+  // This browser refuses to save which profile is open, so the switch fails: the worker opens the app with the press in the address
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) { if (key === 'todo-clone-profiles') throw new Error('refused'); save.call(this, key, value); };
+  });
+  const opened = await click(page, 'done', 'open');
+  await expect(message(page, 'Could not open the task')).toBeVisible();
+  expect(opened).toEqual([expect.stringMatching(new RegExp(`task=${reminder.taskId}&profile=${profileId}&do=done`))]);
+
+  // The switch works: the press is carried out after the reload, and no second window is opened
+  await page.evaluate(() => caches.delete('done-push-shown')); // or the worker takes the reminder for one that was put away
+  await page.reload(); // the browser saves again
+  await push(page, reminder);
+  await expect.poll(() => notifications(page)).toHaveLength(1);
+  expect(await click(page, 'done', 'open')).toEqual([]);
+  await expect(sidebar(page).getByRole('button', { name: 'Profile Work' })).toBeVisible();
 });

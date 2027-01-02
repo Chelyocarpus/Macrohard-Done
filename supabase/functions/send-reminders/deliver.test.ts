@@ -110,7 +110,12 @@ describe('payloadFor', () => {
   it('uses the tag of the app\'s own alert, so the two replace each other', () => {
     const time = Date.parse('2026-12-28T15:00:00.000Z');
     const own = messageFor({ taskId: 'task-a', title: 'Call Sam', time }, time);
-    expect(JSON.parse(payloadFor(delivery('a')))).toMatchObject({ tag: own.tag, taskId: 'task-a', time });
+    expect(JSON.parse(payloadFor(delivery('a')))).toMatchObject({ tag: `${delivery('a').profile_id}:${own.tag}`, taskId: 'task-a', time });
+  });
+
+  it('gives the same task in two profiles two tags, so one does not replace the other', () => {
+    const [one, two] = ['default', 'work'].map((profile_id) => (JSON.parse(payloadFor({ ...delivery('a'), profile_id })) as { tag: string }).tag);
+    expect(one).not.toBe(two);
   });
 });
 

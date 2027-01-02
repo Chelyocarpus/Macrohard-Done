@@ -1,7 +1,7 @@
 import { test, expect } from '../support/test.ts';
 import { addTask, openApp, row } from '../support/app.ts';
-import { expectSynced, newEmail, restAs, signUp } from '../support/account.ts';
-import { comingReminders, savedVersion, sql } from '../support/db.ts';
+import { accountEntry, expectSynced, newEmail, openAccount, restAs, signUp } from '../support/account.ts';
+import { comingReminders, savedVersion, sessions, sql } from '../support/db.ts';
 
 // What the app and the server agree on for reminders that arrive while the app is closed. The browser's push service is on the
 // internet, which these tests can't reach, so a device is registered with plain requests.
@@ -40,6 +40,36 @@ test('a list made from older data changes nothing, and nobody reaches another ac
   expect((await me.send('POST', 'rpc/claim_push_deliveries', { p_limit: 10 })).status).toBe(403);
 });
 
+test('a sign-in past its end can not register a device, and one it registered before is forgotten', async ({ page, request }) => {
+  const email = newEmail('push-ended');
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await expectSynced(page, email);
+  const me = await restAs(request, email);
+  const devices = () => sql(`select count(*) from public.push_devices where user_id = '${me.userId}'`);
+  expect((await me.send('POST', 'rpc/register_push_device', { ...DEVICE, p_endpoint: address() })).body).toBe('ok');
+  sql(`update auth.sessions set not_after = now() - interval '1 minute' where user_id = '${me.userId}'`);
+  expect((await me.send('POST', 'rpc/register_push_device', { ...DEVICE, p_endpoint: address() })).status).toBe(403);
+  claim(0); // takes nothing, but tidies up first
+  expect(devices()).toBe('0');
+});
+
+test('an account keeps its soonest reminders, and none that are long past', async ({ page, request }) => {
+  const email = newEmail('push-many');
+  await openApp(page, '#/tasks');
+  await signUp(page, email);
+  await expectSynced(page, email);
+  const me = await restAs(request, email);
+  sql(`insert into public.push_reminders (user_id, profile_id, task_id, remind_at, title, body)
+    select '${me.userId}'::uuid, 'another', 'later ' || n, now() + interval '2 days' + n * interval '1 second', 'later', '' from generate_series(1, 5000) n
+    union all select '${me.userId}'::uuid, 'another', 'past ' || n, now() - interval '3 hours', 'past', '' from generate_series(1, 50) n`);
+  const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  const list = [{ task_id: 'soon', remind_at: at(1), title: 'soon', body: '' }, { task_id: 'gone', remind_at: at(-3), title: 'gone', body: '' }];
+  expect((await me.send('POST', 'rpc/save_push_reminders', { p_profile_id: 'default', p_version: Number(savedVersion(email)), p_reminders: list })).body).toBe('ok');
+  expect(sql(`select title, count(*) from public.push_reminders where user_id = '${me.userId}' group by title order by title`)).toBe('later|4999\nsoon|1');
+  expect(sql(`select count(*) from public.push_reminders where user_id = '${me.userId}' and task_id = 'later 5000'`)).toBe('0'); // the last one made room
+});
+
 test('a device moves to whoever signed in on it last', async ({ page, newDevice, request }) => {
   const [first, second] = [newEmail('push-first'), newEmail('push-second')];
   const other = await (await newDevice()).newPage();
@@ -54,4 +84,78 @@ test('a device moves to whoever signed in on it last', async ({ page, newDevice,
   expect((await two.send('POST', 'rpc/register_push_device', device)).body).toBe('ok');
   await one.send('POST', 'rpc/remove_push_device', { p_endpoint: device.p_endpoint }); // not theirs any more
   expect(sql(`select user_id from public.push_devices where endpoint = '${device.p_endpoint}'`)).toBe(two.userId);
+});
+
+test('what the first person on a device was sent does not keep the same reminder from the second', async ({ page, newDevice, request }) => {
+  const [first, second] = [newEmail('push-was-sent'), newEmail('push-sent-again')];
+  const other = await (await newDevice()).newPage();
+  for (const [target, email] of [[page, first], [other, second]] as const) {
+    await openApp(target, '#/tasks');
+    await signUp(target, email);
+    await expectSynced(target, email);
+  }
+  const device = { ...DEVICE, p_endpoint: address() };
+  const [one, two] = [await restAs(request, first), await restAs(request, second)];
+  const delivered = () => sql(`select count(*) from public.push_deliveries join public.push_devices on push_devices.id = device_id where endpoint = '${device.p_endpoint}'`);
+  await one.send('POST', 'rpc/register_push_device', device);
+  sql(`insert into public.push_deliveries (device_id, profile_id, task_id, remind_at, finished_at)
+    select id, 'default', 'task', now(), now() from public.push_devices where endpoint = '${device.p_endpoint}'`);
+  await one.send('POST', 'rpc/register_push_device', device);
+  expect(delivered()).toBe('1'); // the same person again: still known, so it is not sent twice
+  await two.send('POST', 'rpc/register_push_device', device);
+  expect(delivered()).toBe('0');
+});
+
+/** Gives an account reminders that came due some minutes ago, and its devices an age, so that the next claim takes them. In a
+ * profile the open app does not have, because the app replaces the list of its own profile after each sync. */
+function makeDue(userId: string, titles: string[], minutesAgo: number) {
+  sql(`update public.push_devices set created_at = now() - interval '1 day' where user_id = '${userId}';`);
+  titles.forEach((title, index) => sql(`insert into public.push_reminders (user_id, profile_id, task_id, remind_at, title, body)
+    values ('${userId}', 'another', '${title}', now() - interval '${minutesAgo} minutes' + interval '${index} seconds', '${title}', 'Reminder')`));
+}
+const claim = (limit: number) => sql(`select title from public.claim_push_deliveries(${limit}) order by title`).split('\n').filter(Boolean);
+
+// One after the other: a claim takes what is due for every account, so a second test at the same time would take the first one's
+test.describe('what the server sends', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('"Sign out everywhere" also stops the reminders of a device where the app is closed', async ({ page, request }) => {
+    const email = newEmail('push-everywhere');
+    await openApp(page, '#/tasks');
+    await signUp(page, email);
+    await expectSynced(page, email);
+    const phone = await restAs(request, email);
+    expect((await phone.send('POST', 'rpc/register_push_device', { ...DEVICE, p_endpoint: address() })).body).toBe('ok');
+    makeDue(phone.userId, ['Before'], 5);
+    expect(claim(100)).toEqual(['Before']);
+
+    const dialog = await openAccount(page, email);
+    await dialog.getByRole('button', { name: 'Sign out of all devices…' }).click();
+    await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
+    await expect(accountEntry(page, 'Sign in')).toBeVisible();
+    await expect.poll(() => sessions(email)).toBe(0);
+    makeDue(phone.userId, ['After'], 4);
+    expect(claim(100)).toEqual([]);
+    expect(sql(`select count(*) from public.push_devices where user_id = '${phone.userId}'`)).toBe('0');
+    // Its old access token still works for up to an hour, but brings no device back
+    expect((await phone.send('POST', 'rpc/register_push_device', { ...DEVICE, p_endpoint: address() })).status).toBe(403);
+    makeDue(phone.userId, ['Later'], 3);
+    expect(claim(100)).toEqual([]);
+  });
+
+  test('an account with many reminders at once does not hold up the others', async ({ page, newDevice, request }) => {
+    const [busy, calm] = [newEmail('push-busy'), newEmail('push-calm')];
+    const other = await (await newDevice()).newPage();
+    for (const [target, email] of [[page, busy], [other, calm]] as const) {
+      await openApp(target, '#/tasks');
+      await signUp(target, email);
+      await expectSynced(target, email);
+    }
+    const [one, two] = [await restAs(request, busy), await restAs(request, calm)];
+    for (const account of [one, two]) expect((await account.send('POST', 'rpc/register_push_device', { ...DEVICE, p_endpoint: address() })).body).toBe('ok');
+    makeDue(one.userId, ['Busy 1', 'Busy 2', 'Busy 3'], 10);
+    makeDue(two.userId, ['Calm'], 5); // due later than all of the others
+    expect(claim(2)).toEqual(['Busy 1', 'Calm']);
+    expect(claim(100)).toEqual(['Busy 2', 'Busy 3']);
+  });
 });

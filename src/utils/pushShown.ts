@@ -5,14 +5,20 @@
  * - The app notes what it showed, so a push for it that arrives just after the app was closed does not alert again.
  */
 export const PUSH_SHOWN_CACHE = 'done-push-shown';
-/** The oldest go when there are more (the same number as in public/sw.js) */
-const MAX_NOTES = 100;
+/** The oldest go when there are more (the same number as in public/sw.js). As many as the server keeps reminders for one account, so that
+ * none is lost before the app has read it. */
+const MAX_NOTES = 5000;
+/** A push comes at most an hour late, so after a day a note is only there for the app to read */
+const KEEP_MS = 24 * 60 * 60_000;
 
 export interface ShownReminder {
   profileId: string;
   taskId: string;
   time: number;
 }
+
+const addressOf = (profileId: string, taskId: string, time: number) =>
+  new URL(`push-shown/${[profileId, taskId, String(time)].map(encodeURIComponent).join('/')}`, new URL(import.meta.env.BASE_URL, window.location.href));
 
 export function parseShown(address: string): ShownReminder | null {
   try {
@@ -52,11 +58,24 @@ export async function noteShown(profileId: string, times: Readonly<Record<string
   try {
     if (typeof caches === 'undefined') return;
     const cache = await caches.open(PUSH_SHOWN_CACHE);
-    const base = new URL(import.meta.env.BASE_URL, window.location.href);
-    for (const [taskId, time] of Object.entries(times)) {
-      await cache.put(new URL(`push-shown/${[profileId, taskId, String(time)].map(encodeURIComponent).join('/')}`, base), new Response(''));
-    }
+    for (const [taskId, time] of Object.entries(times)) await cache.put(addressOf(profileId, taskId, time), new Response(''));
     const keys = await cache.keys();
     await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_NOTES)).map((key) => cache.delete(key)));
+  } catch { /* see above */ }
+}
+
+/**
+ * Removes notes the app no longer needs: `recorded` are those its own saved record of shown reminders has.
+ *
+ * Robustness / pitfalls guarded against:
+ * - A push that still arrives for one of them would alert again: notes of the last day stay.
+ * - Storage that fails: the note stays, which only costs a little space.
+ */
+export async function forgetShown(recorded: readonly ShownReminder[], now: number): Promise<void> {
+  const old = recorded.filter(({ time }) => time < now - KEEP_MS);
+  if (old.length === 0) return;
+  try {
+    const cache = await caches.open(PUSH_SHOWN_CACHE);
+    await Promise.all(old.map(({ profileId, taskId, time }) => cache.delete(addressOf(profileId, taskId, time))));
   } catch { /* see above */ }
 }

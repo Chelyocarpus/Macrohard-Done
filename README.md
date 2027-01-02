@@ -295,7 +295,8 @@ What to know:
 - The server sends reminders of every profile in the account, once that profile has been open and synced after this setup. Clicking one opens its profile.
 - If your system holds notifications back (Do Not Disturb, Focus), look in its list of notifications: the app counts those reminders as shown.
 - A reminder is tried at most three times and never sent more than an hour late. Later ones show when you open the app.
-- An account can have 10 devices, and each profile its 500 soonest reminders. Signing out or turning notifications off stops them on that device.
+- An account can have 10 devices and 5000 reminders, and each profile its 500 soonest. Signing out or turning notifications off stops them on that device. **Sign out everywhere** stops them on all of them, also where the app is not open.
+- One run sends at most 1,000 messages, and a new run starts every minute. If the function's logs often say "Stopped at a limit", more is due than it can send, and reminders that wait for over an hour are dropped.
 - On an iPhone or iPad, add the app to the Home Screen first.
 - With a [sync plan](#sync-plan-optional-for-a-hosted-copy), only accounts with a current plan get them. You can run the two SQL files in any order.
 

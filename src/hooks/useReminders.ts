@@ -4,7 +4,7 @@ import { useToastStore } from '../stores/toastStore.ts';
 import { useReminderStore } from '../stores/reminderStore.ts';
 import { useProfileStore } from '../stores/profileStore.ts';
 import { ACTIVE_PROFILE_ID, REMINDERS_DELIVERED_KEY } from '../utils/storage.ts';
-import { noteShown, readShown } from '../utils/pushShown.ts';
+import { forgetShown, noteShown, readShown } from '../utils/pushShown.ts';
 import { withTimeout } from '../sync/withTimeout.ts';
 import { createReminderEngine } from '../utils/reminderEngine.ts';
 import { currentPermission, showSystemNotification } from '../utils/reminderNotify.ts';
@@ -23,15 +23,17 @@ const NOTES_WAIT_MS = 2_000;
 /**
  * A pushed reminder can be for a task in another profile. Puts the request in the address and opens that profile: switching reloads
  * the page and keeps the address, so the request is carried out there. 'here': the task is in this profile (or none was named).
- * 'busy': profiles are being changed right now, so the request was not taken.
+ * 'busy': profiles are being changed right now, so the request was not taken. A promise: the profile is being opened, and it says whether
+ * that worked.
  *
  * Robustness / pitfalls guarded against:
  * - A profile that is not on this device: not switched to. The request goes on here and says that the task is gone.
  * - Switching for ever: after the reload the named profile is the open one, so this returns 'here'.
  * - A second click while the first is being carried out: 'busy', so it does not take the first one's place in the address.
  * - The switch fails, in whatever way: the reason is shown, the address is cleaned so a reload does not try again, and the next click works.
+ *   The promise says so too, so a button press is not confirmed and the service worker tries it in a new window.
  */
-function openInItsProfile(request: ReminderRequest): 'here' | 'opening' | 'busy' {
+function openInItsProfile(request: ReminderRequest): 'here' | 'busy' | Promise<boolean> {
   const { profileId } = request;
   const store = useProfileStore.getState();
   if (!profileId || profileId === ACTIVE_PROFILE_ID || !store.profiles.some((profile) => profile.id === profileId)) return 'here';
@@ -52,10 +54,10 @@ function openInItsProfile(request: ReminderRequest): 'here' | 'opening' | 'busy'
     openingProfile = false;
     setAddress({});
     useToastStore.getState().showError('Could not open the task', reason);
+    return false;
   };
   // No reason: the page reloads now
-  store.switchTo(profileId).then((reason) => { if (reason) failed(reason); }, () => failed('The profile could not be opened. Please try again.'));
-  return 'opening';
+  return store.switchTo(profileId).then((reason) => (reason ? failed(reason) : true), () => failed('The profile could not be opened. Please try again.'));
 }
 
 /**
@@ -151,7 +153,7 @@ export function useReminders(): void {
         // task that has only now arrived from another device
         const shown = await withTimeout(readShown(ACTIVE_PROFILE_ID), NOTES_WAIT_MS).catch(() => []);
         if (stopped) return;
-        engine.acknowledge(shown);
+        void forgetShown(engine.acknowledge(shown), Date.now());
         await engine.tick();
       } catch (error) {
         console.error('Reminder check failed:', error);
@@ -202,7 +204,7 @@ export function useReminders(): void {
       const action = data.type === 'reminder-action' && isReminderAction(data.action) ? data.action : 'open';
       if (data.type !== 'open-task' && data.type !== 'reminder-action') return;
       const place = openInItsProfile({ taskId: data.taskId, action, profileId, time, ...(typeof data.at === 'number' ? { at: data.at } : {}) });
-      if (place === 'opening') event.ports[0]?.postMessage('applied');
+      if (typeof place !== 'string') void place.then((opened) => event.ports[0]?.postMessage(opened ? 'applied' : false)); // the page reloads only after this
       // Without an answer the service worker opens a button press in a window of its own; a plain click has no such second way
       if (place === 'busy' && data.type === 'open-task') useToastStore.getState().showInfo('Could not open the task yet', 'Another profile is being opened. Open the task from there in a moment.');
       if (place !== 'here') return;

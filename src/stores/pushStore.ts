@@ -36,6 +36,8 @@ let saved = '';
 let latest = '';
 let retry: ReturnType<typeof setTimeout> | null = null;
 let retries = 0;
+/** How often in a row the server had newer data than the list was made from */
+let behind = 0;
 /** Sends the list that could not be confirmed in all its tries (null: there is none) */
 let sendAgain: (() => Promise<void>) | null = null;
 /** Reminders arrive only when this device is registered and the server has the list. What is known about each is kept apart, so that good
@@ -135,6 +137,7 @@ export function setPushClient(next: Client | null, reason: typeof idle = 'signed
   saved = '';
   sendAgain = null;
   retries = 0;
+  behind = 0;
   if (retry) clearTimeout(retry);
   retry = null;
   void align();
@@ -149,17 +152,19 @@ export async function retryPush(): Promise<void> {
 
 /**
  * After a sync: gives the server the coming reminders, made from the data saved at `version`. Also when notifications are off on
- * this device, because another one may have them on.
+ * this device, because another one may have them on. `syncAgain` starts another sync, which ends here again.
  *
  * Robustness / pitfalls guarded against:
  * - The same list again (coming back to the tab checks the cloud each time): not sent twice.
  * - No answer: the very same list is sent again, up to MAX_RETRIES times, never one with edits that are not in that version. A sync
  *   that finishes meanwhile replaces it, and once the server has a newer version it refuses the older list.
+ * - Another device saved newer data in between ('stale'): that data is fetched with a sync, and its list sent. At most MAX_RETRIES times in
+ *   a row, so a server that always says so can't keep the app syncing.
  * - Every try failed, or the plan has ended: the status no longer says that reminders arrive.
  * - A server that was not ready, or could not be asked: asked again after RECHECK_MS, not only after a reload. The list is made
  *   before that wait, so it still belongs to `version`.
  */
-export async function pushAfterSync(version: number | null): Promise<void> {
+export async function pushAfterSync(version: number | null, syncAgain: () => void): Promise<void> {
   if (!client || version === null) return;
   const mine = session;
   const reminders = collectPushReminders(useTaskStore.getState().tasks, Date.now());
@@ -172,10 +177,10 @@ export async function pushAfterSync(version: number | null): Promise<void> {
   const key = `${version}:${JSON.stringify(reminders)}`;
   if (key === saved) return;
   retries = 0;
-  await send(key, version, reminders);
+  await send(key, version, reminders, syncAgain);
 }
 
-async function send(key: string, version: number, reminders: readonly PushReminder[]): Promise<void> {
+async function send(key: string, version: number, reminders: readonly PushReminder[], syncAgain: () => void): Promise<void> {
   if (!client) return;
   const mine = session;
   latest = key;
@@ -186,16 +191,23 @@ async function send(key: string, version: number, reminders: readonly PushRemind
   if (mine !== session || latest !== key) return; // signed out, or a newer list is on its way
   if (result === 'ok') {
     saved = key;
+    behind = 0;
     setList('ok');
     if (device === 'no-plan') void align(); // the server took the list, so the plan has started
   } else if (result === 'unavailable') {
     setDevice('unavailable');
   } else if (result === 'unknown' && retries < MAX_RETRIES) {
     retries += 1;
-    retry = setTimeout(() => { void send(key, version, reminders); }, RETRY_MS);
+    retry = setTimeout(() => { void send(key, version, reminders, syncAgain); }, RETRY_MS);
+  } else if (result === 'stale' && behind < MAX_RETRIES) {
+    behind += 1;
+    syncAgain();
+  } else if (result === 'stale') {
+    sendAgain = async () => { behind = 0; syncAgain(); };
+    setList('unknown');
   } else if (result === 'unknown' || result === 'no-plan') {
     // The server does not have the reminders: Settings must not say that they arrive
-    if (result === 'unknown') sendAgain = () => send(key, version, reminders);
+    if (result === 'unknown') sendAgain = () => send(key, version, reminders, syncAgain);
     setList(result);
   }
 }
