@@ -1,28 +1,92 @@
 # Macrohard Done
 
-A task manager in the spirit of Microsoft To Do: lists, steps, My Day, due dates, repeats and reminders. It runs in the browser, installs like an app, works offline, and keeps your data on your device unless you choose to turn on sync.
+**Microsoft To Do shuts down on June 30, 2027. Keep your My Day.**
 
-It is for people who want a fast, private to-do app they can host themselves, and for developers who want a small React codebase to read or extend.
+Macrohard Done is a free, open source to-do app with the parts of Microsoft To Do you use each morning: My Day, Important, Planned, lists, steps, repeats and reminders. It runs in your browser, installs like an app and works offline. You don't need an account, and your tasks stay on your device.
 
-> [!NOTE]
-> Early and actively developed. Cloud sync is an early preview. See [Limitations](#limitations) before relying on it, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+### [Open the app →](https://chelyocarpus.github.io/Macrohard-Done/)
 
-## Try it
+No sign-up and no download. Type a task and press Enter.
 
-You need [Node.js](https://nodejs.org/) 20.19 or newer (or 22.13 or newer) and npm.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/my-day-dark.png">
+  <img src="docs/images/my-day-light.png" alt="My Day with tasks for today. The add bar holds one typed line, and labels above it show the tag, star, due date, time, reminder and list the new task will get.">
+</picture>
 
-```powershell
-git clone https://github.com/Chelyocarpus/Macrohard-Done.git
-cd Macrohard-Done
-npm install
-npm run dev
-```
+[What happens to To Do](#what-happens-to-microsoft-to-do) · [What you keep](#what-you-keep) · [What's missing](#what-you-would-miss) · [Move in](#move-in) · [Price](#what-it-costs) · [Host it yourself](#host-it-yourself) · [Development](#development)
 
-Open <http://localhost:5173>. You should see **My Day** with a sidebar on the left and a **Welcome to Done** card in the middle of the page. Press **Add an example task**: the task "Call Mom" appears, due tomorrow and marked important. Or type your own task into the add bar and press Enter. Reload the page and it is still there.
+## What happens to Microsoft To Do
 
-No account, database or configuration is needed. Everything is stored in your browser.
+[Microsoft's support page](https://support.microsoft.com/en-us/planner/to-do-to-planner) says:
 
-The Welcome card has three short hints (the add bar, what My Day is, the keyboard shortcuts; the last is left out under 700 px) and shows only while the profile has no tasks at all. **Got it**, the example button, or any task in the profile hides it for good on that device. Deleting every task later, switching profile and **Remove all data** do not bring it back. To see it again, clear the site's data in your browser.
+- The To Do apps retire on **June 30, 2027**, on the web, Windows, Mac, iOS and Android.
+- Your tasks and lists will not move to Microsoft Planner.
+- Planner is **not available for personal Microsoft accounts**, Microsoft 365 Personal and Family included. Microsoft's advice to you is to choose another app.
+- An export is promised before the apps retire. Its instructions and limits are not published yet, and Microsoft says other apps may not be able to read it.
+
+If you came to To Do from Wunderlist, this is your second eviction. You can guard against a third. The code is [open source](LICENSE), so you can [run your own copy](#host-it-yourself), and that copy keeps working if this project ends one day. **Settings > Data** saves your tasks to a file whenever you want.
+
+## What you keep
+
+| In To Do you had | In Done you get |
+| --- | --- |
+| My Day | A fresh My Day each morning. Tasks due today show up by themselves, and **Suggestions** offers what is overdue or important. |
+| Important, Planned, Tasks | The same views under the same names |
+| Lists, list groups, emoji | All three, plus a colour for each list |
+| Steps and notes | Both, and notes can use Markdown |
+| Due dates, reminders, repeats | All three, plus a time of day for due dates, reminders set as "30 minutes before", and repeats that count from the day you finished |
+| Hashtags | Tags with their own colour. Click one to filter. |
+| The one-line look | **Settings > Appearance > Minimal** |
+
+And a few things to look forward to:
+
+- **One line sets up the whole task.** Type `Ship invoice #work ! friday 15:00 ~30m @Clients` and you get a tagged, starred task in your Clients list, due Friday at 15:00, with a reminder half an hour before. Labels show what each part will do while you type.
+- **Profiles** keep work and home apart, each with its own lists, tasks and tags.
+- **Keyboard shortcuts** for adding, finishing, starring, moving and planning tasks. Press `?` in the app or see [the list](#keyboard-shortcuts).
+- **Undo** appears for a moment after you delete a task or a list, so a slip costs you nothing.
+
+## What you would miss
+
+Check this list before you move. Done is young, and To Do had a big team.
+
+- **No import from To Do yet.** You retype your lists for now. Follow [#136](https://github.com/Chelyocarpus/Macrohard-Done/issues/136) to hear when that changes.
+- **Reminders need the app to be running**, in a tab or as an installed app. If it was closed, you see the reminder the next time you open it, up to 24 hours later. Reminders that reach a closed app exist, but only on [a server you set up for them](#reminders-when-the-app-is-closed-optional), not yet on ours.
+- **No shared lists.** If you share groceries with your family in To Do, Done can't replace that.
+- **No file attachments**, no Outlook flagged emails and no app store version. You install it [from the browser](#install-and-offline-use).
+- **English only.**
+- **Sync is an early preview** and never merges. If two devices both changed, you pick which copy to keep.
+
+The full list is under [Limitations](#limitations).
+
+## Move in
+
+To Do keeps working until June 30, 2027, so you can try Done next to it first.
+
+1. [Open the app](https://chelyocarpus.github.io/Macrohard-Done/) and [install it](#install-and-offline-use) if you want it in its own window or on your home screen.
+2. Create your lists with **New list**.
+3. Put To Do and Done side by side and type your open tasks into the add bar. A day, a time and `@list` in the same line save you the clicks. Leave the completed ones behind.
+4. Open **Settings > Data** and press **Export a backup**. Your tasks live in this browser only, and clearing its site data deletes them, so repeat this now and then. The file holds the profile you are in; if you use two, export both.
+
+Do you have hundreds of tasks? Wait for Microsoft's export and for [#136](https://github.com/Chelyocarpus/Macrohard-Done/issues/136), and leave a comment there about what your lists look like.
+
+> [!IMPORTANT]
+> Don't delete anything in To Do until you have checked it in Done.
+
+## What it costs
+
+| | Price | You get |
+| --- | --- | --- |
+| **On one device** | Free, no account | The whole app, with 2 profiles |
+| **Sync on our server** | First month free, then €4 a month or €36 a year, VAT included (or the same number in US dollars or pounds) | The same tasks on all your devices, and unlimited profiles |
+| **Sync on your own server** | Free | The same, in [your own Supabase project](#cloud-sync-optional) |
+
+New accounts start with the free month, without payment details. You can't pay for more months yet ([#122](https://github.com/Chelyocarpus/Macrohard-Done/issues/122)). When the month ends, syncing stops, and your tasks stay on each device. The [Plans page](https://chelyocarpus.github.io/Macrohard-Done/#/plans) in the app shows the price in your currency.
+
+If the app helps you, star the repository so other people leaving To Do can find it. If something is in your way, use **Settings > Report a problem**, no account needed.
+
+---
+
+The rest of this page is the full guide: each feature, hosting, sync and development. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 ## What it does
 
@@ -58,7 +122,11 @@ This creates "Ship invoice", tagged `work`, marked important, due Friday at 15:0
 - **Reminders** alert you with a message while the app is running. From the message you can snooze the reminder (**10 min**, **1 hour**, **Tomorrow 9:00**), mark the task **Done** or **Open** it; a reminder for a task with a due time shows that time. A system notification offers **10 min** and **Done** where the browser shows buttons. A reminder is a date and time, or a set time before the task's due time (choose **Before due time** in the reminder picker, or type `~30m`). A reminder before the due time follows the task: change the due date or time and the alert moves with it. If its time has already passed when you set it, no alert comes. In **Settings > Reminders** you can also turn on system notifications for this device. A reminder that came due while the app was closed alerts when you open it again, up to 24 hours later. With sync and a server set up for it, reminders also arrive [while the app is closed](#reminders-when-the-app-is-closed-optional).
 - **Undo** for completing and deleting tasks and for deleting lists.
 - **Select several tasks** and complete, star, add to My Day, set a due date, tag, move or delete them together, with one Undo.
-- **Backups**: Settings > Data exports everything to a JSON file and imports one (you see a preview first and can undo the import).
+- **Backups**: Settings > Data exports the current profile to a JSON file and imports one (you see a preview first and can undo the import).
+
+### First start
+
+The Welcome card has three short hints (the add bar, what My Day is, the keyboard shortcuts; the last is left out under 700 px) and shows only while the profile has no tasks at all. **Got it**, the example button, or any task in the profile hides it for good on that device. Deleting every task later, switching profile and **Remove all data** do not bring it back. To see it again, clear the site's data in your browser.
 
 ### Works on every screen
 
@@ -108,21 +176,27 @@ On a Mac, `Ctrl` is `⌘`.
 
 ## Install and offline use
 
-> [!IMPORTANT]
-> Offline use and installing need a production build served over HTTPS (or `localhost`). `npm run dev` does not register the service worker.
-
-```powershell
-npm run build
-npm run preview
-```
-
-Open the address `preview` prints (usually <http://localhost:4173>). After the first load the app opens without a connection. To install it:
+[Open the app](https://chelyocarpus.github.io/Macrohard-Done/) once and it works without a connection from then on. To install it:
 
 - **Chrome, Edge and other Chromium browsers:** press **Install** in the sidebar or in **Settings > Install the app**. "Not now" in the sidebar hides the reminder for 30 days; Settings keeps the button.
 - **iPhone and iPad:** there is no install button. **Settings > Install the app** lists the steps: in Safari, tap Share, then **Add to Home Screen**, then **Add**. System notifications on an iPhone only work from the Home Screen icon.
 - **Other browsers:** use the browser's own install option, if it has one (an icon at the end of the address bar, or **Install app** in the menu).
 
 Success looks like the app opening in its own window, or from its own icon, without browser bars. Once it runs that way, the install section disappears from Settings.
+
+### Publish your own build
+
+> [!IMPORTANT]
+> Offline use and installing need a production build served over HTTPS (or `localhost`). `npm run dev` does not register the service worker.
+
+With the code [on your computer](#run-it-from-source), build it and try the result:
+
+```powershell
+npm run build
+npm run preview
+```
+
+Open the address `preview` prints (usually <http://localhost:4173>).
 
 To publish it, upload the `dist` folder to any static host (or use a ready-made build, see [Host it yourself](#host-it-yourself)). Each build includes a `version.json` file. An open tab checks it when you come back to the tab, when the device goes back online and every 30 minutes, and shows **New version available** with a **Reload** button when the id differs. The message also has a **What's new** link, which lists the entries the new version adds, read from a `changelog.md` file that each build writes next to `version.json` (a copy of `CHANGELOG.md`). Serve both files without long-lived caching, or the message arrives late and the notes can be out of date. If `changelog.md` cannot be loaded, the window says so and links to the changelog on GitHub.
 
@@ -373,6 +447,7 @@ See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for what th
 
 ## Limitations
 
+- There is no import from Microsoft To Do yet ([#136](https://github.com/Chelyocarpus/Macrohard-Done/issues/136)). The app imports only its own backup files.
 - Data lives in each browser or installed copy. It moves between devices only through the optional sync.
 - Sync uploads the whole snapshot on every change (limit about 5 MB), does not merge, has no live updates (changes arrive when you return to the tab) and supports email and password sign-in, plus GitHub when you set it up (see [Sign in with GitHub](#sign-in-with-github-optional)).
 - There are no shared lists and no other users. Sign-in exists only for sync.
@@ -383,7 +458,18 @@ Not built yet: sync that merges and updates live, file attachments, saved filter
 
 ## Development
 
-Prerequisites are the same as above (Node.js 20.19+ or 22.13+, npm).
+### Run it from source
+
+You need [Node.js](https://nodejs.org/) 20.19 or newer (or 22.13 or newer) and npm.
+
+```powershell
+git clone https://github.com/Chelyocarpus/Macrohard-Done.git
+cd Macrohard-Done
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. You should see **My Day** with a sidebar on the left and a **Welcome to Done** card in the middle of the page. Press **Add an example task**: the task "Call Mom" appears, due tomorrow and marked important. Reload the page and it is still there. You don't need an account, a database or any configuration.
 
 > [!NOTE]
 > Browser storage is per address, so data you enter at `localhost:5173` is not visible at `localhost:4173` (the preview server).
@@ -448,5 +534,7 @@ Most logic is kept in plain functions under `src/utils` and `src/sync` with no D
 Fork the repository, create a branch, make your change with tests, run the three checks above, and open a pull request. The same checks, the browser tests and a dependency audit run on every pull request. Add a short entry to [CHANGELOG.md](CHANGELOG.md) written for users of the app, not developers.
 
 ## License
+
+Macrohard Done is an independent project. It is not affiliated with Microsoft or endorsed by it. Microsoft To Do, Planner and Outlook are Microsoft's products and names.
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified copy as a service for other people, the AGPL requires you to offer them its source code.
